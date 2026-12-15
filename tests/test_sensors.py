@@ -1,5 +1,8 @@
+from datetime import datetime, timedelta, timezone
+
 import pytest
-from core.correlation import correlate, validate_rules
+
+from core.correlation import correlate, fetch_relationships, run_correlation, validate_rules
 from tools.sensor_study import project
 
 
@@ -41,6 +44,18 @@ def test_two_to_one_needs_repeated_support_and_no_competing_tie():
 def test_chance_periodic_or_short_agreement_does_not_override_rc7(times):
     events = stream(times)
     assert correlate(events) == correlate(events, sensor_check=0)
+
+
+def test_sensor_rule_survives_loading_and_cache_switch(build_db):
+    base = datetime(2025, 1, 1, tzinfo=timezone.utc)
+    events = stream([i*i+5*i for i in range(30)])
+    c, inv = build_db([(base+timedelta(seconds=e["ts"]), e["source_type"], e["event_type"],
+                        e["source_ip"], None, {}) for e in events])
+    old = run_correlation(c, inv, rules={"sensor_check": 0}, reuse=True)
+    new = run_correlation(c, inv, reuse=True)
+    assert new["run_id"] != old["run_id"] and new["relationships"] == 30
+    assert run_correlation(c, inv, reuse=True)["run_id"] == new["run_id"]
+    assert all("repeatedly agree" in r["reason"] for r in fetch_relationships(c, new["run_id"]))
 
 
 def test_projection_keeps_reference_out_of_input():

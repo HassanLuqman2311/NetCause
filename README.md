@@ -1,4 +1,4 @@
-# NetCause · 0.12.0-rc7
+# NetCause · 0.12.0-rc8
 
 NetCause is a local investigation and research dashboard for Windows. It links observations from logs and packet captures, shows where evidence is missing and records the assumptions behind candidate event sequences. A link is an association. No score establishes identity, intent or causation.
 
@@ -43,7 +43,7 @@ After stopping the demo, use `Remove-Item Env:NETCAUSE_DB` to clear the session 
 ## Operations and research
 
 - [Maintenance, case transfer and technical diagrams](docs/operations.md)
-- [Release measurements, research method and limitations](docs/validation-rc7.md)
+- [Release measurements, research method and limitations](docs/validation-rc8.md)
 - [Original comparison baseline](docs/baseline-2026-12-15.md)
 - [First integrity checkpoint](docs/phase-1-checkpoint.md)
 
