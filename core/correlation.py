@@ -6,6 +6,7 @@ shared connection, and a destination address is never matched against a source a
 """
 import time
 from core.config import VERSION
+from core.batch_gc import batch_indexes
 from core.dns_context import DNSContext
 from core.activity import activity_groups
 from core.activity_context import command_pairs
@@ -250,13 +251,17 @@ def explain_full(rec, parts, score, dt):
     bits = []
     if "command_context" in matched:
         bits.append("the host log tree, terminal, working directory, executable name and arguments agree")
-    if "request_series" in matched:
+    if "request_series" in matched and "series" not in rec:
+        bits.append(f"the request sequence ends with a parameter naming {matched['request_series']} seen by two DNS sensors")
+    elif "request_series" in matched:
         s = rec["series"]
         bits.append(f"the client, access log, method, path, parameter and agent agree across a short sequence. "
                     f"Only request #{s['anchor']} names {s['domain']}. Dual-sensor DNS records {s['observations']} "
                     f"share its timestamp. Reverse lookup #{s['reciprocal']} names the client. "
                     "Other requests are activity context only")
-    if "vpn_dns_web" in matched:
+    if "vpn_dns_web" in matched and "activity" not in rec:
+        bits.append(f"a reverse lookup group preceded a request to {matched['vpn_dns_web']} with matching A and AAAA records")
+    elif "vpn_dns_web" in matched:
         d = rec["activity"]
         bits.append(f"VPN assignment #{d['assignment']} has peer lookups {d['seeds']}. "
                     f"Client {d['client']} queried its own address (#{d['sweep']}) during a reverse lookup group "
@@ -826,29 +831,11 @@ def correlate(events, window_seconds=300, per_type_cap=1, tunnel_window_seconds=
         for a, b, domain in names.failed_requests(value, stamp, max(17, tie_limit+1)):
             add(a, b, "web_dns_name", domain)
             add(a, b, "source_ip", value, True)
-    if activity_check and dns_context and check and per_type_cap and weights["command_context"]:
-        for a, b in command_pairs(dns_context, commands, window_seconds):
-            add(a, b, "command_context", "same command context")
     if ptr_candidates:
         seeds = {}
         for a, b, peer in names.reverse_queries(ptr_candidates, min(30, window_seconds, tunnel_window_seconds)):
             add(a, b, "vpn_peer_ptr", peer)
             seeds.setdefault(a["id"], (a, []))[1].append(b)
-        if activity_check and weights["vpn_dns_web"] and weights["source_ip"] and weights["web_dns_name"] and respect_disconnect:
-            for detail, group, request, series in activity_groups(names, seeds, ptr_candidates, by_ip,
-                                                           window_seconds, tunnel_window_seconds):
-                for e in group:
-                    add(e, request, "vpn_dns_web", detail["domain"])
-                    pairs[e["id"], request["id"]]["activity"] = detail
-                if weights["request_series"]:
-                    for seq, dns, proof in series:
-                        for e in seq:
-                            a, b = (e, dns) if (e["ts"], e["id"]) < (dns["ts"], dns["id"]) else (dns, e)
-                            add(a, b, "request_series", proof["domain"])
-                            pairs[a["id"], b["id"]]["series"] = proof
-                if stats is not None:
-                    stats["activities"].append(detail)
-    del by_ip, assignments
     update("Checking timing", 70)
     if anchors and anchor_cap:
         # Look up the next few events per source instead of scanning every
@@ -921,6 +908,28 @@ def correlate(events, window_seconds=300, per_type_cap=1, tunnel_window_seconds=
                     suppressed += 1
 
         del groups
+
+    # Enrich only after the original address and account limits. Otherwise
+    # strengthening a retained link frees a slot for a weaker unrelated one.
+    if activity_check and dns_context and check and per_type_cap and weights["command_context"]:
+        for a, b in command_pairs(dns_context, commands, window_seconds):
+            add(a, b, "command_context", "same command context")
+    if ptr_candidates:
+        if activity_check and weights["vpn_dns_web"] and weights["source_ip"] and weights["web_dns_name"] and respect_disconnect:
+            for detail, group, request, series in activity_groups(
+                    names, seeds, ptr_candidates, by_ip, window_seconds, tunnel_window_seconds):
+                for e in group:
+                    add(e, request, "vpn_dns_web", detail["domain"])
+                    pairs[e["id"], request["id"]]["activity"] = detail
+                if weights["request_series"]:
+                    for seq, dns, proof in series:
+                        for e in seq:
+                            a, b = (e, dns) if (e["ts"], e["id"]) < (dns["ts"], dns["id"]) else (dns, e)
+                            add(a, b, "request_series", proof["domain"])
+                            pairs[a["id"], b["id"]]["series"] = proof
+                if stats is not None:
+                    stats["activities"].append(detail)
+    del by_ip, assignments
     results = []
     peer_scores = {}
     for i, ((a_id, b_id), rec) in enumerate(pairs.items()):
@@ -1057,25 +1066,26 @@ def run_correlation(conn, investigation_id, window_seconds=300, start=None, end=
                           total=total, compact=True, fold=fold,
                           flow_check=rules["flow_check"], context_check=rules["precision_filter"] and rules["context_check"])
 
-    can_fold = fan_in_cap > 0 and set(rules["anchor_types"]) <= {"vpn_connect", "vpn_address_assigned"}
-    events = load(max(rules["anchor_cap"], per_type_cap, fan_in_cap, rules["tie_limit"] + 1) if can_fold else 0)
-    folded_ips = {e["source_ip"] for e in events if "folded" in e}
-    # An assignment can add an independent link to every record for that tunnel address.
-    if folded_ips:
-        for ev in events:
-            if ev["event_type"] == "vpn_address_assigned" and ev["extra_json"]:
-                try:
-                    vip = json.loads(ev["extra_json"]).get("vpn_ip")
-                except ValueError:
-                    continue
-                if vip and vip in folded_ips:
-                    events = load(0)
-                    break
-    n = sum(1 + e.get("folded", 0) for e in events)
-    stats = {}
-    rels = correlate(events, window_seconds, per_type_cap, fan_in_cap=fan_in_cap, common_min_events=common_min_events,
-                     stats=stats, progress=progress, dns_context=DNSContext(conn, investigation_id, end, sources, ips), **rules)
-    del events
+    with batch_indexes():
+        can_fold = fan_in_cap > 0 and set(rules["anchor_types"]) <= {"vpn_connect", "vpn_address_assigned"}
+        events = load(max(rules["anchor_cap"], per_type_cap, fan_in_cap, rules["tie_limit"] + 1) if can_fold else 0)
+        folded_ips = {e["source_ip"] for e in events if "folded" in e}
+        # An assignment can add an independent link to every record for that tunnel address.
+        if folded_ips:
+            for ev in events:
+                if ev["event_type"] == "vpn_address_assigned" and ev["extra_json"]:
+                    try:
+                        vip = json.loads(ev["extra_json"]).get("vpn_ip")
+                    except ValueError:
+                        continue
+                    if vip and vip in folded_ips:
+                        events = load(0)
+                        break
+        n = sum(1 + e.get("folded", 0) for e in events)
+        stats = {}
+        rels = correlate(events, window_seconds, per_type_cap, fan_in_cap=fan_in_cap, common_min_events=common_min_events,
+                         stats=stats, progress=progress, dns_context=DNSContext(conn, investigation_id, end, sources, ips), **rules)
+        del events
     update("Preparing relationships", 87)
     truncated = len(rels) > max_relationships
     if truncated:

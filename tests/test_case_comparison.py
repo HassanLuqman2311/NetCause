@@ -20,3 +20,4 @@ def test_paired_study_distinguishes_coverage_from_disagreement(build_db, monkeyp
         assert result["reference"][key]["targets_reached"] == result["reference"]["reference_targets"] == 1
         assert result["reference"][key]["exact_link_fraction"] == 1/3
     assert result["added"] == result["removed"] == 0
+    assert result["new_pairs"] == dict(agreed=0, disagreed=0, unverified=0)

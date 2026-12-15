@@ -80,7 +80,21 @@ def measure(conn, inv, repeats=2, start=None, end=None):
                                burst_events=run.get("burst_events", 0),
                                normalization={k: {field: v[field] for field in ("match", "unparsed", "mismatch")}
                                               for k, v in timeline["normalization"].items()})
-    result.update(added=len(pairs["candidate"]-pairs["rc10"]), removed=len(pairs["rc10"]-pairs["candidate"]))
+    added = pairs["candidate"] - pairs["rc10"]
+    result.update(added=len(added), removed=len(pairs["rc10"] - pairs["candidate"]))
+    # Separate coverage of the changes from agreement on the original links.
+    # The labels are read only after both engines finish.
+    assessed = shared = 0
+    if added:
+        rid = last["candidate"][0]["run_id"]
+        for a, b, left, right in conn.execute("""
+                SELECT r.event_a_id,r.event_b_id,a.labels,b.labels FROM relationships r
+                JOIN event_labels a ON a.event_id=r.event_a_id JOIN event_labels b ON b.event_id=r.event_b_id
+                WHERE r.run_id=?""", (rid,)):
+            if (a, b) in added:
+                assessed += 1
+                shared += not set(left.split(",")).isdisjoint(right.split(","))
+    result["new_pairs"] = dict(agreed=shared, disagreed=assessed-shared, unverified=len(added)-assessed)
     return result
 
 

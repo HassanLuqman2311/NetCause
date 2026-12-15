@@ -3,7 +3,9 @@ from ipaddress import ip_address
 
 import pytest
 
-from core.correlation import fetch_relationships, run_correlation, validate_rules
+from core import timeintegrity
+from tools import case_comparison
+from core.correlation import explain, fetch_relationships, run_correlation, validate_rules
 
 
 def at(s):
@@ -41,6 +43,32 @@ def scenario(build_db, conflict=None):
     c.execute("UPDATE events SET host=CASE WHEN id IN (3,8) THEN 'remote' ELSE 'local' END")
     c.commit()
     return c, inv
+
+
+@pytest.mark.parametrize("field", ["vpn_dns_web", "request_series"])
+def test_explain_stored_match_without_run_metadata(field):
+    assert "example.org" in explain({field: "example.org"}, 0)
+
+
+@pytest.mark.parametrize("label, expected", [
+    ("x", dict(agreed=1, disagreed=0, unverified=0)),
+    ("other", dict(agreed=0, disagreed=1, unverified=0)),
+    (None, dict(agreed=0, disagreed=0, unverified=1))])
+def test_added_pairs_audit_exposes_conflicts_and_missing_labels(build_db, monkeypatch, label, expected):
+    class Baseline:
+        @staticmethod
+        def run_correlation(*args, **kwargs):
+            return run_correlation(*args, rules={"activity_check": 0}, **kwargs)
+
+    monkeypatch.setattr(case_comparison, "frozen", lambda name: Baseline if name == "correlation" else timeintegrity)
+    c, inv = scenario(build_db)
+    c.execute("INSERT INTO event_labels VALUES (9,'x')")
+    if label:
+        c.execute("INSERT INTO event_labels VALUES (7,?)", (label,))
+    c.commit()
+    report = case_comparison.measure(c, inv, 1)
+    assert report["added"] == 1 and report["removed"] == 0
+    assert report["new_pairs"] == expected
 
 
 def test_cross_sensor_context(build_db):
