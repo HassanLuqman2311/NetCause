@@ -62,3 +62,63 @@ def test_reverse_reference_matches_original():
             for e in reversed(events) if e["id"] in labels]
     result = score(rows, [pairs], 3)["scores"][0]
     assert result["hits"] == result["expected"] == len(pairs)
+
+
+def test_busy_addresses_need_support(build_db):
+    c, inv = build_db([(T,"dns","dns_query","shared",None,{}),
+                       (T+timedelta(seconds=1),"suricata","ids_alert","shared",None,{}),
+                       (T+timedelta(seconds=60),"apache","http_request","shared",None,{})])
+    legacy = run_correlation(c, inv, rules={"precision_filter":0}, common_min_events=3, reuse=True)
+    new = run_correlation(c, inv, common_min_events=3, reuse=True)
+    assert legacy["relationships"] == 3 and new["relationships"] == 0
+    assert new["precision_filtered"] == 3 and legacy["run_id"] != new["run_id"]
+    with pytest.raises(ValueError):
+        run_correlation(c, inv, rules={"precision_filter":2})
+    events = load_scope(c, inv)
+    events[0]["username"] = events[1]["username"] = "alice"
+    strong = correlate(events, common_min_events=3)
+    assert len(strong) == 1 and strong[0]["category"] == "multi_field"
+
+
+def test_request_uses_recent_matching_endpoint_and_abstains_on_ties():
+    def event(eid, ts, dst, kind="flow", key=None):
+        return dict(id=eid, ts=ts, source_type="pcap", source_ip="client", dst=dst,
+                    event_type=kind, key=key, username=None)
+    flow, wrong = event(1,0,"server"), event(2,1,"other")
+    request = event(3,2,"server","http_request")
+    matched = correlate([flow,wrong,request])
+    assert [(r["a_id"],r["b_id"]) for r in matched] == [(1,3)]
+    assert "Transport identity remains unconfirmed" in matched[0]["reason"]
+    assert not correlate([flow,event(2,0,"server"),request])
+    assert not correlate([wrong,request])
+    assert not correlate([flow,dict(request,ts=11)])
+    key = ("TCP", ("client",100), ("server",80))
+    flow["key"] = request["key"] = key
+    assert set(correlate([flow,request])[0]["matched"]) == {"source_ip","flow_tuple"}
+    request["key"] = ("TCP", ("client",200), ("server",80))
+    assert not correlate([flow,request])
+
+
+def test_held_out_ids_never_enter_matching(tmp_path, monkeypatch):
+    from tools import independent
+    header = "#fields\tts\tuid\tid.orig_h\tid.resp_h\n"
+    for name in ("conn","dns","http"):
+        sample = "" if name == "http" else "12\tsecret-reference\tclient\tserver\n"
+        (tmp_path / f"example-{name}.log").write_text(header+sample)
+    class Inspect:
+        @staticmethod
+        def correlate(events):
+            assert len(events) == 2 and "secret-reference" not in str(events)
+            return [{"a_id":1,"b_id":2}]
+    monkeypatch.setattr(independent, "correlation", Inspect)
+    monkeypatch.setattr(independent, "frozen", lambda name: Inspect)
+    assert independent.network(tmp_path,"example")["candidate"]["hits"] == 1
+
+
+def test_timestamp_stress_keeps_unobservable_shifts_in_denominator(monkeypatch):
+    from tools import independent
+    monkeypatch.setattr(independent, "frozen", lambda name: independent.timeintegrity)
+    ticks = [(str(i), 630000000000000000+i*600000000) for i in range(60)]
+    result = independent.perturbations(ticks)
+    assert result["no_reversal"] == result["candidate"]["expected"] == 2
+    assert result["candidate"]["hits"] == result["candidate"]["unexpected_locations"] == 0

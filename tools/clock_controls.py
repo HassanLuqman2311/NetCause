@@ -47,7 +47,7 @@ def benchmark(seed=62041):
             db.insert_events(c, inv, fid, rows)
         c.commit()
         result = {}
-        for version, module in (("rc2", frozen("timeintegrity")), ("candidate", timeintegrity)):
+        for version, module in (("rc3", frozen("timeintegrity")), ("candidate", timeintegrity)):
             run = module.run_analysis(c, inv)["run_id"]
             found = set(map(tuple, c.execute("""
                 SELECT e.evidence_file_id,e.source_line,a.kind FROM temporal_anomalies a

@@ -1,4 +1,4 @@
-"""Alternate candidate and frozen RC2 analysis on one disposable standalone copy."""
+"""Alternate candidate and frozen RC3 analysis on one disposable standalone copy."""
 import argparse
 import json
 import shutil
@@ -16,14 +16,14 @@ from database import db
 from database.migrations import migrate
 from tools.compare_baseline import START, END
 
-RC2 = "4b55d16f2caca7446f4bfde545300adfefbce017"
+RC3 = "c62cfd03bc53c8b2f9d6b31e52376814c2c299ed"
 
 
 def frozen(name):
     # Only these two implementations vary. Both use the current shared DB helpers.
     path = "core/" + name + ".py"
-    source = subprocess.check_output(["git", "show", RC2 + ":" + path])
-    module = ModuleType("rc2_" + name)
+    source = subprocess.check_output(["git", "show", RC3 + ":" + path])
+    module = ModuleType("rc3_" + name)
     exec(compile(source, path, "exec"), module.__dict__)
     return module
 
@@ -66,7 +66,7 @@ def measure(c, inv, task, repeats):
                 outputs[i] = result
     medians = [{key: median(r[key] for r in group) for key in group[0]} for group in timings]
     before, after = outputs
-    return dict(rc2=medians[0], candidate=medians[1], common=len(before & after),
+    return dict(rc3=medians[0], candidate=medians[1], common=len(before & after),
                 added=len(after-before), removed=len(before-after), samples=timings)
 
 
