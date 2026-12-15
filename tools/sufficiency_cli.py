@@ -1,25 +1,48 @@
-"""python -m tools.sufficiency_cli --investigation FOX-01 --start "2022-01-18 11:58" --end "2022-01-18 12:10" """
+"""Evaluate the same catalog and scope as the Sufficiency page."""
 import argparse
+import json
+from contextlib import closing
+from pathlib import Path
 
-from core.config import DEFAULT_DB_PATH
+from core.config import database_path
 from core.correlation import latest_run_id
-from core.evidence_sufficiency import assess, summarize
+from core.shared import answerability
 from core.timeutil import to_bound
 from database import db
 
-ap = argparse.ArgumentParser()
-ap.add_argument("--db", default=str(DEFAULT_DB_PATH))
-ap.add_argument("--investigation", default="Investigation-001")
-ap.add_argument("--run", type=int)
-ap.add_argument("--start")
-ap.add_argument("--end")
-a = ap.parse_args()
 
-conn = db.connect(a.db)
-inv = conn.execute("SELECT id FROM investigations WHERE name = ?", (a.investigation,)).fetchone()["id"]
-items = assess(conn, inv, a.run or latest_run_id(conn, inv), to_bound(a.start), to_bound(a.end))
-for i in items:
-    print(f"[{i['status']}] {i['question']}\n    evidence: {i['evidence']}")
-    if i["missing"]:
-        print(f"    limit:    {i['missing']}")
-print(summarize(items))
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--db", default=database_path())
+    parser.add_argument("--investigation", default="Investigation-001")
+    parser.add_argument("--run", type=int)
+    parser.add_argument("--start")
+    parser.add_argument("--end")
+    parser.add_argument("--json", action="store_true")
+    args = parser.parse_args(argv)
+    if not Path(args.db).is_file():
+        parser.error("Database not found")
+    with closing(db.connect(args.db)) as conn:
+        row = conn.execute("SELECT id FROM investigations WHERE name=?", (args.investigation,)).fetchone()
+        if row is None:
+            parser.error("Unknown investigation")
+        inv = row[0]
+        run = latest_run_id(conn, inv) if args.run is None else args.run
+        try:
+            start, end = to_bound(args.start), to_bound(args.end)
+            if start and end and start > end:
+                parser.error("Start must precede end")
+            result = answerability(conn, inv, run, start, end)
+        except (ValueError, OverflowError) as exc:
+            parser.error(str(exc))
+    if args.json:
+        print(json.dumps(dict(result, investigation=args.investigation), default=str))
+        return
+    for item in result["questions"]:
+        print(f"[{item['status']}] {item['question']}")
+        print("   ", item["explanation"])
+    print(result["summary"], "Index", result["index"])
+
+
+if __name__ == "__main__":
+    main()

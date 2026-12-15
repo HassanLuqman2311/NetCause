@@ -132,3 +132,30 @@ def test_relocated_evidence_requires_matching_hash(system, tmp_path, monkeypatch
     assert not mismatches and "verified_path" not in files[0]
     check = missing_context.analyze(conn, inv, verify_hashes=True)["hash_check"]
     assert check["not_found"] == 1 and check["matched"] == check["mismatched"] == 0
+
+
+def test_cli_dashboard_report_parity(system, capsys):
+    import json
+    from tools.sufficiency_cli import main
+    client, conn, inv, run = system
+    main(["--investigation", "T", "--json"])
+    cli = json.loads(capsys.readouterr().out)
+    web = client.get("/sufficiency/export?inv=T").get_json()
+    report = build_report(conn, inv, "T", run)["answerability"]
+    assert cli["questions"] == web["questions"]
+    assert cli["index"] == web["index"] == report["index"]
+    with pytest.raises(SystemExit):
+        main(["--investigation", "other", "--run", str(run)])
+    with pytest.raises(ValueError):
+        db.insert_events(conn, inv + 1, 1, [])
+
+
+def test_run_configuration(system):
+    import json
+    client, conn, inv, run = system
+    record = conn.execute("SELECT * FROM run_provenance WHERE run_id=?", (run,)).fetchone()
+    assert json.loads(record["options"])["window_seconds"] == 300
+    assert json.loads(record["summary"])["run_id"] == run
+    assert len(record["evidence_stamp"]) == 64
+    with pytest.raises(ValueError):
+        run_correlation(conn, inv, start="2023", end="2022")

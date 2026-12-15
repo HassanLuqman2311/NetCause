@@ -3,7 +3,7 @@ import json
 import sqlite3
 from pathlib import Path
 
-from core.config import DEFAULT_DB_PATH
+from core.config import CACHE_KB, DEFAULT_DB_PATH
 
 SCHEMA_PATH = Path(__file__).with_name("schema.sql")
 
@@ -18,7 +18,7 @@ def connect(db_path=DEFAULT_DB_PATH):
         except sqlite3.DatabaseError:
             pass
         conn.execute("PRAGMA synchronous = NORMAL")
-        conn.execute("PRAGMA cache_size = -200000")          # about 200 MB page cache
+        conn.execute(f"PRAGMA cache_size = -{CACHE_KB}")
         conn.execute("PRAGMA mmap_size = 1073741824")
         conn.execute("PRAGMA temp_store = MEMORY")
     return conn
@@ -76,6 +76,9 @@ def update_file_stats(conn, file_id, stats):
 
 
 def insert_events(conn, investigation_id, file_id, events):
+    if not conn.execute("SELECT 1 FROM evidence_files WHERE id=? AND investigation_id=?",
+                        (file_id, investigation_id)).fetchone():
+        raise ValueError("Evidence does not belong to this investigation")
     rows = [
         (
             investigation_id,

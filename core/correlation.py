@@ -4,6 +4,8 @@ Basis of each link is stated: same flow (shared endpoints, ports and protocol), 
 shared account, shared address, VPN tunnel address, or timing only. A shared host address is never presented as a
 shared connection, and a destination address is never matched against a source address.
 """
+import time
+from core.config import VERSION
 import hashlib
 import json
 from heapq import heappush, heapreplace
@@ -359,13 +361,19 @@ def run_correlation(conn, investigation_id, window_seconds=300, start=None, end=
         if progress:
             progress(stage, percent)
 
+    started = time.perf_counter()
+    if start and end and start > end:
+        raise ValueError("Invalid correlation date range")
     update("Checking previous runs", 2)
+    stamp = evidence_stamp(conn, investigation_id)
+    options = dict(version=VERSION, window_seconds=window_seconds, start=start, end=end, sources=sources,
+                   ips=ips, per_type_cap=per_type_cap, fan_in_cap=fan_in_cap, max_relationships=max_relationships,
+                   common_min_events=common_min_events, weights=WEIGHTS, penalty=COMMON_PENALTY)
     reuse = reuse and bool(conn.execute("PRAGMA database_list").fetchone()[2])
     if reuse:
         conn.execute("""CREATE TABLE IF NOT EXISTS correlation_cache (
             signature TEXT PRIMARY KEY, run_id INTEGER NOT NULL REFERENCES correlation_runs(id) ON DELETE CASCADE,
             result TEXT NOT NULL)""")
-        stamp = evidence_stamp(conn, investigation_id)
         # Bump the version whenever a rule, score or explanation changes.
         config = [1, investigation_id, stamp, window_seconds, start, end, sorted(set(sources or [])),
                   per_type_cap, max_relationships, sorted(set(ips or [])), fan_in_cap, common_min_events]
@@ -395,7 +403,7 @@ def run_correlation(conn, investigation_id, window_seconds=300, start=None, end=
                            "events_in_scope, relationships) VALUES (?,?,?,?,?,?)",
                            (investigation_id, window_seconds, start, end, n, len(rels)))
         run_id = cur.lastrowid
-        if reuse and stamp != evidence_stamp(conn, investigation_id):
+        if stamp != evidence_stamp(conn, investigation_id):
             raise ValueError("Evidence changed during correlation. Run again with the updated evidence.")
         for pos in range(0, len(rels), 1000):
             update("Saving relationships", 88 + 10 * pos / len(rels))
@@ -409,6 +417,11 @@ def run_correlation(conn, investigation_id, window_seconds=300, start=None, end=
         if reuse:
             conn.execute("INSERT OR REPLACE INTO correlation_cache VALUES (?,?,?)",
                          (signature, run_id, json.dumps(result)))
+        conn.execute("""CREATE TABLE IF NOT EXISTS run_provenance(
+            run_id INTEGER PRIMARY KEY REFERENCES correlation_runs(id) ON DELETE CASCADE,
+            evidence_stamp TEXT NOT NULL, options TEXT NOT NULL, summary TEXT NOT NULL, seconds REAL NOT NULL)""")
+        conn.execute("INSERT INTO run_provenance VALUES(?,?,?,?,?)",
+                     (run_id, stamp, json.dumps(options), json.dumps(result), time.perf_counter() - started))
         update("Committing run", 99)
         conn.commit()
         return result

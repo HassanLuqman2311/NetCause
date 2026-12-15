@@ -74,7 +74,7 @@ def test_snapshot_includes_wal_and_restore_never_overwrites(store):
 
 
 def legacy(conn):
-    conn.executescript("DROP TABLE schema_migrations; DROP TABLE archived_relationships; PRAGMA user_version=0;")
+    conn.executescript("DROP TABLE run_provenance; DROP TABLE schema_migrations; DROP TABLE archived_relationships; PRAGMA user_version=0;")
 
 
 def test_verified_migration_and_restore(store):

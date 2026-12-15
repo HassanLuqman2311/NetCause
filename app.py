@@ -5,7 +5,6 @@ Open:     http://127.0.0.1:5000
 Other DB: $env:NETCAUSE_DB="netcause_demo.db"; python app.py
 """
 import json
-import os
 from io import BytesIO
 from uuid import uuid4
 from core import perf
@@ -13,7 +12,7 @@ from core import perf
 from flask import Flask, abort, g, jsonify, redirect, render_template, request, send_file, url_for
 from werkzeug.utils import secure_filename
 
-from core.config import DEFAULT_DB_PATH, DEFAULT_SYSLOG_YEAR, PROJECT_ROOT
+from core.config import database_path, SCOPE_LIMIT, UPLOAD_MB, DEFAULT_SYSLOG_YEAR, PROJECT_ROOT
 from core.correlation import latest_run_id, list_runs
 from core.correlation_jobs import CorrelationJobs
 from core.graph_builder import build_graph
@@ -28,12 +27,12 @@ from ui.health_page import register as register_health
 from core.shared import answerability as shared_answerability
 
 
-DB_PATH = os.environ.get("NETCAUSE_DB", str(DEFAULT_DB_PATH))
-MAX_SCOPE_WITHOUT_DATES = 400_000
+DB_PATH = database_path()
+MAX_SCOPE_WITHOUT_DATES = SCOPE_LIMIT
 correlations = CorrelationJobs(DB_PATH, MAX_SCOPE_WITHOUT_DATES)
 
 app = Flask(__name__, template_folder=str(PROJECT_ROOT / "templates"))
-app.config["MAX_CONTENT_LENGTH"] = 1024 * 1024 * 1024
+app.config["MAX_CONTENT_LENGTH"] = UPLOAD_MB * 1024 * 1024
 
 _c = db.connect(DB_PATH)
 db.init_db(_c)
@@ -60,6 +59,14 @@ REPORT_SECTIONS = [("inventory", "Evidence inventory and hashes"), ("relationshi
                    ("missing", "Missing evidence")]
 
 # ---------------------------------------------------------------- request setup
+
+@app.errorhandler(500)
+def server_error(error):
+    message = "Operation failed. Check the server log."
+    if request.path.startswith("/api/"):
+        return jsonify(error=message), 500
+    return message, 500
+
 
 @app.before_request
 def load_context():
@@ -334,8 +341,9 @@ def report_page():
     if request.args.get("preview"):
         try:
             report, run_id = make_report(sel)
-        except Exception as exc:
-            return redirect(url_for("report_page", inv=g.inv_name, error=f"Preview failed: {exc}"))
+        except Exception:
+            app.logger.exception("Report preview failed")
+            abort(500)
     return render_template("report.html", runs=list_runs(g.conn, g.inv_id), run_id=run_id, sel=sel,
                            sections=REPORT_SECTIONS, report=report)
 
@@ -354,8 +362,9 @@ def report_download():
             write_pdf(report, stream)
         stream.seek(0)
         return send_file(stream, as_attachment=True, download_name=f"netcause_report.{fmt}")
-    except Exception as exc:
-        return redirect(url_for("report_page", inv=g.inv_name, error=f"Report failed: {exc}"))
+    except Exception:
+        app.logger.exception("Report export failed")
+        abort(500)
 
 
 def _import_uploads(name, source, year):
@@ -408,8 +417,9 @@ def api_import():
     try:
         _, out = _import_uploads(name, source, year)
         return jsonify(investigation=name, results=out)
-    except Exception as exc:
-        return jsonify(error=f"{type(exc).__name__}: {exc}"), 500
+    except Exception:
+        app.logger.exception("Import failed")
+        abort(500)
 
 from ui.answerability_page import register as register_answerability  # noqa: E402
 register_answerability(app)

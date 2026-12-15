@@ -5,6 +5,9 @@ from core.timestats import timestamp_stats  # noqa: F401  (re-exported)
 
 
 def evidence_context(conn, inv, run_id=None, start=None, end=None):
+    if run_id is not None and not conn.execute(
+            "SELECT 1 FROM correlation_runs WHERE id=? AND investigation_id=?", (run_id, inv)).fetchone():
+        raise ValueError("Run does not belong to this investigation")
     ctx = Ctx(conn, inv, run_id, start, end)
     if not perf.dbfile(conn) or conn.in_transaction:
         return ctx

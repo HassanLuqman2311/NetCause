@@ -257,7 +257,8 @@ def install(app, db_path):
         if t is not None and not request.path.startswith("/static"):
             took = time.perf_counter() - t
             if took >= SLOW_SECONDS:
-                print(f"[slow] {request.method} {request.path} {took:.2f}s", flush=True)
+                app.logger.warning(json.dumps(dict(event="slow_request", method=request.method,
+                                                   endpoint=request.endpoint, seconds=round(took, 3))))
         if getattr(g, "imported", False):
             _background(db_path)
         return resp

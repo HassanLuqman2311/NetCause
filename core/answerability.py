@@ -385,7 +385,7 @@ EVALUATORS = {"source": _eval_source, "attribute": _eval_attribute, "identifier"
               "any_of": _eval_any_of}
 
 
-def evaluate_requirement(ctx, spec):
+def _base_evaluate_requirement(ctx, spec):
     r = EVALUATORS[spec["kind"]](ctx, spec)
     r["kind"] = spec["kind"]
     r.setdefault("score", STATE_SCORE[r["state"]])
@@ -422,7 +422,7 @@ def _explain(requirements, status):
                    "answer the question. This does not mean the activity did not happen.")
 
 
-def evaluate_question(ctx, q):
+def _base_evaluate_question(ctx, q):
     reqs = []
     for i, spec in enumerate(q["requirements"], 1):
         r = evaluate_requirement(ctx, spec)
@@ -463,7 +463,7 @@ def evaluate_question(ctx, q):
     }
 
 
-def evaluate_investigation(conn, investigation_id, run_id=None, start=None, end=None, catalog=None, *, context=None):
+def _base_evaluate_investigation(conn, investigation_id, run_id=None, start=None, end=None, catalog=None, *, context=None):
     """Evaluate every question. `catalog` is an optional list of raw question dicts (used by tests);
     by default the core catalog plus config/custom_questions.json is used."""
     t0 = time.perf_counter()
@@ -514,13 +514,10 @@ def evaluate_investigation(conn, investigation_id, run_id=None, start=None, end=
         "elapsed_seconds": round(time.perf_counter() - t0, 2),
     }
 # ---- provenance, relevance and a relevant-only index ----
-_orig_evaluate_requirement = evaluate_requirement
-_orig_evaluate_question = evaluate_question
-_orig_evaluate_investigation = evaluate_investigation
 
 
 def evaluate_requirement(ctx, spec):
-    r = _orig_evaluate_requirement(ctx, spec)
+    r = _base_evaluate_requirement(ctx, spec)
     if spec["kind"] == "any_of" and r.get("options"):
         r["required"] = "Any one of: " + " | ".join(o["required"] for o in r["options"])
     native = spec.get("native")
@@ -541,7 +538,7 @@ def _sources_in(reqs):
 
 
 def evaluate_question(ctx, q):
-    out = _orig_evaluate_question(ctx, q)
+    out = _base_evaluate_question(ctx, q)
     need, present = _sources_in(q["requirements"]), set(ctx.source_stats(None, None))
     out["needed_sources"] = sorted(need)
     out["relevance"] = "Relevant to the supplied evidence" if (not need or need & present) else "Needs sources not supplied"
@@ -550,7 +547,7 @@ def evaluate_question(ctx, q):
 
 
 def evaluate_investigation(conn, investigation_id, run_id=None, start=None, end=None, catalog=None, *, context=None):
-    res = _orig_evaluate_investigation(conn, investigation_id, run_id, start, end, catalog, context=context)
+    res = _base_evaluate_investigation(conn, investigation_id, run_id, start, end, catalog, context=context)
     qs = res["questions"]
     rel = [q for q in qs if q["relevance"].startswith("Relevant")]
     w = sum(q["weight"] for q in rel)

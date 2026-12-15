@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -10,3 +11,12 @@ DEFAULT_DATA_DIR = PROJECT_ROOT / "data" / "fox"
 DEFAULT_SYSLOG_YEAR = 2022
 
 SUPPORTED_SOURCES = ["apache", "auth", "dns", "vpn"]
+
+def database_path():
+    return os.environ.get("NETCAUSE_DB", str(DEFAULT_DB_PATH))
+
+
+SCOPE_LIMIT = max(1, int(os.getenv("NETCAUSE_SCOPE_LIMIT", "400000")))
+UPLOAD_MB = max(1, int(os.getenv("NETCAUSE_UPLOAD_MB", "1024")))
+CACHE_KB = max(1024, int(os.getenv("NETCAUSE_CACHE_KB", "65536")))
+VERSION = "0.6-dev"

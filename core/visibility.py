@@ -142,7 +142,7 @@ def load_groups(conn, inv, start=None, end=None):
             for r in conn.execute(sql, params)]
 
 
-def build_profile(groups, sources=None, event_types=None):
+def _base_build_profile(groups, sources=None, event_types=None):
     sel = [g for g in groups if (sources is None or g["s"] in sources) and (not event_types or g["t"] in event_types)]
     total = sum(g["n"] for g in sel)
     present = {g["s"] for g in sel}
@@ -170,7 +170,7 @@ def build_profile(groups, sources=None, event_types=None):
     return {"events": total, "sources": sorted(present), "attributes": attrs}
 
 
-def evaluate_capability(cap, prof):
+def _base_evaluate_capability(cap, prof):
     at = prof["attributes"]
     req = cap["required"]
     detail = [{"id": r, "label": ATTR[r]["label"], "status": at[r]["status"], "coverage": at[r]["coverage"]} for r in req]
@@ -214,13 +214,6 @@ def summarize_capabilities(items):
     return {"total": len(items), "counts": counts, "index": index}
 
 
-def attribute_counts(prof):
-    out = {"observed": 0, "partial": 0, "absent": 0, "not_applicable": 0, "unavailable": 0}
-    for v in prof["attributes"].values():
-        out[v["status"]] += 1
-    return out
-
-
 def visibility_report(conn, inv, start=None, end=None, selected="all"):
     groups = load_groups(conn, inv, start, end)
     reps, profiles = [], {}
@@ -251,12 +244,10 @@ NOT_EXTRACTED = {  # present in the raw evidence, not stored by NetCause's parse
     "pcap": {"file_transfer": "HTTP responses and TCP payloads are in the capture, but NetCause does not reassemble streams or decode responses"},
     "suricata": {"session_id": "EVE records carry a flow_id, but the parser does not store it"},
 }
-_orig_build_profile = build_profile
-_orig_evaluate_capability = evaluate_capability
 
 
 def build_profile(groups, sources=None, event_types=None):
-    prof = _orig_build_profile(groups, sources, event_types)
+    prof = _base_build_profile(groups, sources, event_types)
     for aid, v in prof["attributes"].items():
         if v["status"] in ("absent", "not_applicable"):
             for s in prof["sources"]:
@@ -268,7 +259,7 @@ def build_profile(groups, sources=None, event_types=None):
 
 
 def evaluate_capability(cap, prof):
-    r = _orig_evaluate_capability(cap, prof)
+    r = _base_evaluate_capability(cap, prof)
     extra = [d for d in r["required"] if d["status"] == "present_not_extracted"]
     if extra:
         r["missing"] = r["missing"] + extra

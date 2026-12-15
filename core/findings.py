@@ -53,7 +53,7 @@ def integrity_gap(source, filename, recorded, now, questions=None):
             "certainty": "verified"}
 
 
-def analyze(conn, inv, run_id=None, start=None, end=None, gap_minutes=30, verify_hashes=False, max_hash_mb=300,
+def _base_findings_analyze(conn, inv, run_id=None, start=None, end=None, gap_minutes=30, verify_hashes=False, max_hash_mb=300,
             limitations=None, catalog=None, collection_periods=None):
     a = mc.analyze(conn, inv, run_id, start, end, gap_minutes, verify_hashes, max_hash_mb, limitations, catalog)
     gm = a["params"]["gap_minutes"]
@@ -113,12 +113,11 @@ def analyze(conn, inv, run_id=None, start=None, end=None, gap_minutes=30, verify
     a["counts"] = {c: sum(1 for g in gaps if g["category"] == c) for c in mc.CATEGORIES}
     return a
 EQUIV = {"dns": ("dns_query", "DNS query information"), "apache": ("http_request", "HTTP request information")}
-_orig_findings_analyze = analyze
 
 
-def analyze(conn, inv, run_id=None, start=None, end=None, gap_minutes=30, verify_hashes=False, max_hash_mb=300,
+def _uncached_analyze(conn, inv, run_id=None, start=None, end=None, gap_minutes=30, verify_hashes=False, max_hash_mb=300,
             limitations=None, catalog=None, collection_periods=None):
-    a = _orig_findings_analyze(conn, inv, run_id, start, end, gap_minutes, verify_hashes, max_hash_mb, limitations, catalog, collection_periods)
+    a = _base_findings_analyze(conn, inv, run_id, start, end, gap_minutes, verify_hashes, max_hash_mb, limitations, catalog, collection_periods)
     sql, base = "SELECT COUNT(*) FROM events WHERE investigation_id = ? AND source_type = 'pcap' AND event_type = ?", None
     for g in a["gaps"]:
         if g["kind"] != "source" or g["category"] != "source_not_supplied" or g["source"] not in EQUIV:
@@ -142,7 +141,6 @@ def analyze(conn, inv, run_id=None, start=None, end=None, gap_minutes=30, verify
         g["available_via"] = "pcap"
         g["certainty"] = "verified (counted from stored events)"
     return a
-_uncached_analyze = analyze
 
 
 def analyze(conn, inv, run_id=None, start=None, end=None, gap_minutes=30, verify_hashes=False, max_hash_mb=300,
