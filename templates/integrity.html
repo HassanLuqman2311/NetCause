@@ -14,6 +14,9 @@
 <label>Reversal detection<select name="cadence_check">
 <option value="1">Check regular intervals and tolerance</option>
 <option value="0">Fixed tolerance only</option></select></label>
+<label>Irregular clocks<select name="irregular_check">
+<option value="1">Check partial recovery and paired DNS times</option>
+<option value="0">Use RC4 classification</option></select></label>
 <label>Report gaps longer than (min)<input name="gap_minutes" value="{{ d.gap_minutes }}"></label>
 <label>Cross-source tolerance (s)<input name="cross_tolerance_s" value="{{ d.cross_tolerance_s }}"></label>
 <label>Anchor: minimum matching pairs<input name="anchor_min_pairs" value="{{ d.anchor_min_pairs }}"></label>
@@ -45,7 +48,7 @@
 <td>{{ v.tz_assumed }}</td><td>{% if s in sm.normalization %}{{ sm.normalization[s].match }} match, {{ sm.normalization[s].mismatch }} mismatch, {{ sm.normalization[s].unparsed }} unparsed of {{ sm.normalization[s].checked }}{% else %}not run{% endif %}</td><td>{{ sm.missing_timestamps.get(s, 0) }}</td></tr>{% endfor %}</table></div>
 
 <div class="card"><h3>File line order</h3>
-<p class="muted" style="margin-top:0">Line order is used as ordering evidence only for files whose timestamps rarely run backward (regression rate at most {{ run.params.file_order_max_regression_rate }} and no clock step). Tolerance is {{ run.params.order_tolerance_s }} s. {% if run.params.cadence_check %}For regular logs, deviations from the expected schedule can also flag a smaller reversal.{% else %}Only larger reversals are flagged.{% endif %}</p>
+<p class="muted" style="margin-top:0">Line order is used as ordering evidence only for files whose timestamps rarely run backward (regression rate at most {{ run.params.file_order_max_regression_rate }} and no clock step). Tolerance is {{ run.params.order_tolerance_s }} s. {% if run.params.cadence_check %}For regular logs, deviations from the expected schedule can also flag a smaller reversal.{% else %}Only larger reversals are flagged.{% endif %} {% if run.params.irregular_check %}Irregular clock checks use partial recovery after a reversal and local changes in paired DNS observations. A timing difference can include recording delays.{% else %}Irregular clock checks were disabled for this run.{% endif %}</p>
 <div class="scroll"><table><tr><th>File</th><th>Source</th><th>Events</th><th>Minor reorders</th><th>Out-of-order</th><th>Clock steps</th><th>Largest backward jump</th><th>Line order used</th></tr>
 {% for fid, f in sm.files.items() %}<tr><td>{{ f.filename }}</td><td>{{ f.source }}</td><td>{{ f.events }}</td><td>{{ f.minor }}</td><td>{{ f.regressions }}</td><td>{{ f.steps }}</td><td>{{ f.max_seconds_back|round(1) }} s</td><td><span class="pill {{ 'ok' if f.reliable else 'no' }}">{{ 'yes' if f.reliable else 'no' }}</span></td></tr>{% endfor %}</table></div></div>
 

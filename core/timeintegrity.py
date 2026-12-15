@@ -18,6 +18,7 @@ FIELD_RE = re.compile(r"^extra\.[A-Za-z0-9_]+$")
 DEFAULTS = {
     "order_tolerance_s": 5.0,
     "cadence_check": 1,
+    "irregular_check": 1,
     "gap_minutes": 30,
     "cross_tolerance_s": 5.0,            # clock tolerance when comparing events from different sources
     "untrusted_sources": [],             # sources analysed as ordering-only
@@ -35,6 +36,10 @@ KIND_INFO = {
                          "what": "A record moves backward outside the expected tolerance without a confirmed sustained shift."},
     "clock_step": {"label": "Clock step or file merge", "short": "STEP",
                    "what": "Timestamps in a file jump backward and later records continue from the lower time."},
+    "relative_clock_step": {"label": "Sustained timing difference", "short": "SHIFT",
+                            "what": "The difference between two hosts changes across consecutive paired observations."},
+    "relative_time_outlier": {"label": "Isolated timing difference", "short": "SPIKE",
+                              "what": "One paired observation disagrees with stable differences on both sides."},
     "gap": {"label": "Timestamp gap", "short": "GAP",
             "what": "A source recorded no events for longer than the gap threshold."},
     "timezone_assumed": {"label": "Timezone assumed", "short": "TZ",
@@ -59,6 +64,7 @@ ANCHOR_CONDITIONS = [
     "The match must be unambiguous: the key appears exactly once on each host inside the analysed scope. Repeated keys are discarded.",
     "The time differences must cluster tightly (default within 3 s of their median) for at least the minimum number of pairs, and at least 60% of candidates must fall inside the cluster.",
     "The estimate is the clock of one host relative to the other. It includes the real network and processing delay, which is unknown. It cannot show which clock, if either, matches true UTC.",
+    "Irregular clock checks require a file pair with at least the minimum number of matches and consistent line order on both hosts. Five stable differences on each side support a local change even when no global offset fits.",
     "Events from a source are never assumed to be anchors on their own. A source with no corroborating second host produces no estimate.",
 ]
 
@@ -121,6 +127,7 @@ def clean_params(raw=None):
 
     num("order_tolerance_s", 0, 3600)
     num("cadence_check", 0, 1, True)
+    num("irregular_check", 0, 1, True)
     num("cross_tolerance_s", 0, 3600)
     num("gap_minutes", 1, 10080, True)
     num("anchor_min_pairs", 3, 100000, True)
@@ -199,16 +206,24 @@ def _detect_order(conn, inv, start, end, p, names):
         "SELECT id, timestamp, source_type, evidence_file_id FROM events WHERE investigation_id = ?"
         + sc + " ORDER BY evidence_file_id, source_line", [inv] + sp)
     found, fstats = [], {}
+    minutes_by_source = defaultdict(set)
     rows.row_factory = None
     for f, grp in groupby(rows, key=lambda r: r[3]):
         recs = list(grp)
         st = {"filename": names.get(f, ("", ""))[0], "source": recs[0][2], "events": len(recs), "regressions": 0,
               "steps": 0, "minor": 0, "max_seconds_back": 0.0}
-        for i in range(1, len(recs)):
-            prev_id, prev_t, _, _ = recs[i - 1]
-            cur_id, cur_t, _, _ = recs[i]
-            if cur_t >= prev_t:
+        prev = recs[0]
+        for i, cur in enumerate(recs):
+            # The order scan already visits every scoped timestamp. Reuse
+            # these minute buckets for gap detection instead of scanning again.
+            if not i or cur[1] != prev[1] or cur[2] != prev[2]:
+                minutes_by_source[cur[2]].add(cur[1][:16])
+            if cur[1] >= prev[1]:
+                prev = cur
                 continue
+            prev_id, prev_t, _, _ = prev
+            cur_id, cur_t, _, _ = cur
+            prev = cur
             back = epoch(prev_t) - epoch(cur_t)
             cadence = _cadence_shift(recs, i, back, tol) if p["cadence_check"] else None
             if back <= tol and cadence is None:
@@ -226,6 +241,18 @@ def _detect_order(conn, inv, start, end, p, names):
                 detail.update(period_s=period, schedule_deviation_s=shift)
                 context = (f" The surrounding records are spaced about {period:g} s apart. "
                            f"This timestamp is {shift:g} s earlier than that schedule predicts.")
+            elif p["irregular_check"] and not step and nxt:
+                # Tolerance gates the *initial* reversal. An irregular clock
+                # can nearly catch up on the next sample without recovering.
+                if cur_t <= nxt < prev_t and i+2 < len(recs) and nxt <= recs[i+2][1]:
+                    step = True
+                    detail.update(following_timestamp=nxt, classification_basis="partial_recovery")
+                    context = (" The next record advances or holds steady but is still earlier than the "
+                               "pre-jump time. The following record does not reverse again.")
+                elif epoch(nxt) - epoch(prev_t) > back:
+                    detail.update(following_timestamp=nxt, classification_basis="gap_after_reversal")
+                    context = (" The gap before the next record could conceal a continuing shift. "
+                               "Timing alone cannot distinguish that from an isolated late record.")
             if step:
                 st["steps"] += 1
                 found.append(_an("clock_step", sev,
@@ -245,22 +272,17 @@ def _detect_order(conn, inv, start, end, p, names):
         st["rate"] = round(bad / st["events"], 6)
         st["reliable"] = st["steps"] == 0 and st["rate"] <= p["file_order_max_regression_rate"]
         fstats[str(f)] = st
-    return found, fstats
+    return found, fstats, minutes_by_source
 
 
 def _minute(dt):
     return dt.strftime("%Y-%m-%dT%H:%M")
 
 
-def _detect_gaps(conn, inv, start, end, p):
-    sc, sp = _sc(start, end)
+def _detect_gaps(conn, inv, p, minutes_by_source):
     thr, out = p["gap_minutes"], []
-    sources = [r[0] for r in conn.execute("SELECT DISTINCT source_type FROM events WHERE investigation_id = ?" + sc,
-                                          [inv] + sp)]
-    for s in sources:
-        keys = [r[0] for r in conn.execute(
-            "SELECT DISTINCT substr(timestamp, 1, 16) FROM events WHERE investigation_id = ? AND source_type = ?"
-            + sc + " ORDER BY 1", [inv, s] + sp)]
+    for s in sorted(minutes_by_source):
+        keys = sorted(minutes_by_source.pop(s))
         gaps = []
         for a, b in zip(keys, keys[1:]):
             da, db_ = datetime.fromisoformat(a), datetime.fromisoformat(b)
@@ -357,12 +379,60 @@ def _judge(rule, ha, hb, cands, p):
                 examples=[{"a": c[1], "b": c[2], "delta": round(c[0], 3)} for c in inl[:5]])
 
 
-def estimate_offsets(conn, inv, start, end, p):
+def _relative_changes(rule, ha, hb, candidates, p):
+    """Check local changes in paired times without assuming a sampling rate or correcting a clock."""
+    radius = p["anchor_cluster_s"]
+    threshold = max(2 * radius, p["cross_tolerance_s"])
+    minimum = max(10, p["anchor_min_pairs"])
+    if len(candidates) < minimum:
+        return
+    groups = defaultdict(list)
+    for delta, aid, bid, afile, aline, bfile, bline in candidates:
+        if aline is not None and bline is not None:
+            groups[afile, bfile].append((aline, bline, delta, aid, bid))
+    for pairs in groups.values():
+        if len(pairs) < minimum:
+            continue
+        pairs.sort()
+        if any(a[0] >= b[0] or a[1] >= b[1] for a, b in zip(pairs, pairs[1:])):
+            continue
+        values = [r[2] for r in pairs]
+        for i in range(5, len(values)-4):
+            if abs(values[i]-values[i-1]) <= threshold:
+                continue
+            before = values[i-5:i]
+            baseline = statistics.median(before)
+            delta = values[i] - baseline
+            if abs(delta) <= threshold or any(abs(v-baseline) > radius for v in before):
+                continue
+            after = values[i:i+5]
+            level = statistics.median(after)
+            if abs(level-baseline) > threshold and all(abs(v-level) <= radius for v in after):
+                kind = "relative_clock_step"
+                delta = level-baseline
+                message = "The new difference persists across five paired lookups."
+                stop = i+5
+            elif i+5 < len(values) and all(abs(v-baseline) <= radius for v in values[i+1:i+6]):
+                kind = "relative_time_outlier"
+                message = "The next five pairs return to the earlier range."
+                stop = i+6
+            else:
+                continue
+            detail = dict(host=hb, reference_host=ha, baseline_s=round(baseline, 3),
+                          change_s=round(delta, 3), pairs=[(r[3], r[4]) for r in pairs[i-5:stop]])
+            yield _an(kind, "notice",
+                      f"The time difference between {hb} and {ha} changes by {delta:+.2f} s relative "
+                      f"to the previous five paired lookups. {message} This could reflect clock changes "
+                      "or variable recording delays. Neither clock is established as correct.",
+                      detail, rule["source"], None, pairs[i][3], pairs[i][4], abs(delta))
+
+
+def estimate_offsets(conn, inv, start, end, p, changes=None):
     out = []
     sc, sp = _sc(start, end)
     for rule in ANCHOR_RULES:
         exprs = [_expr(k) for k in rule["keys"]]
-        sql = (f"SELECT id, timestamp, host, {', '.join(exprs)} FROM events WHERE investigation_id = ? "
+        sql = (f"SELECT id, timestamp, host, {', '.join(exprs)}, evidence_file_id, source_line FROM events WHERE investigation_id = ? "
                "AND source_type = ? AND host IS NOT NULL" + sc)
         params = [inv, rule["source"]] + sp
         if rule.get("event_types"):
@@ -370,10 +440,10 @@ def estimate_offsets(conn, inv, start, end, p):
             params += rule["event_types"]
         buckets = defaultdict(lambda: defaultdict(list))
         for r in conn.execute(sql, params):
-            key = tuple(r[3:])
+            key = r[3:-2]
             if any(x is None for x in key):
                 continue
-            buckets[key][r[2]].append((r[0], r[1]))
+            buckets[key][r[2]].append((r[0], r[1], r[-2], r[-1]))
         hosts = sorted({h for by in buckets.values() for h in by})
         for i, ha in enumerate(hosts):
             for hb in hosts[i + 1:]:
@@ -383,7 +453,9 @@ def estimate_offsets(conn, inv, start, end, p):
                     if a and b and len(a) == 1 and len(b) == 1:
                         d = epoch(b[0][1]) - epoch(a[0][1])
                         if abs(d) <= p["anchor_search_window_s"]:
-                            cands.append((d, a[0][0], b[0][0]))
+                            cands.append((d, a[0][0], b[0][0], *a[0][2:], *b[0][2:]))
+                if changes is not None and p["irregular_check"]:
+                    changes.extend(_relative_changes(rule, ha, hb, cands, p))
                 out.append(_judge(rule, ha, hb, cands, p))
     return out
 
@@ -434,10 +506,10 @@ def run_analysis(conn, investigation_id, start=None, end=None, params=None):
     missing = {r["s"]: r["n"] for r in conn.execute(
         "SELECT source_type AS s, COUNT(*) AS n FROM events WHERE investigation_id = ? AND timestamp IS NULL "
         "GROUP BY source_type", (inv,))}
-    order_an, fstats = _detect_order(conn, inv, start, end, p, names)
+    order_an, fstats, minutes = _detect_order(conn, inv, start, end, p, names)
     norm_an, norm = _verify(conn, inv, start, end, p, stats)
-    offsets = estimate_offsets(conn, inv, start, end, p)
     off_an = []
+    offsets = estimate_offsets(conn, inv, start, end, p, off_an)
     for o in offsets:
         if o["status"] == "accepted" and o["significant"]:
             ex = o["examples"][0]
@@ -451,7 +523,7 @@ def run_analysis(conn, investigation_id, start=None, end=None, params=None):
                    f"{n} {s} events have no usable timestamp. They are treated as ordering-only: their position is "
                    "bounded by neighbouring records in the same file and is never estimated.",
                    {"events": n}, s, None, None, None, n) for s, n in missing.items()]
-    allan = (order_an + _detect_gaps(conn, inv, start, end, p) + _detect_timezone(stats) + norm_an + off_an
+    allan = (order_an + _detect_gaps(conn, inv, p, minutes) + _detect_timezone(stats) + norm_an + off_an
              + _check_tunnel(conn, inv, start, end, p) + miss_an)
 
     counts = Counter(a["kind"] for a in allan)

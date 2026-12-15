@@ -288,3 +288,47 @@ def test_sparse_reversals_use_fixed_rule(tmp_path):
     assert result["files"]["1"]["minor"] == 1
     assert result["counts"].get("order_regression") == 1
     c.close()
+
+
+def test_irregular_partial_recovery_and_gap(tmp_path):
+    c, inv = make_db(tmp_path, [dict(t=t, source="audit") for t in (0, 100, 90, 99, 105, 70, 500)])
+    old = ti.run_analysis(c, inv, params={**P0, "irregular_check": 0})
+    assert old["counts"]["order_regression"] == 2
+    new = ti.run_analysis(c, inv, params=P0)
+    steps, n = ti.fetch_anomalies(c, new["run_id"], kind="clock_step")
+    assert n == 1 and steps[0]["detail"]["classification_basis"] == "partial_recovery"
+    late, n = ti.fetch_anomalies(c, new["run_id"], kind="order_regression")
+    assert n == 1 and late[0]["detail"]["classification_basis"] == "gap_after_reversal"
+
+
+def test_relative_changes_use_paired_lines_not_clock_order(tmp_path):
+    specs = anchor_specs(n=40, shift=0)
+    for i, record in enumerate(specs):
+        line = i % 40
+        record["t"] = 200*line + line**2
+        if i >= 40:
+            record["t"] += 70 if line == 12 else (-30 if line >= 22 else 0)
+    c, inv = make_db(tmp_path, specs)
+    before = fingerprint(c, inv)
+    old = ti.run_analysis(c, inv, params={**P0, "irregular_check": 0})
+    new = ti.run_analysis(c, inv, params=P0)
+    for kind, eid in [("relative_clock_step", 23), ("relative_time_outlier", 13)]:
+        assert kind not in old["counts"]
+        rows, n = ti.fetch_anomalies(c, new["run_id"], kind=kind)
+        assert n == 1 and (rows[0]["event_id"], rows[0]["event2_id"]) == (eid, eid+40)
+    assert "clock_step" not in new["counts"]
+    assert fingerprint(c, inv) == before
+
+
+def test_relative_changes_require_consistent_order_and_stable_neighbors(tmp_path):
+    specs = anchor_specs(24, shift=0)
+    for i in range(36, 48):
+        specs[i]["t"] += 90
+    specs[34], specs[35] = specs[35], specs[34]
+    c, inv = make_db(tmp_path, specs)
+    assert "relative_clock_step" not in ti.run_analysis(c, inv, params=P0)["counts"]
+    specs[34], specs[35] = specs[35], specs[34]
+    specs[38]["t"] += 50
+    c, inv = make_db(tmp_path, specs, "jitter.db")
+    counts = ti.run_analysis(c, inv, params=P0)["counts"]
+    assert not {"relative_clock_step", "relative_time_outlier"}.intersection(counts)

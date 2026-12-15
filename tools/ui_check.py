@@ -45,11 +45,15 @@ def main():
                 page.get_by_text("Active checks passed").wait_for()
                 page.goto(origin+"/integrity")
                 mode = page.locator('select[name="cadence_check"]')
-                assert mode.input_value() == "1"
+                irregular = page.locator('select[name="irregular_check"]')
+                assert mode.input_value() == irregular.input_value() == "1"
                 for value, message in (("0", "Only larger reversals"), ("1", "expected schedule")):
                     mode.select_option(value)
+                    irregular.select_option(value)
                     page.locator('form[action*="integrity/run"] button').click()
                     page.get_by_text(message).first.wait_for()
+                    status = "checks were disabled" if value == "0" else "use partial recovery"
+                    page.get_by_text(status).first.wait_for()
                 page.goto(origin+"/graph?view=lanes")
                 circles = page.locator("#chart circle")
                 circles.first.wait_for()
