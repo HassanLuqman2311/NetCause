@@ -215,7 +215,14 @@ def _gap_phase(recs, i, tol, gap_seconds):
     """Infer only position within a cycle. The number of missing periods is unknown."""
     if i < 6 or i+6 >= len(recs):
         return None
-    if recs[i-1][1] <= recs[i-2][1] or recs[i+2][1] <= recs[i+1][1]:
+    # A viable gap spans over three periods and has less than one
+    # eighth of a period of accumulated uncertainty. Even the adjacent
+    # intervals must therefore agree within 2 * (1/8) / (3+2) of a period.
+    prev_interval = epoch(recs[i-1][1])-epoch(recs[i-2][1])
+    if prev_interval <= 1.95*tol:
+        return None
+    next_interval = epoch(recs[i+2][1])-epoch(recs[i+1][1])
+    if abs(prev_interval-next_interval) > .052*prev_interval:
         return None
     block = recs[i-6:i+7]
     if any(r[2] != block[0][2] for r in block):
