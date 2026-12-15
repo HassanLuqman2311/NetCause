@@ -49,13 +49,15 @@ def main():
                 gaps = page.locator('select[name="gap_check"]')
                 sparse = page.locator('select[name="sparse_check"]')
                 elapsed = page.locator('select[name="elapsed_check"]')
-                assert elapsed.input_value() == mode.input_value() == irregular.input_value() == gaps.input_value() == sparse.input_value() == "1"
+                spacing = page.locator('select[name="spacing_check"]')
+                assert spacing.input_value() == elapsed.input_value() == mode.input_value() == irregular.input_value() == gaps.input_value() == sparse.input_value() == "1"
                 for value, message in (("0", "Only larger reversals"), ("1", "expected schedule")):
                     mode.select_option(value)
                     irregular.select_option(value)
                     gaps.select_option(value)
                     sparse.select_option(value)
                     elapsed.select_option(value)
+                    spacing.select_option(value)
                     page.locator('form[action*="integrity/run"] button').click()
                     page.get_by_text(message).first.wait_for()
                     status = "checks were disabled" if value == "0" else "use partial recovery"

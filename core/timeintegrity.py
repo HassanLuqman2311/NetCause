@@ -24,6 +24,7 @@ DEFAULTS = {
     "gap_check": 1,
     "sparse_check": 1,
     "elapsed_check": 1,
+    "spacing_check": 1,
     "gap_minutes": 30,
     "cross_tolerance_s": 5.0,            # clock tolerance when comparing events from different sources
     "untrusted_sources": [],             # sources analysed as ordering-only
@@ -144,6 +145,7 @@ def clean_params(raw=None):
     num("gap_check", 0, 1, True)
     num("sparse_check", 0, 1, True)
     num("elapsed_check", 0, 1, True)
+    num("spacing_check", 0, 1, True)
     num("cross_tolerance_s", 0, 3600)
     num("gap_minutes", 1, 10080, True)
     num("anchor_min_pairs", 3, 100000, True)
@@ -180,11 +182,15 @@ def _an(kind, severity, explanation, detail, source=None, file_id=None, event_id
             "event_id": event_id, "event2_id": event2_id, "detail": detail, "explanation": explanation, "mag": mag}
 
 
-def _source_stats(conn, inv, start, end):
+def _source_stats(conn, inv, start, end, *, defer_files=False):
     sc, sp = _sc(start, end)
+    # The source/time index covers this query when the order scan collects
+    # time zone and file counts. Avoid reading all evidence rows twice.
+    fields = "0 AS tz, 0 AS f" if defer_files else (
+        "COALESCE(SUM(tz_assumed), 0) AS tz, COUNT(DISTINCT evidence_file_id) AS f")
     rows = conn.execute(
-        "SELECT source_type AS s, COUNT(*) AS n, COALESCE(SUM(tz_assumed), 0) AS tz, MIN(timestamp) AS a, "
-        "MAX(timestamp) AS b, COUNT(DISTINCT evidence_file_id) AS f FROM events WHERE investigation_id = ?" + sc +
+        "SELECT source_type AS s, COUNT(*) AS n, MIN(timestamp) AS a, MAX(timestamp) AS b, "
+        + fields + " FROM events WHERE investigation_id = ?" + sc +
         " GROUP BY source_type ORDER BY n DESC", [inv] + sp)
     return {r["s"]: {"events": r["n"], "tz_assumed": r["tz"], "first": r["a"], "last": r["b"], "files": r["f"]}
             for r in rows}
@@ -345,7 +351,31 @@ def _elapsed_support(recs, i, back, current_s):
     return None
 
 
-def _detect_order(conn, inv, start, end, p, names, include_ntp=False, expected=None):
+def _spacing_support(recs, i, previous, current, following):
+    """A return to the old timeline would compress two intervals into less than half of one."""
+    if i < 4 or i+4 >= len(recs) or following < previous:
+        return None
+    groups = recs[i-4:i], recs[i+1:i+5]
+    gaps = []
+    for group in groups:
+        if any(row[2] != recs[i][2] for row in group):
+            return None
+        t = [epoch(row[1]) for row in group]
+        gaps.extend(b-a for a, b in zip(t, t[1:]))
+    gaps.sort()
+    low, high = gaps[0], gaps[-1]
+    # Allow one short gap in the reference distribution, but recovery
+    # must still be faster than half of even that shortest interval.
+    if low <= 0 or high > 2.5*gaps[1] or following-previous >= low/2:
+        return None
+    if gaps[1] <= following-current <= high:
+        return dict(classification_basis="local_spacing", provisional=True,
+                    shortest_s=round(low, 3), longest_s=round(high, 3),
+                    recovery_span_s=round(following-previous, 3), elapsed_s=round(following-current, 3))
+    return None
+
+
+def _detect_order(conn, inv, start, end, p, names, include_ntp=False, expected=None, source_stats=None):
     sc, sp = _sc(start, end)
     tol = p["order_tolerance_s"]
     gap_seconds = p["gap_minutes"] * 60
@@ -354,6 +384,8 @@ def _detect_order(conn, inv, start, end, p, names, include_ntp=False, expected=N
     columns = (", CASE WHEN source_type='zeek' AND event_type='ntp_response' "
                "THEN json_extract(extra_json, '$.ntp_transmit_s') END, source_ip, destination_ip"
                if include_ntp else "")
+    if source_stats is not None:
+        columns += ", tz_assumed"
     # On full cases, let SQLite traverse the file/line index rather than
     # sorting every event. Unary plus disqualifies the unordered case index
     # without changing the integer case predicate. Keep time ranges indexed.
@@ -372,13 +404,15 @@ def _detect_order(conn, inv, start, end, p, names, include_ntp=False, expected=N
     rows.row_factory = None
     for f, grp in groupby(rows, key=lambda r: r[3]):
         recs = list(grp)
+        in_file = set()
         st = {"filename": names.get(f, ("", ""))[0], "source": recs[0][2], "events": len(recs), "regressions": 0,
               "steps": 0, "minor": 0, "max_seconds_back": 0.0}
         prev = recs[0]
         phase_check = p["gap_check"] and p["cadence_check"] and len(recs) >= 2*minimum+1
         if include_ntp:
             responses = defaultdict(list)
-            for eid, stamp, _, _, transmit, client, server in recs:
+            for record in recs:
+                eid, stamp, _, _, transmit, client, server = record[:7]
                 if transmit is not None and client:
                     trace = responses[client]
                     # Duplicate observations of one response provide only one timestamp.
@@ -393,6 +427,12 @@ def _detect_order(conn, inv, start, end, p, names, include_ntp=False, expected=N
         for i, cur in enumerate(recs):
             # The order scan already visits every scoped timestamp. Reuse
             # these minute buckets for gap detection instead of scanning again.
+            if source_stats is not None:
+                if (not i or cur[2] != prev[2]) and cur[2] not in in_file and f is not None:
+                    source_stats[cur[2]]["files"] += 1
+                    in_file.add(cur[2])
+                if cur[-1]:
+                    source_stats[cur[2]]["tz_assumed"] += cur[-1]
             if i and cur[1] == prev[1] and cur[2] == prev[2]:
                 prev = cur
                 continue
@@ -457,6 +497,14 @@ def _detect_order(conn, inv, start, end, p, names, include_ntp=False, expected=N
                     context = (f" A span of {support['elapsed_s']:g} s from this record recurs on both sides "
                                "despite uneven intervals. Measuring from the prior record lacks that support. "
                                "This classification is provisional. Coincidence or logging delays remain possible.")
+                elif (p["elapsed_check"] and p["spacing_check"]
+                      and (support := _spacing_support(recs, i, previous_s, current_s, following_s))):
+                    step = True
+                    detail.update(support, following_timestamp=nxt)
+                    context = (f" The next interval fits the six surrounding gaps "
+                               f"({support['shortest_s']:g} to {support['longest_s']:g} s). "
+                               "A return to the prior timeline would take less than half the shortest gap. "
+                               "This inference is provisional. A sudden burst could look similar.")
                 elif following_s - previous_s > back:
                     detail.update(following_timestamp=nxt, classification_basis="gap_after_reversal")
                     context = (" The gap before the next record could conceal a continuing shift. "
@@ -484,7 +532,10 @@ def _detect_order(conn, inv, start, end, p, names, include_ntp=False, expected=N
         fstats[str(f)] = st
     if ordered and sum(v["events"] for v in fstats.values()) != expected:
         # A damaged file reference must not silently remove events.
-        return _detect_order(conn, inv, start, end, p, names, include_ntp)
+        if source_stats is not None:
+            for item in source_stats.values():
+                item.update(files=0, tz_assumed=0)
+        return _detect_order(conn, inv, start, end, p, names, include_ntp, source_stats=source_stats)
     return found, fstats, minutes_by_source
 
 
@@ -789,13 +840,13 @@ def run_analysis(conn, investigation_id, start=None, end=None, params=None):
     p, inv = clean_params(params), investigation_id
     names = {r["id"]: (r["filename"], r["source_type"]) for r in conn.execute(
         "SELECT id, filename, source_type FROM evidence_files WHERE investigation_id = ?", (inv,))}
-    stats = _source_stats(conn, inv, start, end)
+    stats = _source_stats(conn, inv, start, end, defer_files=True)
     missing = {r["s"]: r["n"] for r in conn.execute(
         "SELECT source_type AS s, COUNT(*) AS n FROM events WHERE investigation_id = ? AND timestamp IS NULL "
         "GROUP BY source_type", (inv,))}
     order_an, fstats, minutes = _detect_order(conn, inv, start, end, p, names,
                                               include_ntp=p["gap_check"] and "zeek" in stats,
-                                              expected=sum(s["events"] for s in stats.values()))
+                                              expected=sum(s["events"] for s in stats.values()), source_stats=stats)
     norm_an, norm = _verify(conn, inv, start, end, p, stats)
     off_an = []
     offsets = (estimate_offsets(conn, inv, start, end, p, off_an)

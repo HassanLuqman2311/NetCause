@@ -145,7 +145,7 @@ def integrity_run():
     if g.inv_id is None:
         return redirect(url_for("import_page"))
     f = request.form
-    params = {k: f.get(k) for k in ("order_tolerance_s", "cadence_check", "irregular_check", "gap_check", "sparse_check", "elapsed_check", "gap_minutes", "cross_tolerance_s", "anchor_min_pairs",
+    params = {k: f.get(k) for k in ("order_tolerance_s", "cadence_check", "irregular_check", "gap_check", "sparse_check", "elapsed_check", "spacing_check", "gap_minutes", "cross_tolerance_s", "anchor_min_pairs",
                                     "verify_sample")}
     params["untrusted_sources"] = f.getlist("untrusted_sources")
     try:

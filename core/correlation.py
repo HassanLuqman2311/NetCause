@@ -63,8 +63,13 @@ def load_scope(conn, investigation_id, start=None, end=None, sources=None, ips=N
     # Only select transport metadata for records with both endpoints.
     extra = ("CASE WHEN destination_ip IS NOT NULL OR event_type='vpn_address_assigned' THEN extra_json END"
              if compact else "extra_json")
-    sql = (f"SELECT id, timestamp, source_type, event_type, source_ip, destination_ip, username, {extra} AS extra_json, CASE WHEN event_type='flow' THEN host END "
-           "FROM events WHERE investigation_id = ?")
+    # Cases without sensor flows avoid projecting another column for every row.
+    sensors = flow_check and context_check and (not sources or "suricata" in sources) and conn.execute(
+        "SELECT 1 FROM events WHERE investigation_id=? AND source_type='suricata' AND event_type='flow' LIMIT 1",
+        (investigation_id,)).fetchone()
+    host_column = ", CASE WHEN event_type='flow' THEN host END" if sensors else ""
+    sql = (f"SELECT id, timestamp, source_type, event_type, source_ip, destination_ip, username, {extra} AS extra_json"
+           f"{host_column} FROM events WHERE investigation_id = ?")
     params = [investigation_id]
     if start:
         sql, params = sql + " AND timestamp >= ?", params + [start]
@@ -95,7 +100,10 @@ def load_scope(conn, investigation_id, start=None, end=None, sources=None, ips=N
     for index, r in enumerate(rows):
         if progress and index % 4096 == 0:
             progress("Loading events", 5 + (30 * min(1, index / total) if total else 0))
-        eid, timestamp, source, kind, ip, dst, user, raw, host = r
+        if sensors:
+            eid, timestamp, source, kind, ip, dst, user, raw, host = r
+        else:
+            eid, timestamp, source, kind, ip, dst, user, raw = r
         # Equal-time, consecutive address-only records have identical outgoing candidates.
         # Retain every possible incoming choice and every winner of the ID tie-break.
         if fold and source != "pcap" and not (dst and context_check) and not user and kind not in ("vpn_connect", "vpn_address_assigned"):
@@ -144,7 +152,7 @@ def load_scope(conn, investigation_id, start=None, end=None, sources=None, ips=N
                 if pr in ("TCP", "UDP"):
                     ep = sorted(((ip, sp), (dst, dp)))
                     ev["key"] = (pr, ep[0], ep[1])
-                    if flow_check and source == "suricata" and kind == "flow":
+                    if sensors and source == "suricata" and kind == "flow":
                         ev["observation"] = flow_observation((host or "").strip().casefold(), x)
             if source == "pcap" and kind == "dns_response":
                 ev["answers"] = x.get("answers")

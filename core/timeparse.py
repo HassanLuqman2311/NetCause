@@ -54,7 +54,10 @@ _BIND = re.compile(r"^(\d{1,2}-\w{3}-\d{4} \d{2}:\d{2}:\d{2}(?:\.\d+)?)\s")
 _SYSLOG = re.compile(r"^(\w{3}\s+\d{1,2}\s+\d{2}:\d{2}:\d{2})\s")
 _SYSLOG_ISO = re.compile(r"^(\d{4}-\d{2}-\d{2}T\S+)\s")
 
+_AUDIT = re.compile(r"^(?:node=\S+\s+)?type=[A-Z0-9_]+\s+msg=audit\((\d+(?:\.\d+)?):\d+\):")
+
 _RULES = {
+    "audit": [(_AUDIT, "epoch", False)],
     "apache": [(_APACHE, "apache", True)],
     "suricata": [(_JSON_TS, "iso", True)],
     "vpn": [(_AIT, "openvpn_ait", False), (_NATIVE, "openvpn_native", False),
