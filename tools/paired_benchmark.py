@@ -1,0 +1,92 @@
+"""Alternate candidate and frozen RC2 analysis on one disposable standalone copy."""
+import argparse
+import json
+import shutil
+import subprocess
+import tempfile
+import time
+from contextlib import closing
+from pathlib import Path
+from statistics import median
+from types import ModuleType
+
+from core import correlation, timeintegrity
+from core.integrity import sha256_file
+from database import db
+from database.migrations import migrate
+from tools.compare_baseline import START, END
+
+RC2 = "4b55d16f2caca7446f4bfde545300adfefbce017"
+
+
+def frozen(name):
+    # Only these two implementations vary. Both use the current shared DB helpers.
+    path = "core/" + name + ".py"
+    source = subprocess.check_output(["git", "show", RC2 + ":" + path])
+    module = ModuleType("rc2_" + name)
+    exec(compile(source, path, "exec"), module.__dict__)
+    return module
+
+
+def measure(c, inv, task, repeats):
+    if task == "correlation":
+        implementations = [frozen("correlation"), correlation]
+
+        def sample(module):
+            start = time.perf_counter()
+            run = module.run_correlation(c, inv, 300, START, END, reuse=True, fresh=True)
+            fresh = time.perf_counter() - start
+            start = time.perf_counter()
+            hit = module.run_correlation(c, inv, 300, START, END, reuse=True)
+            reuse = time.perf_counter() - start
+            assert hit["run_id"] == run["run_id"] and hit.get("reused")
+            pairs = set(map(tuple, c.execute(
+                "SELECT event_a_id,event_b_id FROM relationships WHERE run_id=?", (run["run_id"],))))
+            return {"fresh": fresh, "reuse": reuse}, pairs
+    else:
+        implementations = [frozen("timeintegrity"), timeintegrity]
+
+        def sample(module):
+            start = time.perf_counter()
+            run = module.run_analysis(c, inv)
+            elapsed = time.perf_counter() - start
+            flags = set(map(tuple, c.execute(
+                "SELECT kind,event_id,event2_id,source_type FROM temporal_anomalies WHERE run_id=?", (run["run_id"],))))
+            return {"analysis": elapsed}, flags
+
+    timings = [[], []]
+    outputs = [None, None]
+    for n in range(repeats+1):
+        for i in ((0, 1) if n % 2 == 0 else (1, 0)):
+            elapsed, result = sample(implementations[i])
+            if n:
+                assert outputs[i] == result, "Unstable results"
+                timings[i].append(elapsed)
+            else:
+                outputs[i] = result
+    medians = [{key: median(r[key] for r in group) for key in group[0]} for group in timings]
+    before, after = outputs
+    return dict(rc2=medians[0], candidate=medians[1], common=len(before & after),
+                added=len(after-before), removed=len(before-after), samples=timings)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("snapshot", type=Path)
+    parser.add_argument("task", choices=["correlation", "time"])
+    parser.add_argument("--repeats", type=int, default=6)
+    parser.add_argument("--migrate-copy", type=int)
+    args = parser.parse_args()
+    source = args.snapshot.resolve(strict=True)
+    if args.repeats < 1 or Path(str(source)+"-wal").exists():
+        parser.error("Supply a standalone backup and a positive repeat count")
+    with tempfile.TemporaryDirectory(dir=source.parent) as folder:
+        target = Path(folder) / "test.db"
+        shutil.copyfile(source, target)
+        if sha256_file(source) != sha256_file(target):
+            raise ValueError("Snapshot copy mismatch")
+        if args.migrate_copy is not None:
+            migrate(target, expected_orphans=args.migrate_copy)
+        with closing(db.connect(target)) as conn:
+            inv = conn.execute("SELECT id FROM investigations WHERE name='FOX-01'").fetchone()[0]
+            print(json.dumps(measure(conn, inv, args.task, args.repeats)))

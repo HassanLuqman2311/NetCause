@@ -75,10 +75,22 @@ def load_scope(conn, investigation_id, start=None, end=None, sources=None, ips=N
     if ips:
         sql += f" AND (source_ip IN ({','.join('?' * len(ips))}) OR extra_json LIKE '%vpn_ip%')"
         params.extend(ips)
+        # A tunnel-only filter can hide the disconnect on the public peer. Fetch
+        # boundaries separately without adding out-of-filter events to the run.
+    if ips and (not sources or "vpn" in sources):
+        boundaries = defaultdict(list)
+        for user, peer, stamp in conn.execute(
+                "SELECT username,source_ip,timestamp FROM events WHERE investigation_id=? "
+                "AND source_type='vpn' AND event_type='vpn_disconnect' AND username IS NOT NULL "
+                "AND source_ip IS NOT NULL ORDER BY timestamp,id", (investigation_id,)):
+            boundaries[user, peer].append(datetime.fromisoformat(stamp).timestamp())
     out = []
     previous = None
     repeats = 0
-    for index, r in enumerate(conn.execute(sql + " ORDER BY timestamp, id", params)):
+    rows = conn.execute(sql + " ORDER BY timestamp, id", params)
+    rows.row_factory = None
+    last_time = None
+    for index, r in enumerate(rows):
         if progress and index % 4096 == 0:
             progress("Loading events", 5 + (30 * min(1, index / total) if total else 0))
         eid, timestamp, source, kind, ip, dst, user, raw = r
@@ -93,8 +105,13 @@ def load_scope(conn, investigation_id, start=None, end=None, sources=None, ips=N
                 continue
         else:
             previous = None
-        ev = {"id": eid, "ts": datetime.fromisoformat(timestamp).timestamp(), "source_type": source,
+        if timestamp != last_time:
+            seconds = datetime.fromisoformat(timestamp).timestamp()
+            last_time = timestamp
+        ev = {"id": eid, "ts": seconds, "source_type": source,
               "event_type": kind, "source_ip": ip, "dst": dst, "username": user}
+        if ips and kind == "vpn_address_assigned" and source == "vpn":
+            ev["peer_stops"] = boundaries.get((user, ip), ())
         if not compact or kind == "vpn_address_assigned":
             ev["extra_json"] = raw
         if not compact or source == "pcap":
@@ -174,6 +191,8 @@ def explain_full(rec, parts, score, dt):
         bits.append(f"both records involve account '{matched['username']}'")
     sup, notsup = SUPPORTS[basis]
     text = f"[{basis}] Linked because " + "; ".join(bits) + f". Time difference: {dt:.0f} seconds.{calc}"
+    if rec.get("tied"):
+        text += f" {rec['tied']} address matches share the nearest timestamp. Their order is uncertain."
     if rec.get("common"):
         text += " The matched identifier is shared by many events in this scope, so the match is weak and its score is reduced."
     return text + f" Supports: {sup}. Does not establish: {notsup}. This is a correlation. No record here proves that one event caused the other."
@@ -181,7 +200,8 @@ def explain_full(rec, parts, score, dt):
 
 def correlate(events, window_seconds=300, per_type_cap=1, tunnel_window_seconds=3600, anchor_types=("vpn_connect",),
               anchor_window=60, anchor_cap=5, fan_in_cap=3, common_min_events=50, stats=None,
-              pcap_host_window=10, dns_answer_window=60, progress=None, weights=WEIGHTS, penalty=COMMON_PENALTY, min_score=0):
+              pcap_host_window=10, dns_answer_window=60, progress=None, weights=WEIGHTS, penalty=COMMON_PENALTY, min_score=0,
+              tie_limit=16, respect_disconnect=1):
     """events sorted by (time, id). Host-address-only links between two record types of the same capture use the shorter
     pcap_host_window. fan_in_cap limits address-only or account-only links into one event (0 disables)."""
     pairs = {}
@@ -217,6 +237,8 @@ def correlate(events, window_seconds=300, per_type_cap=1, tunnel_window_seconds=
         # Bound large groups before allocating explanations. A later rule can
         # upgrade some address matches, so those always go through the final cap.
         early_cap = field == "source_ip" and fan_in_cap > 0 and len(members) > 1000
+        # Keep one overflow witness so a large group cannot look like a small tie.
+        heap_limit = max(fan_in_cap, tie_limit+1)
         nearest = {}
         for ev in members:
             la = lane(ev)
@@ -242,7 +264,7 @@ def correlate(events, window_seconds=300, per_type_cap=1, tunnel_window_seconds=
                         group = (cand["id"], la)
                         heap = nearest.setdefault(group, [])
                         item = (ev["ts"] - cand["ts"], -ev["id"])
-                        if len(heap) >= fan_in_cap:
+                        if len(heap) >= heap_limit:
                             suppressed += 1
                             if item <= heap[0]:
                                 continue
@@ -254,6 +276,7 @@ def correlate(events, window_seconds=300, per_type_cap=1, tunnel_window_seconds=
 
     by_ip, by_user, assignments, by_key = defaultdict(list), defaultdict(list), defaultdict(list), defaultdict(list)
     conn_idx = defaultdict(list)
+    stops = defaultdict(list)
     for i, ev in enumerate(events):
         if i % 4096 == 0:
             update("Indexing identifiers", 35 + 10 * i / len(events))
@@ -267,6 +290,8 @@ def correlate(events, window_seconds=300, per_type_cap=1, tunnel_window_seconds=
             by_key[ev["key"]].append(ev)
         if ev["source_type"] == "pcap" and ev["event_type"] in ("flow", "http_request") and ev.get("dst"):
             conn_idx[(ev["source_ip"], ev["dst"])].append(ev)
+        if respect_disconnect and ev["event_type"] == "vpn_disconnect" and ev["source_type"] == "vpn" and ip and ev["username"]:
+            stops[ev["username"], ip].append(ev["ts"])
         if ev["event_type"] == "vpn_address_assigned" and ev["extra_json"]:
             try:
                 vip = json.loads(ev["extra_json"]).get("vpn_ip")
@@ -313,29 +338,47 @@ def correlate(events, window_seconds=300, per_type_cap=1, tunnel_window_seconds=
     update("Checking VPN assignments", 68)
     for vip, assigned in assignments.items():
         keys = [(e["ts"], e["id"]) for e in assigned]
+        deadlines = []
+        for assignment in assigned:
+            ends = assignment.get("peer_stops") if respect_disconnect else None
+            if ends is None:
+                ends = stops.get((assignment["username"], assignment["source_ip"]), ())
+            pos = bisect_right(ends, assignment["ts"])
+            deadlines.append(ends[pos] if pos < len(ends) else float("inf"))
         for j, ev in enumerate(by_ip.get(vip, [])):
             if j % 4096 == 0:
                 update("Checking VPN assignments", 68)
             i = bisect_right(keys, (ev["ts"], ev["id"])) - 1
-            if i >= 0 and assigned[i]["id"] != ev["id"] and ev["ts"] - assigned[i]["ts"] <= tunnel_window_seconds:
+            if (i >= 0 and assigned[i]["id"] != ev["id"] and ev["ts"] < deadlines[i]
+                    and ev["ts"] - assigned[i]["ts"] <= tunnel_window_seconds):
                 add(assigned[i], ev, "vpn_tunnel_ip", vip)
 
     del by_ip, assignments
     update("Checking timing", 70)
-    for i, a in enumerate(events):
-        if a["event_type"] not in anchor_types:
-            continue
-        taken = defaultdict(int)
-        for j in range(i + 1, len(events)):
-            if j % 4096 == 0:
-                update("Checking timing", 70 + 2 * i / len(events))
-            b = events[j]
-            if b["ts"] - a["ts"] > anchor_window:
-                break
-            if b["source_type"] == a["source_type"] or taken[b["source_type"]] >= anchor_cap:
-                continue
-            taken[b["source_type"]] += 1
-            pairs.setdefault((a["id"], b["id"]), {"a": a, "b": b, "matched": {}, "common": []})
+    if anchor_types and anchor_cap:
+        # Look up the next few events per source instead of scanning every
+        # same-source event in a dense window. Preserve original insertion order.
+        by_source = defaultdict(list)
+        anchors = []
+        for i, a in enumerate(events):
+            by_source[a["source_type"]].append(i)
+            if a["event_type"] in anchor_types:
+                anchors.append(i)
+        for n, i in enumerate(anchors):
+            if n % 1024 == 0:
+                update("Checking timing", 70 + 2 * n / len(anchors))
+            a = events[i]
+            positions = []
+            for source, indexes in by_source.items():
+                if source != a["source_type"]:
+                    pos = bisect_right(indexes, i)
+                    positions.extend(indexes[pos:pos+anchor_cap])
+            for j in sorted(positions):
+                b = events[j]
+                if b["ts"] - a["ts"] > anchor_window:
+                    break
+                pairs.setdefault((a["id"], b["id"]), {"a": a, "b": b, "matched": {}, "common": []})
+        del by_source, anchors
 
     update("Filtering repeated matches", 72)
     if fan_in_cap:
@@ -348,7 +391,24 @@ def correlate(events, window_seconds=300, per_type_cap=1, tunnel_window_seconds=
         for keys in groups.values():
             if len(keys) > fan_in_cap:
                 keys.sort(key=lambda k: (pairs[k]["b"]["ts"] - pairs[k]["a"]["ts"], k[0]))
-                for k in keys[fan_in_cap:]:
+                keep = fan_in_cap
+                # The event ID is an arbitrary tie-break. Retain the complete nearest
+                # address burst only if the entire incoming group fits the budget.
+                first = pairs[keys[0]]
+                nearest_ts = first["a"]["ts"]
+                if (len(keys) <= tie_limit and "source_ip" in first["matched"]
+                        and 0 < first["b"]["ts"] - nearest_ts <= 60
+                        and {first["a"]["event_type"], first["b"]["event_type"]} == {"dns_query", "http_request"}
+                        and first["a"]["source_type"] != first["b"]["source_type"]):
+                    while keep < len(keys) and pairs[keys[keep]]["a"]["ts"] == nearest_ts:
+                        keep += 1
+                    if keep > fan_in_cap:
+                        if all(pairs[k]["a"]["event_type"] == first["a"]["event_type"] for k in keys[:keep]):
+                            for k in keys[:keep]:
+                                pairs[k]["tied"] = keep
+                        else:
+                            keep = fan_in_cap
+                for k in keys[keep:]:
                     del pairs[k]
                     suppressed += 1
 
@@ -397,7 +457,7 @@ def run_correlation(conn, investigation_id, window_seconds=300, start=None, end=
             signature TEXT PRIMARY KEY, run_id INTEGER NOT NULL REFERENCES correlation_runs(id) ON DELETE CASCADE,
             result TEXT NOT NULL)""")
         # Bump the version whenever a rule, score or explanation changes.
-        config = [2, rules, investigation_id, stamp, window_seconds, start, end, sorted(set(sources or [])),
+        config = [3, rules, investigation_id, stamp, window_seconds, start, end, sorted(set(sources or [])),
                   per_type_cap, max_relationships, sorted(set(ips or [])), fan_in_cap, common_min_events]
         signature = hashlib.sha256(json.dumps(config, sort_keys=True).encode()).hexdigest()
         if not fresh:
@@ -413,7 +473,7 @@ def run_correlation(conn, investigation_id, window_seconds=300, start=None, end=
                           total=total, compact=True, fold=fold)
 
     can_fold = fan_in_cap > 0 and set(rules["anchor_types"]) <= {"vpn_connect", "vpn_address_assigned"}
-    events = load(max(rules["anchor_cap"], per_type_cap, fan_in_cap) if can_fold else 0)
+    events = load(max(rules["anchor_cap"], per_type_cap, fan_in_cap, rules["tie_limit"] + 1) if can_fold else 0)
     folded_ips = {e["source_ip"] for e in events if "folded" in e}
     # An assignment can add an independent link to every record for that tunnel address.
     if folded_ips:
@@ -489,7 +549,8 @@ def latest_run_id(conn, investigation_id):
 
 
 DEFAULT_RULES = dict(anchor_types=["vpn_connect"], weights=WEIGHTS, penalty=COMMON_PENALTY, min_score=0, dns_answer_window=60,
-                     tunnel_window_seconds=3600, pcap_host_window=10, anchor_window=60, anchor_cap=5)
+                     tunnel_window_seconds=3600, pcap_host_window=10, anchor_window=60, anchor_cap=5,
+                     tie_limit=16, respect_disconnect=1)
 
 
 def validate_rules(overrides):
@@ -508,6 +569,8 @@ def validate_rules(overrides):
         if name == "weights":
             continue
         limit = 86400 if "window" in name else 100
+        if name == "respect_disconnect":
+            limit = 1
         if type(value) is not int or not 0 <= value <= limit:
             raise ValueError(f"{name} must be an integer between 0 and {limit}")
     return rules

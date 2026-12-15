@@ -57,7 +57,7 @@ def test_tunnel_boundary_review(build_db):
     c, inv = build_db([(t,"vpn","vpn_address_assigned","a","u",{"vpn_ip":"b"}),
                        (t+timedelta(seconds=10),"vpn","vpn_disconnect","a","u",{}),
                        (t+timedelta(seconds=20),"dns","dns_query","b",None,{})])
-    run = run_correlation(c, inv)["run_id"]
+    run = run_correlation(c, inv, rules={"respect_disconnect":0})["run_id"]
     assert boundary_warnings(c, inv, run)==[dict(assignment=1,activity=3,termination=2)]
     assert not boundary_warnings(c, inv+1, run)
     c.close()

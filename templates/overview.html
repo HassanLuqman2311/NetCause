@@ -65,7 +65,7 @@ Window <select name="window"><option value="60">1 min</option><option value="300
 {% for c in cov %}<label><input type="checkbox" name="sources" value="{{ c.source }}" checked> {{ c.source }}</label>{% endfor %}
 <label><input type="checkbox" name="fresh" value="1"> Force a new run</label>
 <details><summary>Advanced rules</summary>
-<p>Use integer weights. Zero disables an identifier. Windows use seconds. Set anchor_cap to zero to disable timing links. Use anchor_types to select event types that start timing associations. Broad anchors can create many weak links.</p>
+<p>Use integer weights. Zero disables an identifier. Windows use seconds. Set anchor_cap to zero to disable timing links. Use anchor_types to select event types that start timing associations. Broad anchors can create many weak links. tie_limit retains nearest equal-time DNS and HTTP client address matches across sources up to 60 seconds apart for small incoming groups (0 disables). respect_disconnect stops tunnel matches at a recorded disconnect for the same peer and account (1 enabled, 0 legacy).</p>
 <label>Maximum links <input name="maximum" type="number" min="1" max="200000" value="200000"></label>
 <textarea name="rules" aria-label="Rule settings" rows="15" style="width:100%">{{ default_rules|tojson(indent=2) }}</textarea>
 </details>
