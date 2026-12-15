@@ -41,11 +41,11 @@ for r in correlate(events, a.window, anchor_types=anchors, anchor_cap=1):
     if not r["matched"]:
         print(f"  {desc(r['a_id'])}  ->  {desc(r['b_id'])}   labelled={share_label(labels, r['a_id'], r['b_id'])}")
 
-print(f"\n{'cap':>4} {'links':>6} {'timing':>6} {'timing TP':>9} {'TP':>4} {'FN':>3} {'precision':>9} {'recall':>7}")
+print(f"\n{'cap':>4} {'links':>6} {'timing':>6} {'timing TP':>9} {'TP':>4} {'FN':>3} {'agreement':>9} {'recall':>7}")
 for cap in (1, 5, 10, 20, 50):
     rels = correlate(events, a.window, anchor_types=anchors, anchor_cap=cap)
     m = evaluate(rels, labels, truth, events)
     timing = [r for r in rels if not r["matched"]]
     ttp = sum(1 for r in timing if share_label(labels, r["a_id"], r["b_id"]))
     print(f"{cap:>4} {len(rels):>6} {len(timing):>6} {ttp:>9} {m['tp']:>4} {m['fn']:>3} "
-          f"{pct(m['precision']):>9} {pct(m['recall']):>7}")
+          f"{pct(m['label_agreement']):>9} {pct(m['recall']):>7}")

@@ -46,17 +46,18 @@ def main():
 
     print(f"Scope: {len(events)} events, {m['labelled_events_in_scope']} labelled, window {args.window}s, "
           f"anchors {args.anchors}")
-    print(f"Relationships: {m['relationships']}   true positives: {m['tp']}   false positives: {m['fp']}")
+    print(f"Relationships: {m['relationships']}   shared labels: {m['tp']}   disagree: {m['disagreements']}   unverified: {m['unverified']}")
     print(f"Truth pairs: {m['truth_pairs']}   found: {m['truth_found']}   missed: {m['fn']}")
-    print(f"Precision {pct(m['precision'])}   Recall {pct(m['recall'])}   F1 {pct(m['f1'])}   ({seconds:.2f}s)")
+    print(f"Label agreement {pct(m['label_agreement'])} on {m['both_labelled']} links. Exact recall {pct(m['recall'])}   ({seconds:.2f}s)")
+    print(f"Distinct reference targets reached {m['targets_reached']} / {m['reference_targets']}")
     print("By category:", json.dumps(m["by_category"]))
     print(f"Labelled events that appear in a relationship: {m['labelled_events_linked']}")
 
     found = {(r["a_id"], r["b_id"]) for r in rels}
-    print("\nExample false positives (linked, but not label-consistent):")
+    print("\nExamples with conflicting labels:")
     shown = 0
     for r in rels:
-        if not share_label(labels, r["a_id"], r["b_id"]):
+        if r["a_id"] in labels and r["b_id"] in labels and not share_label(labels, r["a_id"], r["b_id"]):
             print(f"  [{r['category']}] {describe(conn, r['a_id'])}  ->  {describe(conn, r['b_id'])}")
             shown += 1
             if shown >= args.examples:

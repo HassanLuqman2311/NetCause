@@ -37,11 +37,11 @@ def md_table(headers, rows):
 
 
 def metric_cells(m):
-    return [m["relationships"], m["tp"], m["fp"], m["fn"], pct(m["precision"]), pct(m["recall"]),
-            pct(m["f1"]), m["seconds"]]
+    return [m["relationships"], m["tp"], m["disagreements"], m["unverified"], m["fn"], pct(m["label_agreement"]), pct(m["recall"]),
+            pct(m["exact_f1"]), m["seconds"]]
 
 
-METRIC_HEADERS = ["Relationships", "TP", "FP", "FN", "Precision", "Recall", "F1", "Seconds"]
+METRIC_HEADERS = ["Relationships", "Shared label", "Disagree", "Unverified", "Missed pairs", "Label agreement", "Pair recall", "Exact F1", "Seconds"]
 
 
 def main():
