@@ -281,7 +281,7 @@ def _schedule_flag(recs, i, assessment):
                detail, recs[i][2], recs[i][3], recs[i][0], recs[i-1][0], abs(detail["phase_s"]))
 
 
-def _detect_order(conn, inv, start, end, p, names, include_ntp=False):
+def _detect_order(conn, inv, start, end, p, names, include_ntp=False, expected=None):
     sc, sp = _sc(start, end)
     tol = p["order_tolerance_s"]
     gap_seconds = p["gap_minutes"] * 60
@@ -290,9 +290,19 @@ def _detect_order(conn, inv, start, end, p, names, include_ntp=False):
     columns = (", CASE WHEN source_type='zeek' AND event_type='ntp_response' "
                "THEN json_extract(extra_json, '$.ntp_transmit_s') END, source_ip, destination_ip"
                if include_ntp else "")
+    # On full cases, let SQLite traverse the file/line index rather than
+    # sorting every event. Unary plus disqualifies the unordered case index
+    # without changing the integer case predicate. Keep time ranges indexed.
+    ordered = expected is not None and type(inv) is int and not start and not end
+    if ordered:
+        predicate = ("+investigation_id = ? AND evidence_file_id IN "
+                     "(SELECT id FROM evidence_files WHERE investigation_id = ?)")
+        params = [inv, inv]
+    else:
+        predicate, params = "investigation_id = ?", [inv] + sp
     rows = conn.execute(
-        f"SELECT id, timestamp, source_type, evidence_file_id{columns} FROM events WHERE investigation_id = ?"
-        + sc + " ORDER BY evidence_file_id, source_line", [inv] + sp)
+        f"SELECT id, timestamp, source_type, evidence_file_id{columns} FROM events WHERE "
+        + predicate + sc + " ORDER BY evidence_file_id, source_line", params)
     found, fstats = [], {}
     minutes_by_source = defaultdict(set)
     rows.row_factory = None
@@ -397,6 +407,9 @@ def _detect_order(conn, inv, start, end, p, names, include_ntp=False):
         st["rate"] = round(bad / st["events"], 6)
         st["reliable"] = st["steps"] == 0 and st["rate"] <= p["file_order_max_regression_rate"]
         fstats[str(f)] = st
+    if ordered and sum(v["events"] for v in fstats.values()) != expected:
+        # A damaged file reference must not silently remove events.
+        return _detect_order(conn, inv, start, end, p, names, include_ntp)
     return found, fstats, minutes_by_source
 
 
@@ -706,7 +719,8 @@ def run_analysis(conn, investigation_id, start=None, end=None, params=None):
         "SELECT source_type AS s, COUNT(*) AS n FROM events WHERE investigation_id = ? AND timestamp IS NULL "
         "GROUP BY source_type", (inv,))}
     order_an, fstats, minutes = _detect_order(conn, inv, start, end, p, names,
-                                              include_ntp=p["gap_check"] and "zeek" in stats)
+                                              include_ntp=p["gap_check"] and "zeek" in stats,
+                                              expected=sum(s["events"] for s in stats.values()))
     norm_an, norm = _verify(conn, inv, start, end, p, stats)
     off_an = []
     offsets = (estimate_offsets(conn, inv, start, end, p, off_an)

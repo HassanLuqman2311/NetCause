@@ -480,3 +480,19 @@ def test_sparse_schedule_rejects_jitter_and_short_context(tmp_path):
     assert rows[0]["detail"]["observations_after"] == 4 and rows[0]["detail"]["sparse"]
     for opt in ("gap_check", "sparse_check", "cadence_check"):
         assert "schedule_shift" not in ti.run_analysis(c, inv, params={**P0, opt: 0})["counts"]
+
+
+def test_indexed_order_scan_agrees_with_fallback_and_scope(tmp_path):
+    c, inv = make_db(tmp_path, [dict(t=t, source="audit", file=f) for t, f in
+                               [(10, "a"), (15, "b"), (2, "a"), (22, "b"), (30, "a")]])
+    p = ti.clean_params(P0)
+    plain = ti._detect_order(c, inv, None, None, p, {})
+    assert ti._detect_order(c, inv, None, None, p, {}, expected=5) == plain
+    start = (BASE+timedelta(seconds=12)).isoformat()
+    assert ti.run_analysis(c, inv, start=start, params=P0)["events"] == 3
+    # Simulate a missing case/file association. Preserve the events scoped
+    # by investigation even when the file index cannot account for them.
+    other = db.get_or_create_investigation(c, "other")
+    c.execute("UPDATE evidence_files SET investigation_id=? WHERE id=1", (other,))
+    assert ti._detect_order(c, inv, None, None, p, {}, expected=5) == plain
+    assert ti.run_analysis(c, other, params=P0)["events"] == 0
