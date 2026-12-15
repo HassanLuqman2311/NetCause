@@ -3,7 +3,7 @@ import random
 
 import pytest
 
-from core.correlation import correlate, fetch_relationships, load_scope, run_correlation
+from core.correlation import WEIGHTS, correlate, fetch_relationships, load_scope, run_correlation
 from core.groundtruth import truth_pairs
 from tools.full_reference import score
 
@@ -122,3 +122,68 @@ def test_timestamp_stress_keeps_unobservable_shifts_in_denominator(monkeypatch):
     result = independent.perturbations(ticks)
     assert result["no_reversal"] == result["candidate"]["expected"] == 2
     assert result["candidate"]["hits"] == result["candidate"]["unexpected_locations"] == 0
+
+
+def test_context_filter_and_folded_bursts(build_db):
+    c, inv = build_db([(T, "dns", "dns_query", "x", None, {})] +
+                      [(T+timedelta(seconds=2), "apache", "http_request", "x", None, {})]*24)
+    old = run_correlation(c, inv, common_min_events=2, rules={"context_check": 0}, reuse=True)
+    new = run_correlation(c, inv, common_min_events=2, reuse=True)
+    assert old["relationships"] == 1 and new["relationships"] == 0
+    assert not correlate(load_scope(c, inv), common_min_events=2)
+    assert len(correlate(load_scope(c, inv), common_min_events=2, fan_in_cap=0)) == 1
+
+
+def test_context_checks_only_weak_evidence(build_db):
+    c, inv = build_db([(T+timedelta(seconds=i), src, "record", "shared", None, {})
+                       for i, src in enumerate(["dns", "dns", "apache"])])
+    events = load_scope(c, inv)
+    assert [(r["a_id"], r["b_id"]) for r in correlate(events, common_min_events=3)] == [(2, 3)]
+    a, b = events[1:]
+    a["username"], b["username"] = "alice", "bob"
+    assert not correlate([a, b])
+    assert correlate([a, b], context_check=0)
+    b["username"] = "-"
+    assert correlate([a, b])
+    b["username"] = "ALICE"
+    assert "username" in correlate([a, b])[0]["matched"]
+
+
+def test_transport_aliases_and_conflicts(build_db):
+    c, inv = build_db([(T, "firewall", "accept", "x", None, dict(proto="tcp", src_port=123, dst_port=443)),
+                       (T, "suricata", "ids_alert", "x", None, dict(proto="TCP", src_port=234, dest_port=443)),
+                       (T, "suricata", "ids_alert", "x", None, dict(proto="TCP", src_port=123, dest_port=443))])
+    c.execute("UPDATE events SET destination_ip='server'")
+    rows = correlate(load_scope(c, inv, compact=True))
+    assert [(r["a_id"], r["b_id"]) for r in rows] == [(1, 3)]
+    assert "flow_tuple" in rows[0]["matched"]
+    assert "flow_tuple" not in correlate(load_scope(c, inv, context_check=False), context_check=0)[0]["matched"]
+
+
+def test_stamp_for_older_cases(build_db):
+    from core.correlation import evidence_stamp
+    from database import db
+    from core.schema import NormalizedEvent
+
+    c, inv = build_db([(T, "dns", "dns_query", "x", None, {})])
+    expected = evidence_stamp(c, inv)
+    other = db.get_or_create_investigation(c, "other")
+    fid = db.register_file(c, other, "other", "other", 1, "dns")
+    db.insert_events(c, other, fid, [NormalizedEvent(T, "dns", "dns_query", "x", "x", "other", i)
+                                     for i in range(1, 1101)])
+    assert evidence_stamp(c, inv) == expected
+    assert evidence_stamp(c, other) != expected
+
+
+def test_generic_peer_match_skips_wrong_destination_and_abstains_on_ties():
+    def row(i, ts, src, dst):
+        return dict(id=i, ts=ts, event_type="record", source_type=src,
+                    source_ip="client", dst=dst, username=None)
+    a = row(1, 1, "first", "server")
+    b = row(2, 2, "second", "other")
+    c = row(3, 3, "second", "server")
+    assert [(r["a_id"], r["b_id"]) for r in correlate([a, b, c])] == [(1, 3)]
+    assert not correlate([a, b, c, row(4, 5, "first", "server")])
+    assert not correlate([a, c, dict(c, id=4)])
+    assert not correlate([a, dict(c, ts=12)])
+    assert not correlate([a, c], weights={**WEIGHTS, "source_ip": 0})

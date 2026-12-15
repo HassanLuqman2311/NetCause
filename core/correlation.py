@@ -58,9 +58,9 @@ def basis_label(matched, a_src="", b_src=""):
     return "Timing only"
 
 
-def load_scope(conn, investigation_id, start=None, end=None, sources=None, ips=None, *, progress=None, total=0, compact=False, fold=0):
-    # Only the capture decoder and VPN assignment rule consume extra fields.
-    extra = ("CASE WHEN source_type='pcap' OR event_type='vpn_address_assigned' THEN extra_json END"
+def load_scope(conn, investigation_id, start=None, end=None, sources=None, ips=None, *, progress=None, total=0, compact=False, fold=0, context_check=True):
+    # Only select transport metadata for records with both endpoints.
+    extra = ("CASE WHEN destination_ip IS NOT NULL OR event_type='vpn_address_assigned' THEN extra_json END"
              if compact else "extra_json")
     sql = (f"SELECT id, timestamp, source_type, event_type, source_ip, destination_ip, username, {extra} AS extra_json "
            "FROM events WHERE investigation_id = ?")
@@ -86,7 +86,7 @@ def load_scope(conn, investigation_id, start=None, end=None, sources=None, ips=N
             boundaries[user, peer].append(datetime.fromisoformat(stamp).timestamp())
     out = []
     previous = None
-    repeats = 0
+    repeats = pending = 0
     rows = conn.execute(sql + " ORDER BY timestamp, id", params)
     rows.row_factory = None
     last_time = None
@@ -96,15 +96,19 @@ def load_scope(conn, investigation_id, start=None, end=None, sources=None, ips=N
         eid, timestamp, source, kind, ip, dst, user, raw = r
         # Equal-time, consecutive address-only records have identical outgoing candidates.
         # Retain every possible incoming choice and every winner of the ID tie-break.
-        if fold and source != "pcap" and not user and kind not in ("vpn_connect", "vpn_address_assigned"):
+        if fold and source != "pcap" and not (dst and context_check) and not user and kind not in ("vpn_connect", "vpn_address_assigned"):
             identity = timestamp, source, kind, ip, dst
             repeats = repeats + 1 if identity == previous else 1
             previous = identity
             if repeats > fold:
-                out[-1]["folded"] = repeats - fold
+                pending = repeats - fold
                 continue
         else:
             previous = None
+            repeats = 0
+        if fold and out and pending:
+            out[-1]["folded"] = pending
+            pending = 0
         if timestamp != last_time:
             seconds = datetime.fromisoformat(timestamp).timestamp()
             last_time = timestamp
@@ -116,18 +120,24 @@ def load_scope(conn, investigation_id, start=None, end=None, sources=None, ips=N
             ev["extra_json"] = raw
         if not compact or source == "pcap":
             ev["key"] = ev["answers"] = None
-        if source == "pcap" and raw:
+        if raw and (source == "pcap" or (context_check and dst)):
             try:
                 x = json.loads(raw)
             except ValueError:
                 x = {}
-            pr, sp, dp = x.get("proto"), x.get("src_port"), x.get("dst_port")
-            if pr in ("TCP", "UDP") and sp is not None and dp is not None and ip and dst:
+            if not isinstance(x, dict):
+                x = {}
+            pr = str(x.get("proto", "")).upper()
+            sp, dp = x.get("src_port"), x.get("dst_port", x.get("dest_port"))
+            if (pr in ("TCP", "UDP") and ip and dst and
+                    all(type(port) is int and 0 < port <= 65535 for port in (sp, dp))):
                 ep = sorted(((ip, sp), (dst, dp)))
                 ev["key"] = (pr, ep[0], ep[1])
-            if kind == "dns_response":
+            if source == "pcap" and kind == "dns_response":
                 ev["answers"] = x.get("answers")
         out.append(ev)
+    if pending:
+        out[-1]["folded"] = pending
     return out
 
 
@@ -191,7 +201,7 @@ def explain_full(rec, parts, score, dt):
         bits.append(f"both records involve account '{matched['username']}'")
     sup, notsup = SUPPORTS[basis]
     text = f"[{basis}] Linked because " + "; ".join(bits) + f". Time difference: {dt:.0f} seconds.{calc}"
-    if rec.get("peer"):
+    if rec.get("peer") and "flow_tuple" not in matched:
         text += " The destination address also agrees. Transport identity remains unconfirmed."
     if rec.get("tied"):
         text += f" {rec['tied']} address matches share the nearest timestamp. Their order is uncertain."
@@ -203,11 +213,13 @@ def explain_full(rec, parts, score, dt):
 def correlate(events, window_seconds=300, per_type_cap=1, tunnel_window_seconds=3600, anchor_types=("vpn_connect",),
               anchor_window=60, anchor_cap=5, fan_in_cap=3, common_min_events=50, stats=None,
               pcap_host_window=10, dns_answer_window=60, progress=None, weights=WEIGHTS, penalty=COMMON_PENALTY, min_score=0,
-              tie_limit=16, respect_disconnect=1, precision_filter=1):
+              tie_limit=16, respect_disconnect=1, precision_filter=1, context_check=1):
     """events sorted by (time, id). Host-address-only links between two record types of the same capture use the shorter
     pcap_host_window. fan_in_cap limits address-only or account-only links into one event (0 disables)."""
     pairs = {}
     processed = suppressed = filtered = 0
+    check = precision_filter and context_check
+    crowded = set()
 
     def update(stage, percent):
         if progress:
@@ -225,8 +237,42 @@ def correlate(events, window_seconds=300, per_type_cap=1, tunnel_window_seconds=
         if common:
             r["common"].append(field)
 
+    def match_endpoints(members, value, common):
+        # For each directed address pair, only neighboring observations
+        # from different lanes can be unique reciprocal nearest neighbors.
+        # A third intervening lane is grounds to abstain on a weak link.
+        peers = defaultdict(list)
+        for ev in members:
+            if ev.get("dst"):
+                peers[ev["dst"]].append(ev)
+        limit = min(window_seconds, pcap_host_window)
+        for seq in peers.values():
+            for i in range(1, len(seq)):
+                a, b = seq[i-1], seq[i]
+                gap = b["ts"] - a["ts"]
+                if gap > limit or lane(a) == lane(b) or (a.get("key") and b.get("key")):
+                    continue
+                if value in flow_ips and (
+                        a["event_type"] == "flow" and b["event_type"] in ("dns_query", "http_request")
+                        or b["event_type"] == "flow" and a["event_type"] in ("dns_query", "http_request")):
+                    continue
+                if i > 1:
+                    prev = seq[i-2]
+                    if prev["ts"] == a["ts"] or (lane(prev) != lane(a) and a["ts"]-prev["ts"] <= gap):
+                        continue
+                if i+1 < len(seq):
+                    nxt = seq[i+1]
+                    if nxt["ts"] == b["ts"] or (lane(nxt) != lane(b) and nxt["ts"]-b["ts"] <= gap):
+                        continue
+                add(a, b, "source_ip", value, common)
+                pairs[a["id"], b["id"]]["peer"] = True
+        return sum(map(len, peers.values()))
+
     def link(members, field, value, common=False):
         nonlocal processed, suppressed
+        if len(members) < 2:
+            processed += len(members)
+            return
         by_type = defaultdict(list)
         for ev in members:
             by_type[lane(ev)].append(ev)
@@ -240,10 +286,19 @@ def correlate(events, window_seconds=300, per_type_cap=1, tunnel_window_seconds=
         # both endpoints below instead of taking the next record on the client.
         check_flows = precision_filter and field == "source_ip" and value in flow_ips
         if check_flows:
+            # If these two lanes contain only flows and requests, the
+            # endpoint pass and exact tuple index cover all possible pairs.
+            endpoint_only = len(by_type) == 2
+            roles = {}
             latest = {}
             taken = defaultdict(int)
             for record in members:
                 peer = record.get("dst")
+                if endpoint_only:
+                    kind = record["event_type"]
+                    role = kind == "flow"
+                    endpoint_only = (peer and (role or kind in ("dns_query", "http_request"))
+                                     and roles.setdefault(lane(record), role) == role and not record.get("key"))
                 if not peer:
                     continue
                 if record["event_type"] == "flow":
@@ -260,6 +315,23 @@ def correlate(events, window_seconds=300, per_type_cap=1, tunnel_window_seconds=
                         taken[bucket] += 1
                         add(start, record, field, value, common)
                         pairs[start["id"], record["id"]]["peer"] = True
+            if endpoint_only and len(set(roles.values())) == 2:
+                processed += len(members)
+                return
+        check_peers = check and field == "source_ip" and value in peer_ips
+        if check_peers:
+            covered = match_endpoints(members, value, common)
+            if covered == len(members) and value not in keyed_ips:
+                processed += len(members)
+                return
+        if check and common and field == "source_ip" and fan_in_cap and tie_limit:
+            # A timestamp bucket larger than the tie budget cannot be
+            # disambiguated by the order of event IDs. Check both ends.
+            for source, seq in by_type.items():
+                for pos in range(tie_limit, len(seq)):
+                    stamp = seq[pos]["ts"]
+                    if seq[pos-tie_limit]["ts"] == stamp:
+                        crowded.add((value, source, stamp))
         # Bound large groups before allocating explanations. A later rule can
         # upgrade some address matches, so those always go through the final cap.
         early_cap = field == "source_ip" and fan_in_cap > 0 and len(members) > 1000
@@ -280,7 +352,10 @@ def correlate(events, window_seconds=300, per_type_cap=1, tunnel_window_seconds=
                 for cand in lst[pos:pos + per_type_cap]:
                     if cand["ts"] - ev["ts"] > w:
                         break
-                    if check_flows and ev.get("dst") and cand.get("dst") and (
+                    if check_peers and ev.get("dst") and cand.get("dst"):
+                        if not ev.get("key") or ev["key"] != cand.get("key"):
+                            continue
+                    if check_flows and not check_peers and ev.get("dst") and cand.get("dst") and (
                             ev["event_type"] == "flow" and cand["event_type"] in ("dns_query", "http_request")
                             or cand["event_type"] == "flow" and ev["event_type"] in ("dns_query", "http_request")):
                         # Keep both original contributions for an exact transport match.
@@ -309,7 +384,7 @@ def correlate(events, window_seconds=300, per_type_cap=1, tunnel_window_seconds=
     by_ip, by_user, assignments, by_key = defaultdict(list), defaultdict(list), defaultdict(list), defaultdict(list)
     conn_idx = defaultdict(list)
     stops = defaultdict(list)
-    flow_ips = set()
+    flow_ips, peer_ips, keyed_ips = set(), set(), set()
     for i, ev in enumerate(events):
         if i % 4096 == 0:
             update("Indexing identifiers", 35 + 10 * i / len(events))
@@ -322,7 +397,10 @@ def correlate(events, window_seconds=300, per_type_cap=1, tunnel_window_seconds=
         if user and user not in IGNORE_USERS:
             by_user[user].append(ev)
         if ev.get("key"):
+            keyed_ips.add(ip)
             by_key[ev["key"]].append(ev)
+        if ev.get("dst"):
+            peer_ips.add(ip)
         if ev["source_type"] == "pcap" and ev["event_type"] in ("flow", "http_request") and ev.get("dst"):
             conn_idx[(ev["source_ip"], ev["dst"])].append(ev)
         if respect_disconnect and ev["event_type"] == "vpn_disconnect" and ev["source_type"] == "vpn" and ip and ev["username"]:
@@ -424,6 +502,15 @@ def correlate(events, window_seconds=300, per_type_cap=1, tunnel_window_seconds=
             if len(rec["matched"]) == 1 and set(rec["matched"]) <= {"source_ip", "username"}:
                 groups[(rec["b"]["id"], lane(rec["a"]), next(iter(rec["matched"])))].append(key)
         for keys in groups.values():
+            if check and len(keys) > 1:
+                lead = pairs[keys[0]]
+                if lead["common"] == ["source_ip"]:
+                    # Keep only reciprocal nearest times on busy addresses.
+                    # Equal-time peers remain subject to the usual tie limit.
+                    closest = max(pairs[k]["a"]["ts"] for k in keys)
+                    for k in keys:
+                        if pairs[k]["a"]["ts"] < closest and not pairs[k].get("peer"):
+                            pairs[k]["superseded"] = True
             if len(keys) > fan_in_cap:
                 keys.sort(key=lambda k: (pairs[k]["b"]["ts"] - pairs[k]["a"]["ts"], k[0]))
                 keep = fan_in_cap
@@ -452,6 +539,16 @@ def correlate(events, window_seconds=300, per_type_cap=1, tunnel_window_seconds=
     for i, ((a_id, b_id), rec) in enumerate(pairs.items()):
         if i % 4096 == 0:
             update("Scoring relationships", 77 + 10 * i / len(pairs))
+        if check and len(rec["matched"]) == 1 and "source_ip" in rec["matched"]:
+            a, b = rec["a"], rec["b"]
+            ua, ub = a["username"], b["username"]
+            conflict = (ua and ub and ua.lower() != ub.lower()
+                        and ua.lower() not in IGNORE_USERS and ub.lower() not in IGNORE_USERS)
+            if (conflict or (a.get("key") and b.get("key") and a["key"] != b["key"])
+                    or rec.get("superseded") or (crowded and not rec.get("peer") and
+                    any((e["source_ip"], lane(e), e["ts"]) in crowded for e in (a, b)))):
+                filtered += 1
+                continue
         if (precision_filter and fan_in_cap and rec["common"] == ["source_ip"]
                 and len(rec["matched"]) == 1 and not rec.get("peer")):
             a, b = rec["a"], rec["b"]
@@ -473,7 +570,19 @@ def evidence_stamp(conn, inv):
     """Imported evidence is immutable. Reimports get new file and event IDs."""
     files = [tuple(r) for r in conn.execute(
         "SELECT id, sha256, source_type, events_parsed FROM evidence_files WHERE investigation_id=? ORDER BY id", (inv,))]
-    counts = tuple(conn.execute("SELECT COUNT(*), MAX(id) FROM events WHERE investigation_id=?", (inv,)).fetchone())
+    # Find the maximum case ID in a bounded rowid range when possible. Unary
+    # plus keeps SQLite on the rowid range rather than an unordered case index.
+    # Count the whole case in the same snapshot. Older cases use the full aggregate.
+    latest = conn.execute("""
+        WITH recent AS (
+            SELECT id FROM events WHERE id > (SELECT MAX(id) FROM events)-1024
+              AND +investigation_id=? ORDER BY id DESC LIMIT 1
+        )
+        SELECT (SELECT COUNT(*) FROM events WHERE investigation_id=?), id FROM recent
+    """, (inv, inv)).fetchone()
+    if latest is None:
+        latest = conn.execute("SELECT COUNT(*), MAX(id) FROM events WHERE investigation_id=?", (inv,)).fetchone()
+    counts = tuple(latest)
     return hashlib.sha256(json.dumps([files, counts]).encode()).hexdigest()
 
 
@@ -499,7 +608,7 @@ def run_correlation(conn, investigation_id, window_seconds=300, start=None, end=
             signature TEXT PRIMARY KEY, run_id INTEGER NOT NULL REFERENCES correlation_runs(id) ON DELETE CASCADE,
             result TEXT NOT NULL)""")
         # Bump the version whenever a rule, score or explanation changes.
-        config = [4, rules, investigation_id, stamp, window_seconds, start, end, sorted(set(sources or [])),
+        config = [5, rules, investigation_id, stamp, window_seconds, start, end, sorted(set(sources or [])),
                   per_type_cap, max_relationships, sorted(set(ips or [])), fan_in_cap, common_min_events]
         signature = hashlib.sha256(json.dumps(config, sort_keys=True).encode()).hexdigest()
         if not fresh:
@@ -512,7 +621,8 @@ def run_correlation(conn, investigation_id, window_seconds=300, start=None, end=
 
     def load(fold):
         return load_scope(conn, investigation_id, start, end, sources, ips, progress=progress,
-                          total=total, compact=True, fold=fold)
+                          total=total, compact=True, fold=fold,
+                          context_check=rules["precision_filter"] and rules["context_check"])
 
     can_fold = fan_in_cap > 0 and set(rules["anchor_types"]) <= {"vpn_connect", "vpn_address_assigned"}
     events = load(max(rules["anchor_cap"], per_type_cap, fan_in_cap, rules["tie_limit"] + 1) if can_fold else 0)
@@ -593,7 +703,7 @@ def latest_run_id(conn, investigation_id):
 
 DEFAULT_RULES = dict(anchor_types=["vpn_connect"], weights=WEIGHTS, penalty=COMMON_PENALTY, min_score=0, dns_answer_window=60,
                      tunnel_window_seconds=3600, pcap_host_window=10, anchor_window=60, anchor_cap=5,
-                     tie_limit=16, respect_disconnect=1, precision_filter=1)
+                     tie_limit=16, respect_disconnect=1, precision_filter=1, context_check=1)
 
 
 def validate_rules(overrides):
@@ -612,7 +722,7 @@ def validate_rules(overrides):
         if name == "weights":
             continue
         limit = 86400 if "window" in name else 100
-        if name in ("respect_disconnect", "precision_filter"):
+        if name in ("respect_disconnect", "precision_filter", "context_check"):
             limit = 1
         if type(value) is not int or not 0 <= value <= limit:
             raise ValueError(f"{name} must be an integer between 0 and {limit}")

@@ -1,4 +1,4 @@
-"""Offline RC3 comparison. Withhold transport ports and Windows reference times from inference."""
+"""Offline RC4 comparison. Withhold transport ports and Windows reference times from inference."""
 import argparse
 import csv
 import gzip
@@ -33,7 +33,7 @@ def paired(modules, run, expected, repeats=6):
             else:
                 results[i] = pairs
     return {name: dict(metrics(len(results[i] & expected), len(results[i]), len(expected)),
-                       seconds=median(times[i])) for i, name in enumerate(("rc3","candidate"))}
+                       seconds=median(times[i])) for i, name in enumerate(("rc4","candidate"))}
 
 
 def zeek_rows(path):
@@ -50,7 +50,7 @@ def zeek_rows(path):
             yield dict(zip(fields, line.rstrip("\r\n").split("\t"), strict=True))
 
 
-def network(folder, name, hour=0):
+def network(folder, name, hour=0, *, generic=False):
     # Two input streams projected from real connection and application logs.
     # Do not expose the Zeek UID, ports, durations or log content to either engine.
     events, requests = [], []
@@ -74,7 +74,7 @@ def network(folder, name, hour=0):
                 requests.append((eid,uid))
             events.append(dict(id=eid, ts=int(ts*1000)/1000,
                                source_type="connection" if log=="conn" else "application",
-                               event_type=kind, source_ip=row["id.orig_h"], dst=row["id.resp_h"],
+                               event_type="observation" if generic else kind, source_ip=row["id.orig_h"], dst=row["id.resp_h"],
                                username=None, extra_json=None))
     events.sort(key=lambda e:(e["ts"],e["id"]))
     reference = {(connections[uid][0],eid) for eid,uid in requests if len(connections.get(uid,()))==1}
@@ -130,7 +130,7 @@ def perturbations(records):
                 WHERE a.run_id=? AND a.kind IN ('clock_step','order_regression')""", (rid,))))
 
         comparison = paired([frozen("timeintegrity"),timeintegrity],run,expected)
-        for version, module in (("rc3",frozen("timeintegrity")), ("candidate",timeintegrity)):
+        for version, module in (("rc4",frozen("timeintegrity")), ("candidate",timeintegrity)):
             locations = {(fid,line) for fid,line,_ in run(module)}
             comparison[version]["visible_hits"] = len(visible & locations)
             comparison[version]["unexpected_locations"] = len(locations-{(f,i) for f,i,_ in expected})
@@ -167,9 +167,12 @@ def windows(folder, name):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("folder", type=Path)
-    parser.add_argument("dataset", choices=["proxy","valid_tsv","Application","security"])
+    parser.add_argument("dataset", choices=["proxy","valid_tsv","generic","Application","security"])
     args = parser.parse_args()
-    if args.dataset == "valid_tsv":
+    if args.dataset == "generic":
+        # Hide flow/request semantics too. Exercise general cross-source rules on disjoint hours.
+        print(json.dumps({h:network(args.folder, "valid_tsv", h, generic=True) for h in (6, 18, 3, 15)}))
+    elif args.dataset == "valid_tsv":
         print(json.dumps({hour:network(args.folder,args.dataset,hour) for hour in (0,12,23)}))
     else:
         check = network if args.dataset == "proxy" else windows
