@@ -115,6 +115,21 @@ def sweep(c, inv, start, end, required, against=None, simulate=None):
 def conflicts(c, inv):
     # Simultaneous records can result from rounding or legitimate reassignment.
     return [dict(r) for r in c.execute("""SELECT timestamp,json_extract(extra_json,'$.vpn_ip') AS address,
-        group_concat(id) AS ids FROM events WHERE investigation_id=? AND event_type='vpn_address_assigned'
+        group_concat(id) AS ids FROM events WHERE investigation_id=? AND source_type='vpn' AND event_type='vpn_address_assigned'
         AND json_valid(extra_json) GROUP BY timestamp,address HAVING address IS NOT NULL
         AND count(DISTINCT lower(username))>1 ORDER BY timestamp LIMIT 50""", (inv,))]
+
+
+def boundary_warnings(c, inv, run):
+    """Review only stored tunnel links crossing a recorded disconnect for that account and peer."""
+    if not run:
+        return []
+    return [dict(r) for r in c.execute("""
+        SELECT a.id AS assignment,b.id AS activity,d.id AS termination FROM events a
+        JOIN relationships r ON r.event_a_id=a.id AND r.run_id=? AND r.investigation_id=a.investigation_id
+        JOIN events b ON b.id=r.event_b_id AND b.investigation_id=a.investigation_id
+        JOIN events d ON d.investigation_id=a.investigation_id AND d.source_type='vpn'
+            AND d.event_type='vpn_disconnect' AND d.username=a.username AND d.source_ip=a.source_ip
+            AND d.timestamp>a.timestamp AND d.timestamp<b.timestamp
+        WHERE a.investigation_id=? AND a.source_type='vpn' AND a.event_type='vpn_address_assigned'
+          AND r.category='direct_identifier' ORDER BY a.id,b.id,d.id LIMIT 50""", (run, inv))]

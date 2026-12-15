@@ -5,10 +5,19 @@ from threading import Lock
 from flask import render_template, request
 
 from database import health
+from core import config
 
 
 def register(app, db_path):
     scanning = Lock()
+
+    @app.get("/settings")
+    def settings():
+        from flask import g
+        import sqlite3
+        search = g.conn.execute("SELECT 1 FROM sqlite_master WHERE name='event_search'").fetchone()
+        return render_template("settings.html", settings=config, sqlite=sqlite3.sqlite_version,
+                               indexed=bool(search))
 
     @app.route("/health", methods=["GET", "POST"])
     def database_health():

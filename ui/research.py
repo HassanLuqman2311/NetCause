@@ -2,7 +2,7 @@ import json
 from flask import abort, request, render_template, g, redirect, url_for
 from core.correlation import list_runs, evidence_stamp
 from core.reconstruction import chain
-from core.research import hypothesis, sweep, conflicts
+from core.research import hypothesis, sweep, conflicts, boundary_warnings
 from core.timeutil import to_bound
 
 
@@ -35,5 +35,6 @@ def register(app):
         history = [dict(json.loads(r[1]), created=r[0]) for r in c.execute(
             "SELECT created,result FROM hypotheses WHERE investigation_id=? ORDER BY id DESC LIMIT 20", (inv,))]
         return render_template("research.html", runs=runs, history=history, conflicts=conflicts(c, inv),
+                               warnings=boundary_warnings(c, inv, runs[0]["id"] if runs else None),
                                sources=[r[0] for r in c.execute("SELECT DISTINCT source_type FROM evidence_files "
                                                                 "WHERE investigation_id=?", (inv,))])

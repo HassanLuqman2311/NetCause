@@ -1,7 +1,7 @@
 # NetCause: project context for AI assistants
 
 ## Purpose
-NetCause is a digital-forensics investigation tool (Windows, Python 3.13, Flask, SQLite). It imports logs and packet captures
+NetCause is a digital-forensics investigation tool (Windows, Python 3.12, Flask, SQLite). It imports logs and packet captures
 from several sources, normalizes them into one event schema, correlates events with explainable rules, reconstructs timelines,
 assesses which forensic questions the evidence can answer, analyses missing evidence and timestamp reliability, and exports
 reports. It is a research prototype for a university digital-forensics project based on the AIT Log Dataset V2.1 (FOX testbed).
@@ -39,7 +39,7 @@ files -> parsers -> NormalizedEvent -> SQLite (events, evidence_files) -> engine
 
 ### Directories
 - `parsers/`: apache, auth, dns (dnsmasq/BIND), vpn (OpenVPN), suricata (EVE alerts only), firewall (iptables/UFW),
-  pcap (dpkt: flow, dns_query, dns_response, http_request events; source_type 'pcap'; source_line = packet*10+slot).
+  Zeek JSON and pcap (dpkt: flow, DNS, HTTP and TLS hello events; source_type 'pcap'; source_line = packet*10+slot).
   `parsers/__init__.py` holds PARSERS and detect_source_type (pcap by magic bytes).
 - `core/`:
   - schema.py, normalization.py, integrity.py (sha256), importer.py (hash, dedupe, parse, store; transactional per file).
@@ -73,7 +73,8 @@ missing_experiments, evidence_removals, analysis_cache.
 ### app.py
 Flask loads page templates from `templates/`. Each page has one route registration in app.py or its UI module,
 and `perf.install(app, DB_PATH)` must come after all of them. Pages: Overview, Events, Timeline, Import, Graph, Sufficiency,
-Visibility, Missing evidence, Time integrity, Report, Database health.
+Visibility, Missing evidence, Time integrity, Report, Database health, Jobs, Case, Workspace, Reconstruction, Research, Settings.
+See README.md and docs/operations.md for current release behavior.
 
 ## Concept notes
 - tz_assumed = 0 means "no timezone assumption needed". For pcap this means epoch seconds (UTC by definition), not a stated offset.

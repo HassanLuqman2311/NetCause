@@ -17,6 +17,12 @@
 <div class="filters"><input name="start" placeholder="Start UTC"><input name="end" placeholder="End UTC"><button>Evaluate and save</button></div>
 </form>
 {% else %}<p>Run correlation first.</p>{% endif %}
+{% if warnings %}<h2>Session boundaries to review · Run {{ runs[0].id }}</h2>
+<p>A recorded disconnect falls between an address assignment and linked activity. Address reuse, parallel connections, clock offsets or missing reconnect records could explain this.</p>
+{% for w in warnings %}<p class="note">
+{% for label,k in [('Assignment','assignment'),('Disconnect','termination'),('Activity','activity')] %}
+{{ label }} <a href="{{ url_for('event_detail',inv=inv,event_id=w[k],run=runs[0].id) }}">#{{ w[k] }}</a>
+{% endfor %}</p>{% endfor %}{% endif %}
 {% for f in conflicts %}<p class="note">Different accounts share assignment {{ f.address }} at {{ f.timestamp }} in events {{ f.ids }}. Timestamp rounding or address reassignment may explain this.</p>{% endfor %}
 {% for h in history %}
 <article class="card"><h2>{{ h.title }} · {{ h.verdict }}</h2>

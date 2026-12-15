@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block body %}
+<h1>Settings</h1>
+<p class="sub">NetCause {{ settings.VERSION }} · SQLite {{ sqlite }} · Local server</p>
+<div class="card"><h2>Active configuration</h2>
+<p>Set these environment variables before launching NetCause. Restart the application to apply changes.</p>
+<table><tr><th>Variable</th><th>Current value</th><th>Purpose</th></tr>
+<tr><td>NETCAUSE_SCOPE_LIMIT</td><td>{{ settings.SCOPE_LIMIT }}</td><td>Require dates above this event count</td></tr>
+<tr><td>NETCAUSE_UPLOAD_MB</td><td>{{ settings.UPLOAD_MB }} MiB</td><td>Maximum request size</td></tr>
+<tr><td>NETCAUSE_CACHE_KB</td><td>{{ settings.CACHE_KB }} KiB</td><td>SQLite cache target per connection</td></tr>
+<tr><td>NETCAUSE_DB</td><td>{{ settings.database_path() }}</td><td>Current database</td></tr></table></div>
+<div class="card"><h2>Search and analysis</h2>
+<p>Trigram search index · {{ 'Enabled' if indexed else 'Standard scan' }}</p>
+<p>Choose Build search index in <a href="{{ url_for('jobs',inv=inv) }}">Background jobs</a> to create or rebuild it.</p>
+<p>Use Advanced rules in <a href="{{ url_for('overview',inv=inv) }}">Overview</a> to configure a new correlation run.</p></div>
+{% endblock %}

@@ -40,6 +40,7 @@
 <div class="nav-group">System</div>
 <a class="nav-item {{ 'active' if request.endpoint == 'jobs' }}" href="{{ url_for('jobs', inv=inv) }}">{{ icon('clock') }}Background jobs</a>
 <a class="nav-item {{ 'active' if request.endpoint == 'database_health' }}" href="{{ url_for('database_health', inv=inv) }}">{{ icon('check') }}Database health</a>
+<a class="nav-item {{ 'active' if request.endpoint == 'settings' }}" href="{{ url_for('settings',inv=inv) }}">{{ icon('list') }}Settings</a>
 </nav>
 </aside>
 <div class="content">

@@ -37,7 +37,7 @@ def main():
                 errors = []
                 page.on("pageerror", lambda e: errors.append(str(e)))
                 for route in ("", "case","jobs","workspace","reconstruct","research","report",
-                              "events","timeline","sufficiency","missing","health"):
+                              "events","timeline","sufficiency","missing","settings","health"):
                     response = page.goto(origin+"/"+route)
                     assert response.ok and page.locator("main h1").first.is_visible(), route
                     print(route or "dashboard", page.locator("main h1").first.inner_text())
