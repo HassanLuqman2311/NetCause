@@ -216,6 +216,9 @@ def explain_full(rec, parts, score, dt):
         if rec.get("port_match"):
             text += " Both port numbers agree, but a complete protocol match is unavailable."
         text += " Transport identity remains unconfirmed."
+    if rec.get("sensor"):
+        text += (" These streams repeatedly agree in time. " + rec["sensor"]
+                 + " A shared clock tick cannot establish order or a common session.")
     if rec.get("tied"):
         text += f" {rec['tied']} address matches share the nearest timestamp. Their order is uncertain."
     if rec.get("common"):
@@ -226,7 +229,7 @@ def explain_full(rec, parts, score, dt):
 def correlate(events, window_seconds=300, per_type_cap=1, tunnel_window_seconds=3600, anchor_types=("vpn_connect",),
               anchor_window=60, anchor_cap=5, fan_in_cap=3, common_min_events=50, stats=None,
               pcap_host_window=10, dns_answer_window=60, progress=None, weights=WEIGHTS, penalty=COMMON_PENALTY, min_score=0,
-              tie_limit=16, respect_disconnect=1, precision_filter=1, context_check=1, transport_check=1, repeat_cap=16):
+              tie_limit=16, respect_disconnect=1, precision_filter=1, context_check=1, transport_check=1, repeat_cap=16, sensor_check=1):
     """events sorted by (time, id). Host-address-only links between two record types of the same capture use the shorter
     pcap_host_window. fan_in_cap limits address-only or account-only links into one event (0 disables)."""
     pairs = {}
@@ -367,6 +370,79 @@ def correlate(events, window_seconds=300, per_type_cap=1, tunnel_window_seconds=
                     add(b, a, "flow_tuple", label)
         return True
 
+    def match_sensors(by_type, value, members):
+        # Require repeated, distinctive time agreement before treating the
+        # two streams as observations of the same activity on a busy host.
+        left, right = by_type.values()
+        if min(len(left), len(right)) < 8 or left[0]["source_type"] == right[0]["source_type"]:
+            return False
+        indexes = []
+        for stream in (left, right):
+            stamps = defaultdict(list)
+            for e in stream:
+                if (e.get("folded") or e["username"] or e["event_type"] in anchor_types
+                        or e["event_type"] in ("ids_alert", "vpn_address_assigned")):
+                    return False
+                stamps[e["ts"]].append(e)
+            indexes.append(stamps)
+        x, y = indexes
+        shared = x.keys() & y.keys()
+        n = len(shared)
+        if n < 8 or 2*n < min(len(x), len(y)) or 3*n < max(len(x), len(y)):
+            return False
+        # Dense, coincident streams can overlap by chance. Compare the peak
+        # to two shifted controls. Never use record IDs to resolve a tie.
+        if max(shared)-min(shared) < 30 or sum((t-1 in y)+(t+1 in y) for t in x) >= n:
+            return False
+        # Two unrelated periodic jobs may always coincide. Require variation
+        # in the spacing of shared observations.
+        common_times = (t for t in x if t in shared)
+        previous = next(common_times)
+        intervals = set()
+        for t in common_times:
+            intervals.add(round(t-previous, 3))
+            if len(intervals) >= 3:
+                break
+            previous = t
+        else:
+            return False
+        # Allow a pair of repeated reports only with a recurring two-to-one
+        # pattern. Never expand a many-to-many tick.
+        doubles = reverse_doubles = 0
+        if min(tie_limit, fan_in_cap, repeat_cap) >= 2:
+            for t in shared:
+                nx, ny = len(x[t]), len(y[t])
+                doubles += nx == 2 and ny == 1
+                reverse_doubles += nx == 1 and ny == 2
+        if reverse_doubles > doubles:
+            x, y = y, x
+            doubles, reverse_doubles = reverse_doubles, doubles
+        cap = 2 if doubles >= max(8, n/5, 4*reverse_doubles) else 1
+
+        def associate(a, b, basis):
+            if (a["ts"], a["id"]) > (b["ts"], b["id"]):
+                a, b = b, a
+            add(a, b, "source_ip", value, True)
+            pairs[a["id"], b["id"]]["sensor"] = basis
+
+        for t, group in x.items():
+            peer = y.get(t)
+            if peer and len(peer) == 1 and len(group) <= cap:
+                basis = ("Each stream has one record at this timestamp." if len(group) == 1 else
+                         "Two reports coincide with one peer, a recurring but ambiguous pattern.")
+                for a in group:
+                    associate(a, peer[0], basis)
+        # A small recording delay is credible only for isolated neighbors.
+        limit = min(1, repeat_window)
+        for i in range(1, len(members)):
+            a, b = members[i-1], members[i]
+            gap = b["ts"]-a["ts"]
+            if (0 < gap <= limit and a["source_type"] != b["source_type"]
+                    and (i == 1 or a["ts"]-members[i-2]["ts"] > gap)
+                    and (i+1 == len(members) or members[i+1]["ts"]-b["ts"] > gap)):
+                associate(a, b, "These two observations are isolated neighbors within one second.")
+        return True
+
     def link(members, field, value, common=False):
         nonlocal processed, suppressed
         if (transport and field == "source_ip" and value in keyed_ips and weights["flow_tuple"]
@@ -381,6 +457,11 @@ def correlate(events, window_seconds=300, per_type_cap=1, tunnel_window_seconds=
         for ev in members:
             by_type[lane(ev)].append(ev)
         if len(by_type) < 2:
+            processed += len(members)
+            return
+        if (sensor_check and check and common and field == "source_ip" and per_type_cap
+                and fan_in_cap and len(by_type) == 2 and value not in peer_ips
+                and value not in keyed_ips and match_sensors(by_type, value, members)):
             processed += len(members)
             return
         # Each lane is already sorted. Its cursor advances exactly once per event,
@@ -634,6 +715,8 @@ def correlate(events, window_seconds=300, per_type_cap=1, tunnel_window_seconds=
                 update("Filtering repeated matches", 72 + 4 * i / len(pairs))
             # A unique start in a port group has no competing incoming
             # address candidates when every record has both endpoints.
+            if rec.get("sensor"):
+                continue
             if (rec.get("unique_peer") and "source_ip" in rec["matched"]
                     and rec["a"]["source_ip"] in tuple_only):
                 continue
@@ -709,7 +792,7 @@ def correlate(events, window_seconds=300, per_type_cap=1, tunnel_window_seconds=
             if transport and rec.get("peer") and a.get("ports") and a["ports"] == b.get("ports"):
                 rec["port_match"] = True
         if (precision_filter and fan_in_cap and rec["common"] == ["source_ip"]
-                and len(rec["matched"]) == 1 and not rec.get("peer")):
+                and len(rec["matched"]) == 1 and not rec.get("peer") and not rec.get("sensor")):
             a, b = rec["a"], rec["b"]
             if (not 0 < b["ts"] - a["ts"] <= 30 or
                     a["event_type"] == "ids_alert" or b["event_type"] == "ids_alert"):
@@ -723,6 +806,10 @@ def correlate(events, window_seconds=300, per_type_cap=1, tunnel_window_seconds=
             dt = b["ts"] - a["ts"]
             cache_key = (a["source_type"], b["source_type"], tuple(rec["matched"].items()),
                          tuple(rec["common"]), round(dt))
+            cached = peer_scores.get(cache_key)
+        elif rec.get("sensor"):
+            dt = b["ts"] - a["ts"]
+            cache_key = ("sensor", a["source_type"], b["source_type"], a["source_ip"], rec["sensor"], round(dt))
             cached = peer_scores.get(cache_key)
         elif rec.get("port_match") and not rec.get("tied"):
             # Peer-only explanations show whole seconds. Keep exact elapsed
@@ -789,7 +876,7 @@ def run_correlation(conn, investigation_id, window_seconds=300, start=None, end=
             signature TEXT PRIMARY KEY, run_id INTEGER NOT NULL REFERENCES correlation_runs(id) ON DELETE CASCADE,
             result TEXT NOT NULL)""")
         # Bump the version whenever a rule, score or explanation changes.
-        config = [7, rules, investigation_id, stamp, window_seconds, start, end, sorted(set(sources or [])),
+        config = [8, rules, investigation_id, stamp, window_seconds, start, end, sorted(set(sources or [])),
                   per_type_cap, max_relationships, sorted(set(ips or [])), fan_in_cap, common_min_events]
         signature = hashlib.sha256(json.dumps(config, sort_keys=True).encode()).hexdigest()
         if not fresh:
@@ -884,7 +971,7 @@ def latest_run_id(conn, investigation_id):
 
 DEFAULT_RULES = dict(anchor_types=["vpn_connect"], weights=WEIGHTS, penalty=COMMON_PENALTY, min_score=0, dns_answer_window=60,
                      tunnel_window_seconds=3600, pcap_host_window=10, anchor_window=60, anchor_cap=5,
-                     tie_limit=16, respect_disconnect=1, precision_filter=1, context_check=1, transport_check=1, repeat_cap=16)
+                     tie_limit=16, respect_disconnect=1, precision_filter=1, context_check=1, transport_check=1, repeat_cap=16, sensor_check=1)
 
 
 def validate_rules(overrides):
@@ -903,7 +990,7 @@ def validate_rules(overrides):
         if name == "weights":
             continue
         limit = 86400 if "window" in name else 100
-        if name in ("respect_disconnect", "precision_filter", "context_check", "transport_check"):
+        if name in ("respect_disconnect", "precision_filter", "context_check", "transport_check", "sensor_check"):
             limit = 1
         if type(value) is not int or not 0 <= value <= limit:
             raise ValueError(f"{name} must be an integer between 0 and {limit}")
