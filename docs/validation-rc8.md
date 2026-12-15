@@ -54,6 +54,18 @@ Fresh and cached correlation remained within a millisecond of RC7. The 101 relat
 
 The full timeline timings varied widely under load (4.57–8.70 s for RC7, 4.80–8.02 s for RC8). Earlier paired tests of the classifier measured 2.01 and 2.00 s. We removed a trial combining the source statistics and order scans after it slowed the comparison by 4%. The final code skips redundant timestamp checks and rejects implausible regular intervals early. There is no demonstrated full-case slowdown or reliable full-case speedup. Some small irregular batches were slower by up to 3.72 ms per 600 files in the reserved test.
 
+### Final repeat
+
+During the separate five-investigation replay, elapsed times were about twice those saved during RC7, including on unrelated routes. All tracked analytical outputs agreed. A fresh paired run under this load showed similar times for the two releases.
+
+| Operation | RC7 | RC8 |
+|---|---:|---:|
+| Fresh correlation | 1.219 s | 1.215 s |
+| Cached correlation | 17.82 ms | 17.99 ms |
+| Full timeline | 2.011 s | 1.990 s |
+
+The four RITA endpoint windows retained identical links. All six earlier gap and NTP checks had unchanged results. A clean archive passed 223 tests and the demo database health check. Headless Edge verified dashboard navigation, analysis settings, graph interaction and report download.
+
 ## Reproduce
 
 Use a checkout with the RC7 commit and the [existing public fixtures](validation-rc6.md#run-locally), including the [RC7 Somfy sample](validation-rc7.md#reproduce-locally). The HDFS test accepts a full HDFS_v1.zip or its first 16 MiB. It verifies the prefix SHA-256, decompresses the start of the first member and discards the trailing partial line. The hour labels refer to log wall time.
