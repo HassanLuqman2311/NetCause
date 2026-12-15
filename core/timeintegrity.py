@@ -186,6 +186,18 @@ def _source_stats(conn, inv, start, end, *, defer_files=False):
     sc, sp = _sc(start, end)
     # The source/time index covers this query when the order scan collects
     # time zone and file counts. Avoid reading all evidence rows twice.
+    if defer_files and not start and not end:
+        # One index scan for counts, then two index seeks per source.
+        # Avoid computing min/max on every timestamp in large cases.
+        result = {}
+        for src, count in conn.execute(
+                "SELECT source_type, COUNT(*) AS n FROM events WHERE investigation_id=? "
+                "AND timestamp IS NOT NULL GROUP BY source_type ORDER BY n DESC", (inv,)):
+            bounds = " FROM events WHERE investigation_id=? AND source_type=? AND timestamp IS NOT NULL"
+            first = conn.execute("SELECT MIN(timestamp)" + bounds, (inv, src)).fetchone()[0]
+            last = conn.execute("SELECT MAX(timestamp)" + bounds, (inv, src)).fetchone()[0]
+            result[src] = dict(events=count, first=first, last=last, tz_assumed=0, files=0)
+        return result
     fields = "0 AS tz, 0 AS f" if defer_files else (
         "COALESCE(SUM(tz_assumed), 0) AS tz, COUNT(DISTINCT evidence_file_id) AS f")
     rows = conn.execute(
@@ -653,6 +665,10 @@ def _relative_changes(rule, ha, hb, candidates, p):
     minimum = max(10, p["anchor_min_pairs"])
     if len(candidates) < minimum:
         return
+    # A local shift requires at least one adjacent delta beyond the threshold.
+    # A tightly bounded global range rules that out without sorting each file.
+    if max(c[0] for c in candidates) - min(c[0] for c in candidates) <= threshold:
+        return
     groups = defaultdict(list)
     for delta, aid, bid, afile, aline, bfile, bline in candidates:
         if aline is not None and bline is not None:
@@ -722,7 +738,7 @@ def estimate_offsets(conn, inv, start, end, p, changes=None):
                 for by in buckets.values():
                     a, b = by.get(ha), by.get(hb)
                     if a and b:
-                        d = epoch(b[1]) - epoch(a[1])
+                        d = 0.0 if a[1] == b[1] else epoch(b[1]) - epoch(a[1])
                         if abs(d) <= p["anchor_search_window_s"]:
                             cands.append((d, a[0], b[0], *a[2:], *b[2:]))
                 if changes is not None and p["irregular_check"]:
