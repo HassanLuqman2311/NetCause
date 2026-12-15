@@ -114,16 +114,16 @@ def load_scope(conn, investigation_id, start=None, end=None, sources=None, ips=N
     return out
 
 
-def score_parts(rec):
+def score_parts(rec, weights=WEIGHTS, penalty=COMMON_PENALTY):
     matched = rec["matched"]
     dt = rec["b"]["ts"] - rec["a"]["ts"]
-    parts = [(FIELD_LABEL[f], WEIGHTS[f]) for f in matched]
+    parts = [(FIELD_LABEL[f], weights[f]) for f in matched]
     if dt <= 300:
         parts.append(("within 5 minutes", 10))
     elif dt <= 1800:
         parts.append(("within 30 minutes", 5))
     for f in sorted(rec.get("common", ())):
-        parts.append((f"penalty: {f} is shared by many events in this scope", -COMMON_PENALTY))
+        parts.append((f"penalty: {f} is shared by many events in this scope", -penalty))
     score = max(0, sum(v for _, v in parts))
     if "vpn_tunnel_ip" in matched:
         category = "direct_identifier"
@@ -181,7 +181,7 @@ def explain_full(rec, parts, score, dt):
 
 def correlate(events, window_seconds=300, per_type_cap=1, tunnel_window_seconds=3600, anchor_types=("vpn_connect",),
               anchor_window=60, anchor_cap=5, fan_in_cap=3, common_min_events=50, stats=None,
-              pcap_host_window=10, dns_answer_window=60, progress=None):
+              pcap_host_window=10, dns_answer_window=60, progress=None, weights=WEIGHTS, penalty=COMMON_PENALTY, min_score=0):
     """events sorted by (time, id). Host-address-only links between two record types of the same capture use the shorter
     pcap_host_window. fan_in_cap limits address-only or account-only links into one event (0 disables)."""
     pairs = {}
@@ -193,6 +193,8 @@ def correlate(events, window_seconds=300, per_type_cap=1, tunnel_window_seconds=
     update("Indexing identifiers", 35)
 
     def add(a, b, field, value, common=False):
+        if not weights[field]:
+            return
         key = (a["id"], b["id"])
         r = pairs.get(key)
         if r is None:
@@ -277,7 +279,8 @@ def correlate(events, window_seconds=300, per_type_cap=1, tunnel_window_seconds=
     update("Matching identifiers", 45)
     for v, m in by_ip.items():
         count = sum(1 + e.get("folded", 0) for e in m) if len(m) < common_min_events else len(m)
-        link(m, "source_ip", v, count >= common_min_events)
+        if weights["source_ip"]:
+            link(m, "source_ip", v, count >= common_min_events)
     for v, m in by_user.items():
         link(m, "username", v, len(m) >= common_min_events)
     for key, m in by_key.items():
@@ -354,7 +357,9 @@ def correlate(events, window_seconds=300, per_type_cap=1, tunnel_window_seconds=
     for i, ((a_id, b_id), rec) in enumerate(pairs.items()):
         if i % 4096 == 0:
             update("Scoring relationships", 77 + 10 * i / len(pairs))
-        score, category, dt, parts = score_parts(rec)
+        score, category, dt, parts = score_parts(rec, weights, penalty)
+        if score < min_score:
+            continue
         results.append({"a_id": a_id, "b_id": b_id, "category": category, "score": score, "time_diff_seconds": dt,
                         "matched": rec["matched"], "common": sorted(rec["common"]), "reason": explain_full(rec, parts, score, dt)})
     if stats is not None:
@@ -372,11 +377,12 @@ def evidence_stamp(conn, inv):
 
 def run_correlation(conn, investigation_id, window_seconds=300, start=None, end=None, sources=None, per_type_cap=1,
                     max_relationships=200000, ips=None, fan_in_cap=3, common_min_events=50, *,
-                    progress=None, total=None, reuse=False, fresh=False):
+                    progress=None, total=None, reuse=False, fresh=False, rules=None):
     def update(stage, percent):
         if progress:
             progress(stage, percent)
 
+    rules = validate_rules(rules or {})
     started = time.perf_counter()
     if start and end and start > end:
         raise ValueError("Invalid correlation date range")
@@ -384,16 +390,16 @@ def run_correlation(conn, investigation_id, window_seconds=300, start=None, end=
     stamp = evidence_stamp(conn, investigation_id)
     options = dict(version=VERSION, window_seconds=window_seconds, start=start, end=end, sources=sources,
                    ips=ips, per_type_cap=per_type_cap, fan_in_cap=fan_in_cap, max_relationships=max_relationships,
-                   common_min_events=common_min_events, weights=WEIGHTS, penalty=COMMON_PENALTY)
+                   common_min_events=common_min_events, **rules)
     reuse = reuse and bool(conn.execute("PRAGMA database_list").fetchone()[2])
     if reuse:
         conn.execute("""CREATE TABLE IF NOT EXISTS correlation_cache (
             signature TEXT PRIMARY KEY, run_id INTEGER NOT NULL REFERENCES correlation_runs(id) ON DELETE CASCADE,
             result TEXT NOT NULL)""")
         # Bump the version whenever a rule, score or explanation changes.
-        config = [1, investigation_id, stamp, window_seconds, start, end, sorted(set(sources or [])),
+        config = [2, rules, investigation_id, stamp, window_seconds, start, end, sorted(set(sources or [])),
                   per_type_cap, max_relationships, sorted(set(ips or [])), fan_in_cap, common_min_events]
-        signature = hashlib.sha256(json.dumps(config).encode()).hexdigest()
+        signature = hashlib.sha256(json.dumps(config, sort_keys=True).encode()).hexdigest()
         if not fresh:
             hit = conn.execute("""SELECT c.result FROM correlation_cache c JOIN correlation_runs r ON r.id=c.run_id
                 WHERE c.signature=? AND r.investigation_id=? AND r.relationships=(
@@ -406,7 +412,7 @@ def run_correlation(conn, investigation_id, window_seconds=300, start=None, end=
         return load_scope(conn, investigation_id, start, end, sources, ips, progress=progress,
                           total=total, compact=True, fold=fold)
 
-    events = load(max(5, per_type_cap, fan_in_cap) if fan_in_cap > 0 else 0)
+    events = load(max(rules["anchor_cap"], per_type_cap, fan_in_cap) if fan_in_cap > 0 else 0)
     folded_ips = {e["source_ip"] for e in events if "folded" in e}
     # An assignment can add an independent link to every record for that tunnel address.
     if folded_ips:
@@ -422,7 +428,7 @@ def run_correlation(conn, investigation_id, window_seconds=300, start=None, end=
     n = sum(1 + e.get("folded", 0) for e in events)
     stats = {}
     rels = correlate(events, window_seconds, per_type_cap, fan_in_cap=fan_in_cap, common_min_events=common_min_events,
-                     stats=stats, progress=progress)
+                     stats=stats, progress=progress, **rules)
     del events
     update("Preparing relationships", 87)
     truncated = len(rels) > max_relationships
@@ -477,3 +483,23 @@ def list_runs(conn, investigation_id):
 
 def latest_run_id(conn, investigation_id):
     return conn.execute("SELECT MAX(id) AS m FROM correlation_runs WHERE investigation_id = ?", (investigation_id,)).fetchone()["m"]
+
+
+DEFAULT_RULES = dict(weights=WEIGHTS, penalty=COMMON_PENALTY, min_score=0, dns_answer_window=60,
+                     tunnel_window_seconds=3600, pcap_host_window=10, anchor_window=60, anchor_cap=5)
+
+
+def validate_rules(overrides):
+    if not isinstance(overrides, dict) or overrides.keys() - DEFAULT_RULES.keys():
+        raise ValueError("Unknown correlation option")
+    weights = overrides.get("weights", {})
+    if not isinstance(weights, dict) or weights.keys() - WEIGHTS.keys():
+        raise ValueError("Unknown identifier")
+    rules = {**DEFAULT_RULES, **overrides, "weights": {**WEIGHTS, **weights}}
+    for name, value in [*rules.items(), *rules["weights"].items()]:
+        if name == "weights":
+            continue
+        limit = 86400 if "window" in name else 100
+        if type(value) is not int or not 0 <= value <= limit:
+            raise ValueError(f"{name} must be an integer between 0 and {limit}")
+    return rules

@@ -1,0 +1,26 @@
+from flask import g, request, render_template, abort, redirect, url_for
+from core.correlation import list_runs
+from core.reconstruction import chain, compare_events, describe
+
+
+def register(app):
+    @app.get("/reconstruct")
+    def reconstruct():
+        if g.inv_id is None:
+            return redirect(url_for("import_page"))
+        c, inv = g.conn, g.inv_id
+        runs = list_runs(c, inv)
+        if not runs:
+            return render_template("reconstruct.html", runs=[])
+        run = request.args.get("run", runs[0]["id"], type=int)
+        seed = request.args.get("seed", type=int)
+        other = request.args.get("other", type=int)
+        second = request.args.get("second", type=int)
+        try:
+            trace = chain(c, inv, run, seed, request.args.get("hops", 8, type=int),
+                          request.args.get("threshold", 0, type=int))
+            comparison = describe(c, inv, other) if other else None
+            notes = compare_events(c, inv, run, seed, second) if seed and second else []
+        except ValueError:
+            abort(404)
+        return render_template("reconstruct.html", trace=trace, runs=runs, comparison=comparison, notes=notes)

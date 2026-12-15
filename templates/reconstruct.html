@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block body %}
+<h1>Incident reconstruction</h1>
+{% if not runs %}<p>Run correlation on the overview first.</p>{% else %}
+<p class="sub">Follow the highest ranked outgoing link at each step. Equal scores favor the shorter interval. No link establishes causation or identity.</p>
+<form class="filters">
+<input type="hidden" name="inv" value="{{ inv }}">
+{% for field in ['run','other'] %}<select name="{{ field }}" aria-label="{{ field }}">
+{% if field == 'other' %}<option value="">Compare with…</option>{% endif %}
+{% for r in runs %}<option value="{{ r.id }}" {{ 'selected' if request.args.get(field)==r.id|string }}>Run {{ r.id }} · {{ r.window_seconds }}s</option>{% endfor %}</select>{% endfor %}
+{% for k,p in [('seed','First event ID'),('second','Compare event ID'),('hops','Hops (1–30)'),('threshold','Minimum score')] %}
+<input type="number" min="{{ 0 if k=='threshold' else 1 }}" name="{{ k }}" placeholder="{{ p }}" aria-label="{{ p }}" value="{{ request.args.get(k,'') }}">
+{% endfor %}<button>Trace activity</button></form>
+<table><tr><th>Run</th><th>Window</th><th>Remaining / recorded</th><th>Categories</th><th>Suppressed by fan-in</th><th>Time</th></tr>
+{% for r in [trace.run,comparison] if r %}<tr><td>{{ r.id }}</td><td>{{ r.window_seconds }}s</td><td>{{ r.remaining }} / {{ r.relationships }}</td>
+<td>{% for key,n in r.categories.items() %}{{ key|replace('_',' ') }} · {{ n }}<br>{% endfor %}</td>
+<td>{{ r.summary.suppressed_fan_in if r.summary else 'Unknown' }}</td><td>{{ r.seconds|string ~ 's' if r.options else 'Unknown' }}</td></tr>{% endfor %}</table>
+{% if comparison %}<p class="note">{{ 'Evidence stamps match.' if trace.run.stamp and trace.run.stamp==comparison.stamp else 'Same evidence cannot be established. Review scope and file changes.' }}</p>{% endif %}
+{% for r in [trace.run,comparison] if r %}<details><summary>Run {{ r.id }} settings</summary><pre>{{ r.options|default('Historical settings unavailable')|tojson(indent=2) }}</pre></details>{% endfor %}
+{% if notes %}<div class="card"><h2>Direct link check</h2>{% for n in notes %}<p>{{ n }}</p>{% endfor %}</div>{% endif %}
+<h2>Candidate sequence</h2>
+{% for e in trace.events %}
+<article class="card"><b>{{ e.stage|replace('_',' ') }} · <a href="{{ url_for('event_detail',inv=inv,event_id=e.id,run=trace.run.id) }}">Event {{ e.id }}</a></b>
+<p>At {{ e.timestamp }} {{ '(UTC assumed)' if e.tz_assumed }} the {{ e.source_type }} record shows {{ e.description }}</p>
+<p class="sub">{{ e.filename }} · Record {{ e.source_line }}</p>
+{% if not loop.last %}<p>{{ trace.links[loop.index0].reason }}</p>{% endif %}</article>
+{% else %}<p>No qualifying links. Choose another run or lower the score filter.</p>{% endfor %}
+<p>Only surviving links are shown. Intermediate activity may be missing. The path ends at the hop limit, a recorded termination, or when no eligible next link remains.</p>
+{% for pair in trace.ordering.pairs %}<p>{{ pair.a }} → {{ pair.b }} · <b>{{ pair.label }}</b> · {{ pair.reason }}</p>{% endfor %}
+{% endif %}
+{% endblock %}

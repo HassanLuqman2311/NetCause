@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block body %}
 <h1>Event {{ ev.id }}</h1>
+<a href="{{ url_for('reconstruct', inv=inv, seed=ev.id, run=run_id) }}">Trace from this event</a>
 <p class="sub"><a href="javascript:history.back()">Back</a></p>
 <div class="card"><table>
 <tr><th>Timestamp (UTC)</th><td class="mono">{{ ev.timestamp }}{% if ev.tz_assumed %} (no timezone in the source log, UTC assumed){% endif %}</td></tr>

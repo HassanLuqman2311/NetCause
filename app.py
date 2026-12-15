@@ -13,7 +13,7 @@ from flask import Flask, abort, g, jsonify, redirect, render_template, request, 
 from werkzeug.utils import secure_filename
 
 from core.config import database_path, SCOPE_LIMIT, UPLOAD_MB, DEFAULT_SYSLOG_YEAR, PROJECT_ROOT
-from core.correlation import latest_run_id, list_runs
+from core.correlation import latest_run_id, list_runs, DEFAULT_RULES, validate_rules
 from core.correlation_jobs import CorrelationJobs
 from core.graph_builder import build_graph
 from core.importer import import_evidence_file
@@ -214,7 +214,7 @@ def overview():
     res = shared_answerability(g.conn, g.inv_id, run_id, None, None)
 
     return render_template(
-        "overview.html", active_job=correlations.active(g.inv_id), stats=stats, cov=cov, maxn=max([c["events"] for c in cov] or [1]),
+        "overview.html", default_rules=DEFAULT_RULES, active_job=correlations.active(g.inv_id), stats=stats, cov=cov, maxn=max([c["events"] for c in cov] or [1]),
         files=files, runs=list_runs(g.conn, g.inv_id), hours=hours, unit=unit, run_id=run_id,
         rel_cats=rel_cats, rel_total=sum(rel_cats.values()), cat_notes=CAT_NOTES,
         items=res["questions"], summary=res["summary"],
@@ -299,6 +299,10 @@ def correlate_route():
     options = dict(window_seconds=window, start=start, end=end, sources=sources or None,
                    fresh=request.form.get("fresh") == "1")
     try:
+        options["rules"] = validate_rules(json.loads(request.form.get("rules") or "{}"))
+        options["max_relationships"] = int(request.form.get("maximum", 200000))
+        if not 1 <= options["max_relationships"] <= 200000:
+            raise ValueError("Maximum links must be between 1 and 200000")
         token = correlations.start(g.inv_id, options)
     except ValueError as exc:
         return redirect(url_for("overview", inv=g.inv_name, error=str(exc)))
@@ -437,6 +441,8 @@ from ui.jobs import register as register_jobs
 register_jobs(app, correlations)
 from ui.case_page import register as register_case
 register_case(app)
+from ui.reconstruction import register as register_reconstruction
+register_reconstruction(app)
 perf.install(app, DB_PATH)
 
 if __name__ == "__main__":

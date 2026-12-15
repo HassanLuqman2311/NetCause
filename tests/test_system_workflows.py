@@ -191,3 +191,11 @@ def test_case_history(system):
     assert b"Reviewer" not in client.get("/case?inv=other").data
     assert client.post("/case?inv=T", data={"action":"acquisition","file":999,"source":"log"}).status_code == 400
     assert client.post("/case?inv=T", data={"action":"manifest"}).get_json()["case"] == "T"
+
+
+def test_trace_page(system):
+    client, c, inv, run = system
+    page = client.get(f"/reconstruct?inv=T&seed=1&second=2&other={run}")
+    assert b"Evidence stamps match" in page.data and b"Event 2" in page.data
+    run2 = run_correlation(c, inv+1)["run_id"]
+    assert client.get(f"/reconstruct?inv=T&other={run2}").status_code == 404

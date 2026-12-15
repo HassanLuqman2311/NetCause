@@ -21,3 +21,20 @@ def test_exact_folding(build_db, size, cap, vip):
     rows = conn.execute("SELECT event_a_id,event_b_id,matched_json,reason FROM relationships ORDER BY id")
     assert [tuple(r) for r in rows] == [(r["a_id"], r["b_id"], json.dumps(r["matched"]), r["reason"]) for r in full]
     conn.close()
+
+
+def test_configured_rules_and_cache(build_db):
+    t = datetime(2022, 1, 1, tzinfo=timezone.utc)
+    c, inv = build_db([(t, "apache", "http_request", "a", None, {}),
+                       (t, "dns", "dns_query", "a", None, {})])
+    def run(**rules):
+        return run_correlation(c, inv, reuse=True, rules=rules)
+    assert run()["relationships"] == 1
+    assert run(weights={"source_ip":0})["relationships"] == 0
+    assert run(min_score=31)["relationships"] == 0
+    tuned = run(min_score=31, weights={"source_ip":21})
+    assert tuned["relationships"] == 1
+    assert run(weights={"source_ip":21}, min_score=31)["reused"]
+    with pytest.raises(ValueError):
+        run(anchor_cap=-1)
+    c.close()
