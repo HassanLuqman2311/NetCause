@@ -482,6 +482,37 @@ def test_sparse_schedule_rejects_jitter_and_short_context(tmp_path):
         assert "schedule_shift" not in ti.run_analysis(c, inv, params={**P0, opt: 0})["counts"]
 
 
+def test_repeated_spans_with_no_regular_cadence(tmp_path):
+    times = [0, 2, 11, 31, 39, 51, 54, 47, 67, 70, 90, 95, 101, 120]
+    samples = [dict(t=t, source="audit") for t in times]
+    c, inv = make_db(tmp_path, samples)
+    initial = fingerprint(c, inv)
+    for flag in ("elapsed_check", "irregular_check"):
+        result = ti.run_analysis(c, inv, params={**P0, flag: 0})
+        assert result["counts"]["order_regression"] == 1
+    result = ti.run_analysis(c, inv, params=P0)
+    rows, n = ti.fetch_anomalies(c, result["run_id"], kind="clock_step")
+    assert n == 1 and rows[0]["event_id"] == 8
+    detail = rows[0]["detail"]
+    assert detail["provisional"] and detail["elapsed_s"] == 20 and detail["recovery_span_s"] == 13
+    assert detail["matches_before"] == 2 and detail["matches_after"] == 1
+    assert fingerprint(c, inv) == initial
+
+
+def test_elapsed_support_rejects_ambiguous_or_mixed_sequences():
+    times = [0, 2, 11, 31, 39, 51, 54, 47, 67, 70, 90, 95, 101, 120]
+    def assess(times, mixed=False):
+        recs = [(i, (BASE+timedelta(seconds=t)).isoformat(), "dns" if mixed and i == 1 else "audit")
+                for i,t in enumerate(times)]
+        return ti._elapsed_support(recs, 7, 7, ti.epoch(recs[7][1]))
+    assert not assess(times, True)
+    assert not assess(times[:10])
+    assert not assess(times[:10]+[69]+times[11:])
+    # 54 to 67 could also be a normal span. Later candidates have no support.
+    assert not assess(times[:11]+[95+13, 130, 143])
+    assert not assess(times[:11]+[90, 95, 108, 120])
+
+
 def test_indexed_order_scan_agrees_with_fallback_and_scope(tmp_path):
     c, inv = make_db(tmp_path, [dict(t=t, source="audit", file=f) for t, f in
                                [(10, "a"), (15, "b"), (2, "a"), (22, "b"), (30, "a")]])

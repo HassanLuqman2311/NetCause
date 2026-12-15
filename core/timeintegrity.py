@@ -23,6 +23,7 @@ DEFAULTS = {
     "irregular_check": 1,
     "gap_check": 1,
     "sparse_check": 1,
+    "elapsed_check": 1,
     "gap_minutes": 30,
     "cross_tolerance_s": 5.0,            # clock tolerance when comparing events from different sources
     "untrusted_sources": [],             # sources analysed as ordering-only
@@ -142,6 +143,7 @@ def clean_params(raw=None):
     num("irregular_check", 0, 1, True)
     num("gap_check", 0, 1, True)
     num("sparse_check", 0, 1, True)
+    num("elapsed_check", 0, 1, True)
     num("cross_tolerance_s", 0, 3600)
     num("gap_minutes", 1, 10080, True)
     num("anchor_min_pairs", 3, 100000, True)
@@ -196,8 +198,16 @@ def _cadence_shift(recs, i, back, tol, allow_sparse=False):
         return None
     if sparse and any(r[2] != recs[i][2] for r in recs[i-left:i+right+1]):
         return None
-    before = [epoch(recs[k][1]) for k in range(i-left, i)]
-    after = [epoch(recs[k][1]) for k in range(i+1, i+right+1)]
+    # A plateau or a second reversal cannot form a positive regular cadence.
+    if (recs[i-1][1] <= recs[i-2][1] or recs[i+2][1] <= recs[i+1][1]):
+        return None
+    a, b = epoch(recs[i-2][1]), epoch(recs[i-1][1])
+    c, d = epoch(recs[i+1][1]), epoch(recs[i+2][1])
+    # Even the widest accepted band is within 10% of one period.
+    if max(b-a, d-c)*.9 > min(b-a, d-c)*1.1 + 1e-6:
+        return None
+    before = [epoch(recs[k][1]) for k in range(i-left, i-2)] + [a,b]
+    after = [c,d] + [epoch(recs[k][1]) for k in range(i+3, i+right+1)]
     gaps = [b-a for seq in (before, after) for a, b in zip(seq, seq[1:])]
     period = statistics.median(gaps)
     margin = period * (.01 if sparse else .1)
@@ -281,6 +291,60 @@ def _schedule_flag(recs, i, assessment):
                detail, recs[i][2], recs[i][3], recs[i][0], recs[i-1][0], abs(detail["phase_s"]))
 
 
+def _elapsed_support(recs, i, back, current_s):
+    """Compare continuation with recovery without assuming a fixed record rate."""
+    # Exclude the suspect record and both adjacent gaps from reference spans.
+    # A span may cover different numbers of log records in each neighborhood.
+    if i < 5 or len(recs)-i-1 < 5:
+        return None
+    left = recs[max(0, i-12):i]
+    right = recs[i+1:i+13]
+    neighborhoods = []
+    for group in (left, right):
+        times = []
+        last = None
+        for row in group:
+            if row[2] != recs[i][2]:
+                return None
+            if times and row[1] < last:
+                return None
+            if not times or row[1] != last:
+                times.append(epoch(row[1]))
+            last = row[1]
+        if len(times) < 3:
+            return None
+        neighborhoods.append(times)
+    before, after = neighborhoods
+    # Require support on both sides, and abstain if measuring from the
+    # previous timestamp (an isolated late event) gives similar support.
+    def spans(times):
+        return sorted(b-a for i, a in enumerate(times) for b in times[i+1:i+5])
+
+    def support(values, t, tolerance):
+        start = bisect_left(values, t-tolerance)
+        return bisect_left(values, t+tolerance, start)-start
+
+    earlier, later = spans(before), spans(after)
+    for k, stamp in enumerate(after[:3]):
+        elapsed = stamp-current_s
+        margin = min(back/6, 1.5, max(.06, elapsed*.0001))
+        if elapsed <= back+margin:
+            continue
+        a, b = support(earlier, elapsed, margin), support(later, elapsed, margin)
+        # Require an extra occurrence when the comparison band exceeds
+        # one part in a thousand. Short spans coincide by chance more often.
+        if not a or not b or (a+b < 3 and margin > .001*elapsed):
+            continue
+        recovered = stamp-before[-1]
+        if support(earlier, recovered, margin) or support(later, recovered, margin):
+            continue
+        return dict(classification_basis="recurring_elapsed_time", provisional=True,
+                    elapsed_s=round(elapsed, 3), recovery_span_s=round(recovered, 3),
+                    margin_s=round(margin, 3), distinct_before=len(before), distinct_after=len(after),
+                    matches_before=a, matches_after=b, following_distinct_index=k+1)
+    return None
+
+
 def _detect_order(conn, inv, start, end, p, names, include_ntp=False, expected=None):
     sc, sp = _sc(start, end)
     tol = p["order_tolerance_s"]
@@ -329,16 +393,20 @@ def _detect_order(conn, inv, start, end, p, names, include_ntp=False, expected=N
         for i, cur in enumerate(recs):
             # The order scan already visits every scoped timestamp. Reuse
             # these minute buckets for gap detection instead of scanning again.
-            if not i or cur[1] != prev[1] or cur[2] != prev[2]:
-                minute = cur[1][:16]
+            if i and cur[1] == prev[1] and cur[2] == prev[2]:
+                prev = cur
+                continue
+            minute = cur[1][:16]
+            if minute != last_minute or cur[2] != prev[2]:
                 minutes_by_source[cur[2]].add(minute)
-                if (phase_check and minute != last_minute and minimum <= i < len(recs)-minimum
-                        and cur[1] > prev[1] > recs[i-2][1] and recs[i+2][1] > recs[i+1][1]
-                        and epoch(cur[1])-epoch(prev[1]) > gap_seconds):
-                    assessment = _gap_phase(recs, i, tol, gap_seconds, minimum)
-                    if assessment:
-                        found.append(_schedule_flag(recs, i, assessment))
-                last_minute = minute
+            if (phase_check and minute != last_minute and minimum <= i < len(recs)-minimum
+                    and cur[1] > prev[1] > recs[i-2][1] and recs[i+2][1] > recs[i+1][1]
+                    and (gap_seconds < 600 or minute[:15] != last_minute[:15])
+                    and epoch(cur[1])-epoch(prev[1]) > gap_seconds):
+                assessment = _gap_phase(recs, i, tol, gap_seconds, minimum)
+                if assessment:
+                    found.append(_schedule_flag(recs, i, assessment))
+            last_minute = minute
             if cur[1] >= prev[1]:
                 prev = cur
                 continue
@@ -382,6 +450,13 @@ def _detect_order(conn, inv, start, end, p, names, include_ntp=False, expected=N
                     detail.update(following_timestamp=nxt, classification_basis="partial_recovery")
                     context = (" The next record advances or holds steady but is still earlier than the "
                                "pre-jump time. The following record does not reverse again.")
+                elif (p["elapsed_check"] and following_s >= previous_s
+                      and (support := _elapsed_support(recs, i, back, current_s))):
+                    step = True
+                    detail.update(support, following_timestamp=nxt)
+                    context = (f" A span of {support['elapsed_s']:g} s from this record recurs on both sides "
+                               "despite uneven intervals. Measuring from the prior record lacks that support. "
+                               "This classification is provisional. Coincidence or logging delays remain possible.")
                 elif following_s - previous_s > back:
                     detail.update(following_timestamp=nxt, classification_basis="gap_after_reversal")
                     context = (" The gap before the next record could conceal a continuing shift. "
