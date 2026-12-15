@@ -35,3 +35,29 @@ def test_host_import(tmp_path):
         list(EvtxParser().parse_file(path))
     path.write_bytes(b"ElfFile\x00")
     assert detect_source_type(path) == "evtx"
+
+
+@pytest.mark.parametrize("dirty,valid,first,expected", [(True,True,2,2), (False,True,2,1),
+                                                    (True,False,2,1), (True,True,3,1)])
+def test_evtx_header_extension(dirty, valid, first, expected):
+    from unittest.mock import Mock
+    from parsers.host_logs import _evtx_records
+    log = Mock()
+    head = log.get_file_header()
+    head.is_dirty.return_value = dirty
+    head.verify.return_value = True
+    head.oldest_chunk.return_value = head.current_chunk_number.return_value = 0
+    head.chunk_count.return_value = 1
+    original, extra = Mock(), Mock()
+    original.record_num.return_value = 1
+    extra.record_num.return_value = first
+    extra.verify.return_value = True
+    log.records.return_value = [original]
+    chunk = Mock()
+    chunk.check_magic.return_value = True
+    chunk.next_record_offset.return_value = 2048
+    chunk.verify.return_value = valid
+    chunk.log_first_record_number.return_value = chunk.log_last_record_number.return_value = first
+    chunk.records.return_value = [extra]
+    head.chunks.return_value = [Mock(),chunk]
+    assert list(_evtx_records(log)) == [(original,False),(extra,True)][:expected]

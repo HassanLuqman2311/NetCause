@@ -50,7 +50,7 @@ def import_evidence_file(conn, investigation_id, path, source_type=None,
         record(conn, investigation_id, "import", file=file_id, filename=path.name,
                size=path.stat().st_size, sha256=sha, source=source_type, parser=type(parser).__name__,
                year=year, events=parser.stats["parsed"],
-               **{key: value for key, value in parser.stats.items() if key.startswith("tcp_")})
+               **{key: value for key, value in parser.stats.items() if key.startswith(("tcp_", "evtx_"))})
         from database.db import checkpoint
         checkpoint(conn)
         conn.commit()
