@@ -332,3 +332,18 @@ def test_relative_changes_require_consistent_order_and_stable_neighbors(tmp_path
     c, inv = make_db(tmp_path, specs, "jitter.db")
     counts = ti.run_analysis(c, inv, params=P0)["counts"]
     assert not {"relative_clock_step", "relative_time_outlier"}.intersection(counts)
+
+
+def test_scoped_source_stats_with_mixed_files(tmp_path):
+    specs = [dict(t=t, source=s, file=f, tz=tz) for t, s, f, tz in [
+        (11, "dns", "a", True), (11, "audit", "a", False), (2, "dns", "a", False),
+        (22, "dns", "b", True), (30, "audit", "b", True)]]
+    c, inv = make_db(tmp_path, specs)
+    end = (BASE+timedelta(seconds=25)).isoformat()
+    result = ti.run_analysis(c, inv, end=end, params=P0)
+    expected = c.execute("""SELECT source_type, COUNT(*), SUM(tz_assumed), MIN(timestamp), MAX(timestamp),
+                           COUNT(DISTINCT evidence_file_id) FROM events
+                           WHERE investigation_id=? AND timestamp<=? GROUP BY source_type""", (inv, end))
+    for source, count, assumed, first, last, files in expected:
+        assert result["sources"][source] == dict(events=count, tz_assumed=assumed, first=first, last=last, files=files)
+    assert result["events"] == 4
