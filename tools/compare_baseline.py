@@ -31,6 +31,28 @@ def digest(value):
     return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
+def baseline_projection(questions, gaps):
+    """Secondary diagnostic for the frozen December reference. Keep raw comparisons strict."""
+    import copy
+    questions, gaps = copy.deepcopy(questions), copy.deepcopy(gaps)
+    current = ("A recorded GET or HTTP status alone cannot establish file delivery. Capture coverage may be incomplete. "
+               "This rule uses server logs for response evidence and does not reconstruct TCP streams.")
+    prior = ("A recorded GET does not prove the file was delivered. A packet capture contains the HTTP responses, but NetCause's "
+             "parser does not decode them, so response and transfer details are present in the raw capture and not extracted.")
+    edits = 0
+    for q in questions:
+        if q["id"] == "Q-FILE" and q.get("origin") == "core" and q["limitations"][:1] == [current]:
+            q["limitations"][0] = prior
+            edits += 1
+    additions = 0
+    for gap in gaps:
+        resolver = dict(source="zeek", imported=False, note="can record this attribute")
+        if resolver in gap["resolvers"]:
+            gap["resolvers"].remove(resolver)
+            additions += 1
+    return dict(questions=digest(questions), gaps=digest(gaps), limitations=edits, recommendations=additions)
+
+
 def compare(before, after):
     for key in ("snapshot", "protocol", "scope"):
         if before[key] != after[key]:
@@ -84,11 +106,13 @@ def measure(snapshot, work, repeats, migrate_count=None):
     for i in range(repeats+1):
         for route in ROUTES:
             timed(("first" if not i else "warm") + "/" + route, lambda: request(route))
+    projections = {}
     with closing(db.connect(target)) as c:
         for inv, name in c.execute("SELECT id,name FROM investigations ORDER BY id").fetchall():
             ans = request("sufficiency/export", name)
             gaps = request("missing/export", name)
             vis = request("visibility/export", name)
+            projections[name] = baseline_projection(ans["questions"], gaps["gaps"])
             results[name] = dict(events=ans["scope"]["events_in_scope"], run=ans["scope"]["run_id"],
                                  questions=digest(ans["questions"]), index=ans["index"], verdicts=ans["summary"],
                                  gaps=digest(gaps["gaps"]), counts=gaps["counts"], visibility=digest(vis["cap_grid"]))
@@ -108,7 +132,7 @@ def measure(snapshot, work, repeats, migrate_count=None):
                 raise ValueError("Correlation changed between repetitions")
         analysis = timed("integrity/full", lambda: run_analysis(c, inv))
         results["integrity_counts"] = analysis["counts"]
-    return dict(protocol=1, migrated_orphans=migrate_count, snapshot=sha256_file(snapshot), scope=[START, END, 300], results=results,
+    return dict(baseline_projection=projections, protocol=1, migrated_orphans=migrate_count, snapshot=sha256_file(snapshot), scope=[START, END, 300], results=results,
                 seconds=times, python=platform.python_version(), sqlite=sqlite3.sqlite_version,
                 utc=datetime.now(timezone.utc).isoformat(), head=subprocess.check_output(
                     ["git", "rev-parse", "HEAD"], text=True).strip())
@@ -128,7 +152,14 @@ def main():
     with tempfile.TemporaryDirectory(dir=source.parent) as folder:
         result = measure(source, Path(folder), args.repeats, args.migrate_copy)
     if args.reference:
-        result["comparison"] = compare(json.loads(args.reference.read_text(encoding="utf-8")), result)
+        reference = json.loads(args.reference.read_text(encoding="utf-8"))
+        result["comparison"] = compare(reference, result)
+        projected = {name: dict(row) for name, row in result["results"].items()}
+        for name, fields in result["baseline_projection"].items():
+            projected[name].update(questions=fields["questions"], gaps=fields["gaps"])
+        result["remaining_after_known_changes"] = compare(reference, dict(result, results=projected))["changed_results"]
+        print("Differences beyond catalog wording and new source recommendations:",
+              result["remaining_after_known_changes"])
     with args.output.open("x", encoding="utf-8") as stream:
         json.dump(result, stream, indent=2)
     print("Saved", args.output)

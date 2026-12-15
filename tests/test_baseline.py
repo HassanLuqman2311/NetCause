@@ -11,3 +11,13 @@ def test_comparison_rejects_different_evidence_and_flags_output_changes():
     diff = compare(before, after)
     assert diff["changed_results"] == ["a"]
     assert diff["median_seconds"]["x"]["delta"] == -1
+
+
+def test_projection_preserves_unexpected_findings_and_raw_data():
+    from tools.compare_baseline import digest, baseline_projection
+    zeek = dict(source="zeek", imported=False, note="can record this attribute")
+    gaps = [dict(title="Unexpected change", resolvers=[zeek])]
+    projected = baseline_projection([], gaps)
+    assert projected["recommendations"] == 1 and gaps[0]["resolvers"] == [zeek]
+    assert projected["gaps"] == digest([dict(title="Unexpected change", resolvers=[])])
+    assert projected["gaps"] != digest([dict(title="Expected", resolvers=[])])
