@@ -163,7 +163,7 @@ def _names(spec, key, errors, where, required=False):
     return list(raw)
 
 
-def _check_spec(spec, where, errors, nested=False):
+def _base_check_spec(spec, where, errors, nested=False):
     before = len(errors)
     if not isinstance(spec, dict):
         errors.append(f"{where}: must be an object")
@@ -339,11 +339,10 @@ _OVERRIDES = {
 }
 CORE_QUESTIONS[:] = [_OVERRIDES.get(q["id"], q) for q in CORE_QUESTIONS]
 
-_orig_check_spec = _check_spec
 
 
 def _check_spec(spec, where, errors, nested=False):          # keeps an optional "native" list on each requirement
-    out = _orig_check_spec(spec, where, errors, nested)
+    out = _base_check_spec(spec, where, errors, nested)
     if out is not None and isinstance(spec, dict) and spec.get("native"):
         n = _names(spec, "native", errors, where)
         if n:

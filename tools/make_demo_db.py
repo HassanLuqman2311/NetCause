@@ -40,7 +40,7 @@ EVENTS = [
 def main():
     path = PROJECT_ROOT / "netcause_demo.db"
     if path.exists():
-        path.unlink()
+        raise SystemExit("Demo database already exists. It was left unchanged.")
     conn = db.connect(path)
     db.init_db(conn)
     inv = db.get_or_create_investigation(conn, "Demo")

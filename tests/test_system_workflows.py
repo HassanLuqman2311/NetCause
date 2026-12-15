@@ -76,7 +76,7 @@ def test_investigation_selection(system):
 
 def test_imports_with_identical_names_preserve_both_files(system):
     client, conn, inv, run = system
-    sample = (Path(__file__).parents[1] / "sample_data/apache_sample.log").read_bytes()
+    sample = (Path(__file__).parents[1] / "sample_data/demo-access.txt").read_bytes()
     for payload in (sample, sample + b"\n"):
         response = client.post("/api/import", data={"inv_name": "audit", "source": "apache",
                                                     "files": (io.BytesIO(payload), "same.log")})

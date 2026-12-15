@@ -58,16 +58,3 @@ def test_vpn_learn_assigns_vpn_ip():
     ev = VpnParser().parse_line(line, "openvpn.log", 3)
     assert ev.event_type == "vpn_address_assigned"
     assert ev.extra["vpn_ip"] == "10.9.0.6"
-def test_vpn_real_ait_peer_connection():
-    line = "2022-01-15 06:26:40 192.168.130.84:58873 [dmorgan] Peer Connection Initiated with [AF_INET]192.168.130.84:58873"
-    ev = VpnParser().parse_line(line, "openvpn.log", 1)
-    assert ev.event_type == "vpn_connect"
-    assert ev.username == "dmorgan"
-    assert ev.source_ip == "192.168.130.84"
-
-
-def test_vpn_learn_assigns_vpn_ip():
-    line = "2022-01-15 06:26:40 dmorgan/192.168.130.84:58873 MULTI: Learn: 10.9.0.6 -> dmorgan/192.168.130.84:58873"
-    ev = VpnParser().parse_line(line, "openvpn.log", 3)
-    assert ev.event_type == "vpn_address_assigned"
-    assert ev.extra["vpn_ip"] == "10.9.0.6"

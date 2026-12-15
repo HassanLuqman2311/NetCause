@@ -119,7 +119,7 @@ def cached(conn, inv, kind, params, fn):
                          (inv, kind, inv, kind, KEEP_PER_KIND))
             conn.commit()
         if len(_MEM) >= MEM_LIMIT:
-            _MEM.pop(next(iter(_MEM)))
+            _MEM.pop(next(iter(_MEM)), None)
         _MEM[key] = (st, data)
         return data
 
@@ -127,11 +127,35 @@ def cached(conn, inv, kind, params, fn):
 def summary(conn, inv):
     """Everything the Overview, Events and Timeline pages need about sources, event types and activity, from one scan."""
     def build():
-        groups = conn.execute(
-            "SELECT source_type AS s, event_type AS t, COUNT(*) AS n, MIN(timestamp) AS a, MAX(timestamp) AS b, "
-            "COALESCE(SUM(tz_assumed), 0) AS tz FROM events WHERE investigation_id = ? GROUP BY source_type, event_type", (inv,)).fetchall()
-        hours = [[r[0], r[1]] for r in conn.execute(
-            "SELECT substr(timestamp, 1, 13) AS h, COUNT(*) FROM events WHERE investigation_id = ? GROUP BY h ORDER BY h", (inv,))]
+        groups, hourly = [], {}
+        persistent = bool(dbfile(conn)) and not conn.in_transaction
+        if persistent:
+            conn.execute("""CREATE TABLE IF NOT EXISTS file_rollups(
+                file_id INTEGER PRIMARY KEY REFERENCES evidence_files(id) ON DELETE CASCADE,
+                parsed INTEGER NOT NULL, digest TEXT NOT NULL, payload TEXT NOT NULL)""")
+        files_in_scope = conn.execute(
+            "SELECT id,events_parsed,sha256 FROM evidence_files WHERE investigation_id=? ORDER BY id", (inv,)).fetchall()
+        for fid, parsed, digest in files_in_scope:
+            cached_file = persistent and conn.execute(
+                "SELECT payload FROM file_rollups WHERE file_id=? AND parsed=? AND digest=?",
+                (fid, parsed, digest)).fetchone()
+            if cached_file:
+                rows = json.loads(cached_file[0])
+            else:
+                rows = [dict(r) for r in conn.execute("""
+                    SELECT source_type AS s,event_type AS t,substr(timestamp,1,13) AS h,
+                           COUNT(*) AS n,MIN(timestamp) AS a,MAX(timestamp) AS b,SUM(tz_assumed) AS tz
+                    FROM events WHERE evidence_file_id=? AND investigation_id=? GROUP BY s,t,h""", (fid, inv))]
+                if persistent:
+                    with conn:
+                        conn.execute("""INSERT OR REPLACE INTO file_rollups
+                            SELECT id,events_parsed,sha256,? FROM evidence_files
+                            WHERE id=? AND investigation_id=? AND events_parsed=? AND sha256=?""",
+                            (json.dumps(rows), fid, inv, parsed, digest))
+            for row in rows:
+                hourly[row["h"]] = hourly.get(row["h"], 0) + row["n"]
+            groups.extend(rows)
+        hours = [[key, hourly[key]] for key in sorted(hourly)]
         files = {r["s"]: r["f"] for r in conn.execute(
             "SELECT source_type AS s, COUNT(*) AS f FROM evidence_files WHERE investigation_id = ? GROUP BY source_type", (inv,))}
         by = {}
@@ -228,10 +252,13 @@ def _patch_speedups():
     import core.missing_context as mc
     import core.visibility as vz
 
+    if getattr(vz.load_groups, "_netcause_cached", False):
+        return
     orig_groups = vz.load_groups
 
     def groups(conn, inv, start=None, end=None):
         return cached(conn, inv, "vis_groups", {"s": start, "e": end}, lambda: orig_groups(conn, inv, start, end))
+    groups._netcause_cached = True
     vz.load_groups = groups                      # visibility_report, the report and the Visibility page now share one scan
 
     orig_gaps = mc._gaps

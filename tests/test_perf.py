@@ -78,3 +78,18 @@ def test_stamp_is_per_investigation_and_stable(tmp_path):
     assert perf.stamp(conn, inv) == before          # another investigation does not invalidate this one
     add_file(conn, inv, "c", "vpn", 2)
     assert perf.stamp(conn, inv) != before
+
+
+def test_incremental_summary(tmp_path):
+    c, inv = mk(tmp_path)
+    add_file(c, inv, "a", "dns", 3)
+    assert perf.summary(c, inv)["total"] == 3
+    add_file(c, inv, "b", "apache", 2)
+    sql = []
+    c.set_trace_callback(sql.append)
+    assert perf.summary(c, inv)["hours"] == [["2026-10-12T10", 5]]
+    assert len([q for q in sql if "GROUP BY s,t,h" in q]) == 1
+    c.execute("DELETE FROM evidence_files WHERE sha256='a'")
+    c.commit()
+    assert perf.summary(c, inv)["total"] == 2
+    c.close()

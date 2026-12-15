@@ -382,7 +382,7 @@ def run_correlation(conn, investigation_id, window_seconds=300, start=None, end=
         if progress:
             progress(stage, percent)
 
-    rules = validate_rules(rules or {})
+    rules = validate_rules({} if rules is None else rules)
     started = time.perf_counter()
     if start and end and start > end:
         raise ValueError("Invalid correlation date range")

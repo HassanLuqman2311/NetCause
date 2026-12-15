@@ -29,7 +29,6 @@ from core.shared import answerability as shared_answerability
 
 DB_PATH = database_path()
 MAX_SCOPE_WITHOUT_DATES = SCOPE_LIMIT
-correlations = CorrelationJobs(DB_PATH, MAX_SCOPE_WITHOUT_DATES)
 
 app = Flask(__name__, template_folder=str(PROJECT_ROOT / "templates"))
 app.config["MAX_CONTENT_LENGTH"] = UPLOAD_MB * 1024 * 1024
@@ -37,6 +36,7 @@ app.config["MAX_CONTENT_LENGTH"] = UPLOAD_MB * 1024 * 1024
 _c = db.connect(DB_PATH)
 db.init_db(_c)
 _c.close()
+correlations = CorrelationJobs(DB_PATH, MAX_SCOPE_WITHOUT_DATES)
 
 CAT_NOTES = {
     "direct_identifier": "A shared identifier, such as a VPN tunnel address, links the records.",

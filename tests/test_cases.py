@@ -14,13 +14,13 @@ def test_transfer(tmp_path):
     inv = db.get_or_create_investigation(c, "A")
     other = db.get_or_create_investigation(c, "B")
     for case in (inv, other):
-        assert import_evidence_file(c, case, "sample_data/apache_sample.log", "apache")["status"] == "imported"
+        assert import_evidence_file(c, case, "sample_data/demo-access.txt", "apache")["status"] == "imported"
         run_correlation(c, case)
     assert "1 of 1" in cases.verify(c, inv)
     with pytest.raises(sqlite3.IntegrityError), c:
         c.execute("DELETE FROM custody")
     with pytest.raises(ValueError):
-        cases.relocate(c, other, 1, "sample_data/apache_sample.log")
+        cases.relocate(c, other, 1, "sample_data/demo-access.txt")
     bundle = tmp_path / "package"
     digest = export(path, inv, bundle)
     restored = db.connect(restore(bundle, tmp_path / "copy", digest))
