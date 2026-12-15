@@ -1,4 +1,4 @@
-# NetCause · 0.12.0-rc1
+# NetCause · 0.12.0-rc2
 
 NetCause is a local investigation and research dashboard for Windows. It links observations from logs and packet captures, shows where evidence is missing and records the assumptions behind candidate event sequences. A link is an association. No score establishes identity, intent or causation.
 
@@ -30,20 +30,20 @@ After stopping the demo, use `Remove-Item Env:NETCAUSE_DB` to clear the session 
 
 ## Investigation workflow
 
-1. **Import** a file into a new or existing investigation. Supported inputs include Apache and compatible Nginx access logs, SSH, OpenVPN, DNS, Suricata alerts, firewall logs, PCAP/PCAPNG and Zeek connection, HTTP and DNS JSON Lines. Confirm the detected source and year, especially for syslog. An uploaded file is stored as a separate copy.
+1. **Import** a file into a new or existing investigation. Supported inputs include Apache and compatible Nginx access logs, SSH, OpenVPN, DNS, Windows EVTX, Linux audit logs, Suricata alerts and flow summaries, firewall logs, PCAP/PCAPNG and Zeek connection, HTTP and DNS JSON Lines. Confirm the detected source and year, especially for syslog. An uploaded file is stored as a separate copy.
 2. **Case & custody** records the investigator, objectives, incident period and acquisition information. Download the inventory and run Verify all files. Compare the recorded and observed digests. The actor is self-reported. Database administrators can alter a local SQLite file, so retain independent checksums and backups.
 3. **Overview** runs correlation. Choose sources and a UTC window. Narrow scopes over 400,000 records by specifying both bounds. Advanced settings accept JSON. Preserve a default run before tuning rules. Zero weight disables the corresponding identifier. Zero anchor capacity disables timing associations. Broad timing anchors can generate many weak candidates.
 4. **Events** and **Timeline** filter records. Click a time bucket to zoom or drag across several buckets. Save event filters or open a record to annotate it. Search uses substring filtering and can use an optional FTS5 trigram index. Build it once from Background jobs on each database. Triggers maintain subsequent changes.
-5. **Reconstruction** follows the strongest outgoing relationship at each step. Pick a seed and optional second event to inspect direct links, or compare another run. Verify scope, evidence stamps, surviving counts, explanations and ordering before using a sequence. The graph supports filtering, path selection and PNG export. The offline timeline graph groups events by source and UTC hour, expands groups and links each event to its details.
+5. **Reconstruction** offers a VPN and host sessions view even before correlation. The candidate sequence follows the strongest outgoing relationship at each step. Pick a seed and optional second event to inspect direct links, or compare another run. Verify scope, evidence stamps, surviving counts, explanations and ordering before using a sequence. The graph supports filtering, path selection and PNG export. The offline timeline graph groups events by source and UTC hour, expands groups and links each event to its details.
 6. **Hypotheses** tests an ordered list such as `dns_query,http_request` on a single candidate path. A counterexample is an event type explicitly excluded by the investigator. The optional source sweep evaluates all subsets in separate working databases. It accepts up to 10,000 events and five sources. Its time bounds affect the sweep only. Optional simulations use a five-minute clock offset, address removal, seeded partial record loss and capture-only flow representations.
 7. **Workspace** holds bookmarks, notes, saved event filters and findings. Search for an exact address, account or host. Inspect the first 100 matching events and trace their relationships. Historical notes remain when referenced derived events are removed.
 8. **Report** uses section presets and individual checkboxes. Case history is optional, covers the entire investigation, and can include sensitive paths. Review it before sharing. PDF, JSON, HTML, CSV and DOCX are available. CSV follows the report sections. DOCX presents table rows as text. JSON retains structured records.
-9. **Background jobs** runs one managed task at a time. Keep the server running until it finishes. Cancellation is cooperative. Review the resulting history after interruption before restarting a task. In-memory PDFs expire on restart or eviction. Existing direct page and CLI actions are still available.
+9. **Background jobs** runs one managed task at a time. Keep the server running until it finishes. Cancellation is cooperative. The standard launcher retries an eligible interrupted job once. Review interrupted items in history before any manual retry. In-memory PDFs expire on restart or eviction. Existing direct page and CLI actions are still available.
 
 ## Operations and research
 
 - [Maintenance, case transfer and technical diagrams](docs/operations.md)
-- [Release measurements, research method and limitations](docs/validation-rc1.md)
+- [Release measurements, research method and limitations](docs/validation-rc2.md)
 - [Original comparison baseline](docs/baseline-2026-12-15.md)
 - [First integrity checkpoint](docs/phase-1-checkpoint.md)
 

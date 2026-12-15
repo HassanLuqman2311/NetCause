@@ -57,11 +57,11 @@ def clocks(seed=20261215):
                     controls_flagged=sum((f-1)%4 < 2 for f, _, _ in seen), seed=seed)
 
 
-def study(c, inv, targeted=False):
+def study(c, inv, targeted=False, dense=False):
     rows, skipped = [], []
     if targeted:
         # Separate, label-enriched stratum. Bounds are UTC. No tuning on these results.
-        intervals = [(f"2022-01-18 {h}:{m:02}:00", f"2022-01-18 {h}:{m:02}:59")
+        intervals = [(f"2022-01-18 {h}:{m:02}:00", f"2022-01-18 {h}:{m:02}:59.999")
                      for h, base in ((11, 50), (12, 10), (12, 30)) for m in range(base, base+10)]
     else:
         intervals = [(f"2022-01-{day} {hour:02}:00", f"2022-01-{day} {hour:02}:10")
@@ -70,6 +70,12 @@ def study(c, inv, targeted=False):
         start, end = to_bound(a), to_bound(b)
         count = c.execute("SELECT count(*) FROM events WHERE investigation_id=? AND timestamp BETWEEN ? AND ?",
                           (inv, start, end)).fetchone()[0]
+        if dense:
+            if count <= 10000:
+                continue
+            end = to_bound(a[:-2]+"04.999")
+            count = c.execute("SELECT count(*) FROM events WHERE investigation_id=? AND timestamp BETWEEN ? AND ?",
+                              (inv, start, end)).fetchone()[0]
         if not 0 < count <= 10000:
             skipped.append([start, count])
             continue
@@ -91,4 +97,5 @@ if __name__ == "__main__":
         case = conn.execute("SELECT id FROM investigations WHERE name='FOX-01'").fetchone()
         if not case:
             raise SystemExit("FOX-01 with AIT labels required")
-        print(json.dumps(dict(clocks=clocks(), targeted=study(conn, case[0], True), **study(conn, case[0]))))
+        print(json.dumps(dict(clocks=clocks(), targeted=study(conn, case[0], True),
+                              dense=study(conn, case[0], True, True), **study(conn, case[0]))))
