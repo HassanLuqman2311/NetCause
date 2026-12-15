@@ -129,6 +129,8 @@ def missing_evidence(conn, inv, run_id=None, start=None, end=None, gap_minutes=3
     files = {r["source_type"]: dict(r) for r in conn.execute(
         "SELECT source_type, COUNT(*) AS files, SUM(events_parsed = 0) AS empty, SUM(lines_unrecognized) AS unparsed "
         "FROM evidence_files WHERE investigation_id = ? GROUP BY source_type", (inv,))}
+    from core.support import adjust_coverage
+    adjust_coverage(conn, inv, files)
     names = list(EXPECTED_SOURCES) + sorted((set(ev) | set(files)) - set(EXPECTED_SOURCES))
 
     sources, limits = [], []
@@ -147,7 +149,7 @@ def missing_evidence(conn, inv, run_id=None, start=None, end=None, gap_minutes=3
         else:
             if sources[-1]["files_empty"]:
                 limits.append({"kind": "known", "source": s, "text": f"{sources[-1]['files_empty']} imported {s} file(s) produced no "
-                               "events (empty, or no line the parser recognises)."})
+                               "primary events. Check the supporting evidence inventory for additional records."})
             if sources[-1]["unparsed"]:
                 limits.append({"kind": "known", "source": s, "text": f"{sources[-1]['unparsed']} lines in imported {s} files were not "
                                "turned into events. Parsers keep only the event types they understand, so noise such as cron "

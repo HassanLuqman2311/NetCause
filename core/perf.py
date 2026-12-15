@@ -73,7 +73,8 @@ def stamp(conn, inv, *, integrity=True):
     paths = [tuple(r) for r in conn.execute(
         "SELECT id,path,sha256 FROM evidence_files WHERE investigation_id=? ORDER BY id", (inv,))]
     import hashlib
-    mt = [VERSION, hashlib.sha256(json.dumps(paths).encode()).hexdigest()]
+    from core.support import stamp as support_stamp
+    mt = [VERSION, hashlib.sha256(json.dumps([paths, support_stamp(conn, inv)]).encode()).hexdigest()]
     for n in CONFIG_FILES:
         p = Path(PROJECT_ROOT) / "config" / n
         mt.append(p.stat().st_mtime_ns if p.exists() else 0)

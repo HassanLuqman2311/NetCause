@@ -45,6 +45,20 @@ def stamp(conn, inv):
     return [(r["file_id"], r["version"], r["year"], r["digest"], r["counts"]) for r in inventory(conn, inv)]
 
 
+def file_totals(conn, inv):
+    return {r["file_id"]: sum(json.loads(r["counts"]).values()) for r in inventory(conn, inv)}
+
+
+def adjust_coverage(conn, inv, by_source):
+    """Historical line counters record all rows outside the primary stream."""
+    for item in inventory(conn, inv):
+        if item["source_type"] in by_source:
+            row = by_source[item["source_type"]]
+            count = sum(json.loads(item["counts"]).values())
+            row["supporting"] = row.get("supporting", 0) + count
+            row["unparsed"] = max(0, row["unparsed"] - count)
+
+
 def display_time(ms):
     return datetime.fromtimestamp(ms/1000, timezone.utc).isoformat(timespec="milliseconds")
 

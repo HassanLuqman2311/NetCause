@@ -246,6 +246,8 @@ def analyze(conn, inv, run_id=None, start=None, end=None, gap_minutes=30, verify
         "SELECT source_type AS s, COUNT(*) AS files, COALESCE(SUM(lines_total), 0) AS lines, "
         "COALESCE(SUM(events_parsed), 0) AS parsed, COALESCE(SUM(lines_unrecognized), 0) AS unparsed "
         "FROM evidence_files WHERE investigation_id = ? GROUP BY source_type", (inv,))}
+    from core.support import adjust_coverage
+    adjust_coverage(conn, inv, files)
     spans = {r["s"]: (r["a"], r["b"]) for r in conn.execute(
         "SELECT source_type AS s, MIN(timestamp) AS a, MAX(timestamp) AS b FROM events WHERE investigation_id = ?" + sc +
         " GROUP BY source_type", [inv] + sp)}
@@ -473,6 +475,7 @@ def analyze(conn, inv, run_id=None, start=None, end=None, gap_minutes=30, verify
         st = "present" if s in present else ("files_no_events" if s in files else "not_supplied")
         inventory.append({"source": s, "status": st, "files": files.get(s, {}).get("files", 0), "events": stats.get(s, {}).get("n", 0),
                           "first": spans.get(s, (None, None))[0], "last": spans.get(s, (None, None))[1],
+                          "supporting": files.get(s, {}).get("supporting", 0),
                           "unparsed": files.get(s, {}).get("unparsed", 0), "tz_assumed": stats.get(s, {}).get("tz", 0),
                           "expected_by": len(expected.get(s, {}).get("q", ())), "required": expected.get(s, {}).get("required", False),
                           "insufficient": [vz.ATTR[a]["label"] for a, v in prof["attributes"].items() if v["status"] in ("partial", "absent")] if prof else [],

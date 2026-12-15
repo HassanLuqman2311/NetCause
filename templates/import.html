@@ -38,9 +38,9 @@
 </div>
 
 <div class="card"><h3>Evidence inventory and import history ({{ inventory|length }})</h3>
-{% if inventory %}<div class="scroll"><table><tr><th>Imported (UTC)</th><th>File</th><th>Source</th><th>Size</th><th>Lines</th><th>Events</th><th>Not parsed</th><th>SHA-256</th></tr>
+{% if inventory %}<div class="scroll"><table><tr><th>Imported (UTC)</th><th>File</th><th>Source</th><th>Size</th><th>Lines</th><th>Events</th><th>Supporting</th><th>Not parsed</th><th>SHA-256</th></tr>
 {% for f in inventory %}<tr><td class="mono">{{ f.imported_at }}</td><td title="{{ f.path }}">{{ f.filename }}</td><td><span class="badge b-{{ f.source_type }}">{{ f.source_type }}</span></td>
-<td>{{ (f.size_bytes / 1048576)|round(1) }} MB</td><td>{{ f.lines_total }}</td><td>{{ f.events_parsed }}</td><td>{{ f.lines_unrecognized }}</td><td class="mono" title="{{ f.sha256 }}">{{ f.sha256[:20] }}...</td></tr>{% endfor %}</table></div>
+<td>{{ (f.size_bytes / 1048576)|round(1) }} MB</td><td>{{ f.lines_total }}</td><td>{{ f.events_parsed }}</td><td>{{ supporting.get(f.id, 0) }}</td><td>{{ f.lines_unrecognized - supporting.get(f.id, 0) }}</td><td class="mono" title="{{ f.sha256 }}">{{ f.sha256[:20] }}...</td></tr>{% endfor %}</table></div>
 {% else %}<p class="muted">Nothing imported into this investigation yet.</p>{% endif %}</div>
 
 {% if results %}<div class="card"><h3>Result of the last form upload</h3><table><tr><th>File</th><th>Status</th><th>Source</th><th>Events</th><th>Lines</th></tr>

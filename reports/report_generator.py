@@ -38,6 +38,11 @@ def _inventory(conn, inv, verify, max_mb=300):
         "SELECT f.id, f.filename, f.path, f.source_type, f.sha256, f.size_bytes, f.events_parsed, f.lines_total, f.lines_unrecognized, "
         "f.imported_at, MIN(e.timestamp) AS first, MAX(e.timestamp) AS last FROM evidence_files f "
         "LEFT JOIN events e ON e.evidence_file_id = f.id WHERE f.investigation_id = ? GROUP BY f.id ORDER BY f.id", (inv,))]
+    from core.support import file_totals
+    supporting = file_totals(conn, inv)
+    for row in rows:
+        row["supporting"] = supporting.get(row["id"], 0)
+        row["lines_unrecognized"] -= row["supporting"]
     checked_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
     mism = []
     for f in rows:

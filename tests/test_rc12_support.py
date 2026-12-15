@@ -4,7 +4,8 @@ from hashlib import sha256
 import pytest
 
 from core.importer import import_evidence_file
-from core.support import backfill, inventory
+from core.support import adjust_coverage, backfill, file_totals, inventory
+from core.timestats import timestamp_stats
 from database import db
 
 DNS = """Jan  1 00:00:00 dnsmasq[12]: query[A] One.example. from 192.0.2.1
@@ -23,6 +24,12 @@ def test_import_existing_and_cascade(tmp_path, build_db):
     assert result["events"] == 1
     assert result["supplemental"] == {"reply": 1, "cached": 1, "forwarded": 1}
     fid = inventory(c, inv)[0]["file_id"]
+    assert file_totals(c, inv) == {fid: 3}
+    assert timestamp_stats(c, inv)["lines_not_parsed"] == 1
+    coverage = {"dns": {"unparsed": 4}}
+    adjust_coverage(c, inv, coverage)
+    assert coverage == {"dns": {"unparsed": 1, "supporting": 3}}
+
     def snapshot():
         return list(map(tuple, c.execute("SELECT * FROM support_records ORDER BY line")))
     old = snapshot()

@@ -28,6 +28,8 @@ def timestamp_stats(conn, inv, start=None, end=None, event_ids=None, label=None)
             by[r["s"]] = {"events": r["n"], "with_timezone": r["ok"], "inherent_utc": r["ep"]}
         default = "all stored events" if not (start or end) else "events in the selected window"
         lines = conn.execute("SELECT COALESCE(SUM(lines_unrecognized), 0) FROM evidence_files WHERE investigation_id = ?", (inv,)).fetchone()[0]
+        from core.support import file_totals
+        lines -= sum(file_totals(conn, inv).values())
     total = with_tz = inh = 0
     for d in by.values():
         total += d["events"]; with_tz += d["with_timezone"]; inh += d["inherent_utc"]

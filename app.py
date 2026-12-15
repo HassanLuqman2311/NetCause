@@ -8,6 +8,7 @@ import json
 from io import BytesIO
 from uuid import uuid4
 from core import perf
+from core.support import file_totals
 
 from flask import Flask, abort, g, jsonify, redirect, render_template, request, send_file, url_for
 from werkzeug.utils import secure_filename
@@ -241,6 +242,7 @@ def overview():
         return r
     sm = perf.summary(g.conn, g.inv_id)
     files = db.list_evidence_files(g.conn, g.inv_id)
+    supporting = file_totals(g.conn, g.inv_id)
     cov = sm["sources"]
     stats = {"n": sm["total"], "first": sm["first"], "last": sm["last"]}
 
@@ -268,7 +270,8 @@ def overview():
         files=files, runs=list_runs(g.conn, g.inv_id), hours=hours, unit=unit, run_id=run_id,
         rel_cats=rel_cats, rel_total=sum(rel_cats.values()), cat_notes=CAT_NOTES,
         items=res["questions"], summary=res["summary"],
-        unrecognized=sum(f["lines_unrecognized"] for f in files))
+        supporting=supporting, supplemental=sum(supporting.values()),
+        unrecognized=sum(f["lines_unrecognized"] for f in files)-sum(supporting.values()))
 
 @app.route("/events")
 def events():
@@ -481,7 +484,7 @@ def import_page():
             "lines_unrecognized, imported_at FROM evidence_files WHERE investigation_id = ? "
             "ORDER BY imported_at DESC, id DESC", (g.inv_id,))]
     return render_template("import.html", results=results, parsers=sorted(PARSERS), year=DEFAULT_SYSLOG_YEAR,
-                           inventory=inventory, fmt_help=FORMAT_HELP)
+                           inventory=inventory, supporting=file_totals(g.conn, g.inv_id), fmt_help=FORMAT_HELP)
 
 
 @app.route("/api/import", methods=["POST"])

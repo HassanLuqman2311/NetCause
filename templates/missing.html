@@ -25,10 +25,10 @@
 {% for k, c in a.categories.items() %}<tr><td><span class="tag" style="border-color:{{ c.color }};color:{{ c.color }}">{{ c.label }}</span></td><td>{{ c.definition }}</td></tr>{% endfor %}</table></details>
 
 <div class="card"><h3>Evidence source inventory</h3>
-<div class="scroll"><table><tr><th>Source</th><th>Status</th><th>Files</th><th>Events</th><th>First (UTC)</th><th>Last (UTC)</th><th>Lines not parsed</th><th>Expected by</th><th>Attributes missing or partial</th><th>Known limitation</th></tr>
+<div class="scroll"><table><tr><th>Source</th><th>Status</th><th>Files</th><th>Events</th><th>First (UTC)</th><th>Last (UTC)</th><th>Supporting records</th><th>Lines not parsed</th><th>Expected by</th><th>Attributes missing or partial</th><th>Known limitation</th></tr>
 {% for s in a.inventory %}<tr><td><span class="badge b-{{ s.source }}">{{ s.source }}</span></td>
 <td><span class="pill {{ {'present': 'ok', 'files_no_events': 'part', 'not_supplied': 'no'}[s.status] }}">{{ {'present': 'Present', 'files_no_events': 'Files, no events in scope', 'not_supplied': 'Not supplied'}[s.status] }}</span></td>
-<td>{{ s.files }}</td><td>{{ s.events }}</td><td class="mono">{{ (s.first or '')[:19].replace('T', ' ') }}</td><td class="mono">{{ (s.last or '')[:19].replace('T', ' ') }}</td><td>{{ s.unparsed }}</td>
+<td>{{ s.files }}</td><td>{{ s.events }}</td><td class="mono">{{ (s.first or '')[:19].replace('T', ' ') }}</td><td class="mono">{{ (s.last or '')[:19].replace('T', ' ') }}</td><td>{{ s.supporting }}</td><td>{{ s.unparsed }}</td>
 <td>{{ s.expected_by }} question(s){{ ' (required)' if s.required }}</td><td>{{ s.insufficient|join(', ') }}</td><td>{{ s.note }}</td></tr>{% endfor %}</table></div>
 {% if a.hash_check.enabled %}<p class="muted">Hash re-verification: {{ a.hash_check.checked }} checked, {{ a.hash_check.matched }} matched, {{ a.hash_check.mismatched }} differ, {{ a.hash_check.not_found }} not found on disk (cannot be verified), {{ a.hash_check.skipped_large }} skipped as too large.</p>{% endif %}</div>
 
