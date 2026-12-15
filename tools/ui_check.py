@@ -1,0 +1,65 @@
+"""Optional local integration check with Playwright and installed Edge. Synthetic records only."""
+import os
+import tempfile
+import threading
+from contextlib import closing
+from pathlib import Path
+
+from playwright.sync_api import sync_playwright
+from werkzeug.serving import make_server
+
+from core import perf
+from database import db
+from core.correlation import run_correlation
+from tools.make_demo_db import EVENTS
+
+
+def main():
+    with tempfile.TemporaryDirectory() as folder:
+        path = Path(folder)/"browser.db"
+        os.environ["NETCAUSE_DB"] = str(path)
+        perf._background = lambda *a, **kw: None
+        from app import app
+        with closing(db.connect(path)) as c:
+            inv = db.get_or_create_investigation(c, "Synthetic")
+            file_id = db.register_file(c, inv, "demo", "synthetic", 0, "demo")
+            db.insert_events(c, inv, file_id, EVENTS)
+            c.commit()
+            run_correlation(c, inv)
+        with make_server("127.0.0.1", 0, app, threaded=True) as server, sync_playwright() as pw:
+            origin = f"http://127.0.0.1:{server.server_port}"
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            browser = pw.chromium.launch(channel="msedge", headless=True)
+            try:
+                page = browser.new_page(viewport={"width":1280, "height":800})
+                page.set_default_timeout(6000)
+                errors = []
+                page.on("pageerror", lambda e: errors.append(str(e)))
+                for route in ("", "case","jobs","workspace","reconstruct","research","report",
+                              "events","timeline","sufficiency","missing","health"):
+                    response = page.goto(origin+"/"+route)
+                    assert response.ok and page.locator("main h1").first.is_visible(), route
+                    print(route or "dashboard", page.locator("main h1").first.inner_text())
+                page.get_by_role("button",name="Run database check").click()
+                page.get_by_text("Active checks passed").wait_for()
+                page.get_by_role("link",name="Workspace",exact=True).click()
+                page.get_by_placeholder("Investigator comment").fill("Synthetic note")
+                page.get_by_role("button",name="Save entry").click()
+                page.get_by_text("Synthetic note",exact=True).wait_for()
+                page.get_by_role("link",name="Report",exact=True).click()
+                page.locator("#profile").select_option(label="Closure")
+                assert page.locator('input[name="sec"][value="case"]').is_checked()
+                with page.expect_download() as downloaded:
+                    page.get_by_role("button",name="Download DOCX").click()
+                assert downloaded.value.suggested_filename.endswith(".docx")
+                assert not errors, errors
+                print("UI checks passed")
+            finally:
+                browser.close()
+                server.shutdown()
+                thread.join()
+
+
+if __name__ == "__main__":
+    main()

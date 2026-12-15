@@ -29,6 +29,11 @@ def execute(c, inv, task, opts, progress):
         out = BytesIO()
         write_pdf(report, out)
         progress("Finishing", 99)
+        import hashlib
+        from core.cases import record
+        with c:
+            record(c, inv, "background report generated", format="pdf", run=run,
+                   sha256=hashlib.sha256(out.getbuffer()).hexdigest())
         return out.getvalue()
     if task == "verify":
         from core.cases import verify

@@ -475,6 +475,22 @@ def _base_evaluate_investigation(conn, investigation_id, run_id=None, start=None
     ctx = context or Ctx(conn, investigation_id, run_id, start, end)
     if not ctx._cache and questions:
         _prime_field_stats(ctx, [r for q in questions for r in q["requirements"]])
+    # Expand only core sensor requirements when this scope actually includes Zeek.
+    if catalog is None and "zeek" in ctx.source_stats(None, None):
+        from copy import deepcopy
+        questions = deepcopy(questions)
+
+        def include_sensor(requirement):
+            sources = requirement.get("sources", [])
+            if "pcap" in sources and "zeek" not in sources:
+                requirement["sources"] = [*sources, "zeek"]
+            for option in requirement.get("options", []):
+                include_sensor(option)
+
+        for q in questions:
+            if q["origin"] == "core":
+                for requirement in q["requirements"]:
+                    include_sensor(requirement)
     out = [evaluate_question(ctx, q) for q in questions]
 
     counts = {SUPPORTED: 0, PARTIAL: 0, UNSUPPORTED: 0}

@@ -38,3 +38,14 @@ def test_configured_rules_and_cache(build_db):
     with pytest.raises(ValueError):
         run(anchor_cap=-1)
     c.close()
+
+
+def test_custom_timing_anchors_keep_all_source_events(build_db):
+    t = datetime(2022, 1, 1, tzinfo=timezone.utc)
+    c, inv = build_db([(t, "apache", "http_request", "a", None, {})]*20 +
+                      [(t, "dns", "dns_query", "b", None, {})])
+    assert run_correlation(c, inv)["relationships"] == 0
+    assert run_correlation(c, inv, rules={"anchor_types":["http_request"]})["relationships"] == 20
+    with pytest.raises(ValueError):
+        run_correlation(c, inv, rules={"anchor_types":"invalid"})
+    c.close()

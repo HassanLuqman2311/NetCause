@@ -3,9 +3,9 @@ Three timezone situations are kept apart: an offset stated in the log text, an e
 format, no assumption), and no timezone at all (UTC assumed)."""
 ASSUMPTION = ("'Without timezone' counts logs that state no timezone. NetCause stores them as UTC and flags them. UTC is an assumption, "
               "so their order against other sources is uncertain. Epoch timestamps (packet captures) need no assumption.")
-EPOCH_SOURCES = ("pcap",)
+EPOCH_SOURCES = ("pcap","zeek")
 _SEL = ("source_type AS s, COUNT(*) AS n, COALESCE(SUM(tz_assumed = 0), 0) AS ok, "
-        "COALESCE(SUM(tz_assumed = 0 AND source_type IN ('pcap')), 0) AS ep")
+        "COALESCE(SUM(tz_assumed = 0 AND source_type IN ('pcap','zeek')), 0) AS ep")
 
 
 def timestamp_stats(conn, inv, start=None, end=None, event_ids=None, label=None):

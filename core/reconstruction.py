@@ -6,7 +6,7 @@ from core.ordering import classify_sequence
 STAGES = {"vpn_connect": "Authentication", "vpn_address_assigned": "Network access",
           "dns_query": "Name resolution", "dns_response": "Name resolution",
           "http_request": "Resource access", "http_response": "Resource response", "flow": "Network flow",
-          "alert": "Detection", "vpn_disconnect": "Session termination", "ssh_success": "Authentication"}
+          "alert": "Detection", "ids_alert": "Detection", "login_success": "Authentication", "vpn_disconnect": "Session termination", "ssh_success": "Authentication"}
 
 
 def describe(c, inv, run):

@@ -38,6 +38,8 @@ ATTR = {a["id"]: a for a in ATTRIBUTES}
 # Attributes each log format can carry by design. This is an assumption (see docs). 'not applicable' means
 # the format does not record it. 'absent' means it could, but no stored event has it.
 SUPPORT = {
+    "zeek": {"source_ip", "destination_ip", "source_port", "destination_port", "protocol", "traffic_volume",
+             "session_id", "domain", "application_detail", "timestamp", "timestamp_zone", "record_reference"},
     "apache": {"source_ip", "username", "hostname", "timestamp", "timestamp_zone", "application_detail",
                "traffic_volume", "record_reference"},
     "auth": {"source_ip", "source_port", "username", "hostname", "timestamp", "application_detail", "record_reference"},
@@ -52,6 +54,7 @@ SUPPORT = {
 }
 
 REPS = [
+    {"id":"zeek", "label":"Zeek network logs", "sources":["zeek"]},
     {"id": "apache", "label": "Web server logs", "sources": ["apache"]},
     {"id": "dns", "label": "DNS logs", "sources": ["dns"]},
     {"id": "vpn", "label": "VPN logs", "sources": ["vpn"]},

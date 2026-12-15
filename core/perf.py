@@ -11,7 +11,7 @@ import threading
 import time
 from pathlib import Path
 
-from core.config import PROJECT_ROOT
+from core.config import PROJECT_ROOT, VERSION
 
 SLOW_SECONDS = 0.8
 MEM_LIMIT = 64
@@ -71,9 +71,9 @@ def stamp(conn, inv, *, integrity=True):
     except Exception:
         removed = 0
     paths = [tuple(r) for r in conn.execute(
-        "SELECT id,path FROM evidence_files WHERE investigation_id=? ORDER BY id", (inv,))]
+        "SELECT id,path,sha256 FROM evidence_files WHERE investigation_id=? ORDER BY id", (inv,))]
     import hashlib
-    mt = [hashlib.sha256(json.dumps(paths).encode()).hexdigest()]
+    mt = [VERSION, hashlib.sha256(json.dumps(paths).encode()).hexdigest()]
     for n in CONFIG_FILES:
         p = Path(PROJECT_ROOT) / "config" / n
         mt.append(p.stat().st_mtime_ns if p.exists() else 0)

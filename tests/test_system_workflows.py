@@ -236,3 +236,20 @@ def test_document_formats(system):
     assert b"workspace" not in client.get("/report/download?inv=T&fmt=json").data
     assert client.get(url+"pdf").data.startswith(b"%PDF")
     assert c.execute("SELECT count(*) FROM custody WHERE activity='report export'").fetchone()[0] == 5
+
+
+@pytest.mark.parametrize("task", ["missing","visibility","pdf","verify","integrity","experiment","search","import"])
+def test_background_actions(system, task):
+    import time
+    client, c, inv, run = system
+    manager = client.application.view_functions["overview"].__globals__["correlations"]
+    options = {"experiment":{"source":"apache"}, "import":{"path":"sample_data/demo-access.txt"}}
+    token = manager.start(inv, options.get(task, {}), task)
+    deadline = time.monotonic()+10
+    while manager.status(token, inv)["state"] == "running" and time.monotonic() < deadline:
+        time.sleep(.02)
+    job = manager.status(token, inv)
+    assert job["state"] == "done", job["stage"]
+    if task == "pdf":
+        assert client.get(f"/jobs/{token}/pdf?inv=T").data.startswith(b"%PDF")
+        assert client.get(f"/jobs/{token}/pdf?inv=other").status_code == 404

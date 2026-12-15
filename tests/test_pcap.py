@@ -112,3 +112,21 @@ def test_zeek_json(tmp_path):
     parser = ZeekParser()
     assert [e.event_type for e in parser.parse_file(path)] == ["http_request","dns_query","flow"]
     assert parser.stats["unrecognized"] == 2
+
+
+def test_zeek_analysis(tmp_path):
+    from core.shared import answerability
+    from core.timestats import timestamp_stats
+    from core.visibility import visibility_report
+    p = tmp_path / "query.json"
+    p.write_text('{"ts":1234567890,"uid":"C","id.orig_h":"192.0.2.1","id.resp_h":"192.0.2.2","query":"example.test","qtype":1}')
+    c = db.connect(tmp_path / "case.db")
+    db.init_db(c)
+    inv = db.get_or_create_investigation(c,"T")
+    assert import_evidence_file(c, inv, p)["events"] == 1
+    result = answerability(c, inv)
+    q = next(q for q in result["questions"] if q["id"] == "Q-DOMAIN")
+    assert q["status"] == "Supported" and q["answered_from"] == ["zeek"]
+    assert timestamp_stats(c, inv)["inherent_utc"] == 1
+    assert visibility_report(c, inv)["profiles"]["zeek"]["events"] == 1
+    c.close()

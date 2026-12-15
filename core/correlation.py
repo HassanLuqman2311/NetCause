@@ -412,7 +412,8 @@ def run_correlation(conn, investigation_id, window_seconds=300, start=None, end=
         return load_scope(conn, investigation_id, start, end, sources, ips, progress=progress,
                           total=total, compact=True, fold=fold)
 
-    events = load(max(rules["anchor_cap"], per_type_cap, fan_in_cap) if fan_in_cap > 0 else 0)
+    can_fold = fan_in_cap > 0 and set(rules["anchor_types"]) <= {"vpn_connect", "vpn_address_assigned"}
+    events = load(max(rules["anchor_cap"], per_type_cap, fan_in_cap) if can_fold else 0)
     folded_ips = {e["source_ip"] for e in events if "folded" in e}
     # An assignment can add an independent link to every record for that tunnel address.
     if folded_ips:
@@ -485,7 +486,7 @@ def latest_run_id(conn, investigation_id):
     return conn.execute("SELECT MAX(id) AS m FROM correlation_runs WHERE investigation_id = ?", (investigation_id,)).fetchone()["m"]
 
 
-DEFAULT_RULES = dict(weights=WEIGHTS, penalty=COMMON_PENALTY, min_score=0, dns_answer_window=60,
+DEFAULT_RULES = dict(anchor_types=["vpn_connect"], weights=WEIGHTS, penalty=COMMON_PENALTY, min_score=0, dns_answer_window=60,
                      tunnel_window_seconds=3600, pcap_host_window=10, anchor_window=60, anchor_cap=5)
 
 
@@ -497,6 +498,11 @@ def validate_rules(overrides):
         raise ValueError("Unknown identifier")
     rules = {**DEFAULT_RULES, **overrides, "weights": {**WEIGHTS, **weights}}
     for name, value in [*rules.items(), *rules["weights"].items()]:
+        if name == "anchor_types":
+            if not isinstance(value, list) or len(value) > 20 or any(
+                    not isinstance(k, str) or not k or len(k) > 80 for k in value):
+                raise ValueError("Use a list of up to 20 timing anchor event types")
+            continue
         if name == "weights":
             continue
         limit = 86400 if "window" in name else 100

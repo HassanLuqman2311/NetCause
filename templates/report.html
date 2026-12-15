@@ -8,6 +8,21 @@
 <label>Correlation run<select name="run">{% for r in runs %}<option value="{{ r.id }}" {{ 'selected' if run_id == r.id }}>run {{ r.id }} ({{ r.window_seconds }}s, {{ r.relationships }} links)</option>{% endfor %}</select></label>
 <label>Scope from (UTC)<input name="start" value="{{ request.args.get('start', '') }}" placeholder="2022-01-18 11:58"></label>
 <label>Scope to (UTC)<input name="end" value="{{ request.args.get('end', '') }}" placeholder="2022-01-18 12:10"></label></div>
+<div class="filters">
+<label>Section preset <select id="profile"><option value="">Custom</option>
+<option value="relationships,answerability,missing">Executive summary</option>
+<option value="inventory,relationships,timeline,answerability,missing">Technical</option>
+<option value="inventory">Evidence inventory</option><option value="relationships,timeline">Reconstruction</option>
+<option value="missing,answerability">Missing evidence</option><option value="case,answerability">Research</option>
+<option value="case,inventory,relationships,timeline,answerability,missing">Closure</option></select></label>
+</div>
+<script>
+document.querySelector('#profile').addEventListener('change', function () {
+  if (!this.value) return;
+  const enabled = this.value.split(',');
+  this.form.querySelectorAll('[name="sec"]').forEach(box => box.checked = enabled.includes(box.value));
+});
+</script>
 <div class="filters"><b>Sections</b>
 {% for key, label in sections %}<label class="opt"><input type="checkbox" name="sec" value="{{ key }}" {{ 'checked' if key in sel }}> {{ label }}</label>{% endfor %}
 <span class="muted">Header, summary and limitations are always included. Case history covers the whole case and can contain sensitive paths, notes and prior results.</span></div>
@@ -56,6 +71,18 @@
 <table><tr><th>File</th><th>Source</th><th>SHA-256</th><th>Events</th></tr>
 {% for f in report.evidence_files %}<tr><td>{{ f.filename }}</td><td>{{ f.source_type }}</td><td class="mono">{{ f.sha256 }}</td><td>{{ f.events_parsed }}</td></tr>{% endfor %}</table></details>{% endif %}
 
+{% if 'case' in sel %}
+<h2>Case history</h2>
+<p>Latest 100 entries per type across this case. The export includes the following investigator information.</p>
+<details><summary>Profile and custody</summary>
+{% for k,v in report.case.items() %}<p>{{ k }} · {{ v }}</p>{% endfor %}
+{% for e in report.custody %}<p>{{ e.created }} · {{ e.actor }} · {{ e.activity }} · {{ e.detail }}</p>{% endfor %}</details>
+<details><summary>Findings and research</summary>
+{% for e in report.workspace %}<p>{{ e.created }} · {{ e.kind }} · {{ e.note }}</p>{% endfor %}
+{% for e in report.hypotheses %}<p>{{ e.created }} · {{ e.result }}</p>{% endfor %}
+{% for k in ['missing_experiments','visibility_experiments','time_experiments'] %}
+{% for e in report.get(k,[]) %}<p>{{ k }} · {{ e.created_at }} · {{ e.params_json }}</p>{% endfor %}{% endfor %}</details>
+{% endif %}
 <h2>Limitations</h2><ul>{% for l in report.limitations %}<li>{{ l }}</li>{% endfor %}</ul>
 <h2>Provenance</h2><p>Every event keeps its original log line, source file, line number and the SHA-256 of the file it came from. Open any linked event to see them.</p>
 </div>{% endif %}

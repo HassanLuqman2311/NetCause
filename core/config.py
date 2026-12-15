@@ -10,7 +10,8 @@ DEFAULT_DATA_DIR = PROJECT_ROOT / "data" / "fox"
 # (Step 1.7) and change it to the year seen in the Apache logs.
 DEFAULT_SYSLOG_YEAR = 2022
 
-SUPPORTED_SOURCES = ["apache", "auth", "dns", "vpn"]
+SUPPORTED_SOURCES = ["apache", "auth", "dns", "vpn", "firewall", "pcap", "suricata", "zeek"]
+
 
 def database_path():
     return os.environ.get("NETCAUSE_DB", str(DEFAULT_DB_PATH))
