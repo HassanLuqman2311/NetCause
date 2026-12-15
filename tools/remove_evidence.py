@@ -4,10 +4,8 @@
   python -m tools.remove_evidence --investigation FOX-01 --filename lab6-infostealer-case.pcap --apply   (backs up first)
 """
 import argparse
-import shutil
 import sqlite3
-from datetime import datetime
-from pathlib import Path
+from database.backups import backup
 
 from core.config import DEFAULT_DB_PATH
 from database import db
@@ -66,9 +64,7 @@ def main():
     if not row:
         raise SystemExit("Investigation not found")
     if a.apply:
-        backup = Path(a.db).with_name(Path(a.db).name + ".bak-" + datetime.now().strftime("%Y%m%d-%H%M%S"))
-        shutil.copyfile(a.db, backup)
-        print("Backup written:", backup)
+        print("Backup written:", backup(a.db))
     r = remove_file(conn, row["id"], a.filename, a.source, a.apply, a.reason)
     for f in r["files"]:
         print(f"  {f['filename']} [{f['source_type']}] sha256 {f['sha256'][:16]}...")

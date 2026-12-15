@@ -25,7 +25,19 @@ def connect(db_path=DEFAULT_DB_PATH):
 
 
 def init_db(conn):
+    from database.migrations import VERSION, initialize_empty
+
+    version = conn.execute("PRAGMA user_version").fetchone()[0]
+    if version > VERSION:
+        raise ValueError(f"Unsupported NetCause schema version {version}")
+    empty = not conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' LIMIT 1").fetchone()
     conn.executescript(SCHEMA_PATH.read_text(encoding="utf-8"))
+    # Existing version-zero cases require an explicit, backed-up migration.
+    if empty:
+        with conn:
+            conn.execute("BEGIN IMMEDIATE")
+            if conn.execute("PRAGMA user_version").fetchone()[0] == 0:
+                initialize_empty(conn)
     conn.commit()
 
 

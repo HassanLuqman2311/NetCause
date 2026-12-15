@@ -44,11 +44,14 @@ def compare(before, after):
     return {"changed_results": changes, "median_seconds": times}
 
 
-def measure(snapshot, work, repeats):
+def measure(snapshot, work, repeats, migrate_count=None):
     target = work / "bench.db"
     shutil.copyfile(snapshot, target)
     if sha256_file(target) != sha256_file(snapshot):
         raise ValueError("Snapshot copy mismatch")
+    if migrate_count is not None:
+        from database.migrations import migrate
+        migrate(target, expected_orphans=migrate_count)
     with closing(sqlite3.connect(target)) as c:
         c.execute("DELETE FROM analysis_cache")
         c.commit()
@@ -105,7 +108,7 @@ def measure(snapshot, work, repeats):
                 raise ValueError("Correlation changed between repetitions")
         analysis = timed("integrity/full", lambda: run_analysis(c, inv))
         results["integrity_counts"] = analysis["counts"]
-    return dict(protocol=1, snapshot=sha256_file(snapshot), scope=[START, END, 300], results=results,
+    return dict(protocol=1, migrated_orphans=migrate_count, snapshot=sha256_file(snapshot), scope=[START, END, 300], results=results,
                 seconds=times, python=platform.python_version(), sqlite=sqlite3.sqlite_version,
                 utc=datetime.now(timezone.utc).isoformat(), head=subprocess.check_output(
                     ["git", "rev-parse", "HEAD"], text=True).strip())
@@ -117,12 +120,13 @@ def main():
     parser.add_argument("output", type=Path)
     parser.add_argument("--reference", type=Path)
     parser.add_argument("--repeats", type=int, default=5)
+    parser.add_argument("--migrate-copy", type=int, help="Upgrade only the disposable copy, with this orphan count")
     args = parser.parse_args()
     source = args.snapshot.resolve(strict=True)
     if args.repeats < 1 or args.output.exists() or Path(str(source)+"-wal").exists():
         parser.error("Use a standalone backup, a new output filename and positive repeat count")
     with tempfile.TemporaryDirectory(dir=source.parent) as folder:
-        result = measure(source, Path(folder), args.repeats)
+        result = measure(source, Path(folder), args.repeats, args.migrate_copy)
     if args.reference:
         result["comparison"] = compare(json.loads(args.reference.read_text(encoding="utf-8")), result)
     with args.output.open("x", encoding="utf-8") as stream:
