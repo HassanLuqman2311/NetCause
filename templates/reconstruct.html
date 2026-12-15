@@ -16,6 +16,12 @@
 {% for r in [trace.run,comparison] if r %}<tr><td>{{ r.id }}</td><td>{{ r.window_seconds }}s</td><td>{{ r.remaining }} / {{ r.relationships }}</td>
 <td>{% for key,n in r.categories.items() %}{{ key|replace('_',' ') }} · {{ n }}<br>{% endfor %}</td>
 <td>{{ r.summary.suppressed_fan_in if r.summary else 'Unknown' }}</td><td>{{ r.summary.get('precision_filtered','Unknown') if r.summary else 'Unknown' }}</td><td>{{ r.seconds|string ~ 's' if r.options else 'Unknown' }}</td></tr>{% endfor %}</table>
+{% for r in [trace.run,comparison] if r and r.summary and r.summary.get('burst_count') %}
+<details><summary>Run {{ r.id }} · {{ r.summary.burst_count }} crowded web groups · {{ r.summary.burst_events }} requests</summary>
+<p>Same address within ±{{ r.window_seconds }} seconds. These groups provide context only. Multiple requests may be unrelated to any nearby DNS record. Showing up to 50 groups.</p>
+<table><tr><th>UTC</th><th>Address</th><th>Requests</th><th>DNS records</th><th>First web / DNS event IDs</th></tr>
+{% for g in r.summary.bursts %}<tr><td>{{ g.time }}</td><td>{{ g.ip }}</td><td>{{ g.requests }}</td><td>{{ g.nearby_dns }}</td><td>{{ g.first_web }} / {{ g.first_dns }}</td></tr>{% endfor %}</table></details>
+{% endfor %}
 {% if comparison %}<p class="note">{{ 'Evidence stamps match.' if trace.run.stamp and trace.run.stamp==comparison.stamp else 'Same evidence cannot be established. Review scope and file changes.' }}</p>{% endif %}
 {% for r in [trace.run,comparison] if r %}<details><summary>Run {{ r.id }} settings</summary><pre>{{ r.options|default('Historical settings unavailable')|tojson(indent=2) }}</pre></details>{% endfor %}
 {% if notes %}<div class="card"><h2>Direct link check</h2>{% for n in notes %}<p>{{ n }}</p>{% endfor %}</div>{% endif %}
