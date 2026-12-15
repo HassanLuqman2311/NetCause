@@ -24,6 +24,7 @@ from database import db
 from parsers import PARSERS
 from reports.report_generator import build_report, write_pdf
 from ui.graph_view import render_graph_html
+from ui.health_page import register as register_health
 from core.shared import answerability as shared_answerability
 
 
@@ -421,6 +422,7 @@ register_visibility(app, DB_PATH)
 
 from ui.missing_page import register as register_missing  # noqa: E402
 register_missing(app, DB_PATH)
+register_health(app, DB_PATH)
 perf.install(app, DB_PATH)
 
 if __name__ == "__main__":

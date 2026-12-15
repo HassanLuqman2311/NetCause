@@ -73,7 +73,7 @@ missing_experiments, evidence_removals, analysis_cache.
 ### app.py
 Flask loads page templates from `templates/`. Each page has one route registration in app.py or its UI module,
 and `perf.install(app, DB_PATH)` must come after all of them. Pages: Overview, Events, Timeline, Import, Graph, Sufficiency,
-Visibility, Missing evidence, Time integrity, Report.
+Visibility, Missing evidence, Time integrity, Report, Database health.
 
 ## Concept notes
 - tz_assumed = 0 means "no timezone assumption needed". For pcap this means epoch seconds (UTC by definition), not a stated offset.

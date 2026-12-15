@@ -30,6 +30,36 @@ def system(build_db, monkeypatch, tmp_path):
     conn.close()
 
 
+def test_health_is_on_demand(system, monkeypatch):
+    from database import health
+    client, conn, inv, run = system
+    conn.execute("UPDATE correlation_runs SET relationships=42 WHERE id=?", (run,))
+    conn.commit()
+    with monkeypatch.context() as patch:
+        patch.setattr(health, "check", lambda path: pytest.fail("unexpected scan"))
+        assert b"Run database check" in client.get("/health?inv=T").data
+    response = client.post("/health?inv=T")
+    assert response.status_code == 200
+    assert b"Active checks passed" in response.data
+    assert b"Link count changed" in response.data
+    assert conn.execute("SELECT relationships FROM correlation_runs WHERE id=?", (run,)).fetchone()[0] == 42
+
+
+def test_health_recovers_from_failed_scan(system, monkeypatch):
+    from database import health
+    client, *_ = system
+
+    def fail(path):
+        assert client.post("/health").status_code == 409
+        raise OSError("private details")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(health, "check", fail)
+        response = client.post("/health")
+        assert response.status_code == 503 and b"private details" not in response.data
+    assert client.post("/health").status_code == 200
+
+
 def test_investigation_selection(system):
     client, conn, inv, run = system
     irun = timeintegrity.run_analysis(conn, inv)["run_id"]

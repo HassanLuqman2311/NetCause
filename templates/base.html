@@ -32,6 +32,8 @@
 <a class="nav-item {{ 'active' if request.endpoint in ('integrity_page', 'integrity_run', 'integrity_export') }}" href="{{ url_for('integrity_page', inv=inv) }}">{{ icon('clock') }}Time integrity</a>
 <div class="nav-group">Output</div>
 <a class="nav-item {{ 'active' if request.endpoint in ('report_page', 'report_download') }}" href="{{ url_for('report_page', inv=inv) }}">{{ icon('file') }}Report</a>
+<div class="nav-group">System</div>
+<a class="nav-item {{ 'active' if request.endpoint == 'database_health' }}" href="{{ url_for('database_health', inv=inv) }}">{{ icon('check') }}Database health</a>
 </nav>
 </aside>
 <div class="content">

@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block body %}
+<h1>Database health</h1>
+<p class="sub">This read-only check covers all investigations. Large databases may take several seconds.</p>
+<form method="post" onsubmit="this.querySelector('button').disabled=true; this.querySelector('button').textContent='Checking…'">
+<button>Run database check</button>
+</form>
+{% if error %}<p class="note" role="alert">{{ error }}</p>{% endif %}
+{% if report %}
+<h2>{{ 'Active checks passed' if report.active_ok else 'Active records need review' }}</h2>
+<p class="sub">Schema version {{ report.schema_version }} · Checked {{ report.checked_utc }}</p>
+<div class="stats">
+{% for name, n in report.totals.items() %}
+<div class="stat"><div class="k">{{ name|replace('_', ' ')|capitalize }}</div><div class="v">{{ "{:,}".format(n) }}</div></div>
+{% endfor %}
+</div>
+<p>SQLite quick check &middot; {{ report.quick_check|join(', ') }}</p>
+<p>Investigation mismatches &middot; {{ report.event_file_mismatches }} events and {{ report.relationship_mismatches }} relationships</p>
+{% for issue in report.foreign_keys %}
+<p class="note">{{ issue.child }} has {{ issue.n }} invalid references to {{ issue.parent }}.</p>
+{% endfor %}
+{% for group in report.missing_runs %}
+<p class="note">Investigation {{ group.investigation_id }} has {{ group.n }} active links to missing run {{ group.run_id }}.</p>
+{% endfor %}
+<h2>Historical runs for review ({{ report.historical_runs|length }})</h2>
+<p>Counts may change after evidence removal. Original run records are preserved.</p>
+{% if report.historical_runs %}
+<table>
+<thead><tr><th>Investigation ID</th><th>Run</th><th>Recorded links</th><th>Remaining links</th><th>Reason</th></tr></thead>
+<tbody>
+{% for row in report.historical_runs %}
+<tr><td>{{ row.investigation_id }}</td><td>{{ row.id }}</td><td>{{ row.recorded }}</td><td>{{ row.remaining }}</td>
+<td>{% if row.recorded != row.remaining %}Link count changed. {% endif %}
+{% if row.scope_start and row.scope_end and row.scope_start > row.scope_end %}Start follows end.{% endif %}</td></tr>
+{% endfor %}
+</tbody></table>
+{% endif %}
+<h2>Archived relationships ({{ "{:,}".format(report.archived|sum(attribute='n')) }})</h2>
+<p>Links without a parent run are kept separately from active results after migration.</p>
+{% for group in report.archived %}
+<p>Investigation {{ group.investigation_id }} · Run {{ group.run_id }} · {{ "{:,}".format(group.n) }} links</p>
+{% endfor %}
+{% endif %}
+{% endblock %}
