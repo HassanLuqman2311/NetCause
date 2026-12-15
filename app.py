@@ -278,7 +278,20 @@ def api_event(event_id):
 def graph():
     if (r := need_inv()):
         return r
-    return render_template("graph.html", runs=list_runs(g.conn, g.inv_id), args=request.args.to_dict())
+    runs = list_runs(g.conn, g.inv_id)
+    if request.args.get("view") == "lanes" and runs:
+        run = request.args.get("run", type=int) or runs[0]["id"]
+        focus = request.args.get("focus", type=int)
+        data = build_graph(g.conn, g.inv_id, run, min_score=request.args.get("min_score",0,type=int),
+                           ip=request.args.get("ip") or None, focus=focus,
+                           max_relationships=min(400, max(1, request.args.get("max",150,type=int))))
+        events = sorted([n["details"] for n in data["nodes"] if n["kind"] == "event"],
+                        key=lambda e: (e["timestamp_utc"], e["event_id"]))
+        for event in events:
+            event.pop("raw_evidence", None)
+        return render_template("lanes.html", events=events, links=[e for e in data["edges"]
+                               if e["kind"] == "correlation"], focus=focus, run=run, runs=runs)
+    return render_template("graph.html", runs=runs, args=request.args.to_dict())
 
 
 @app.route("/graph/frame")
@@ -288,7 +301,7 @@ def graph_frame():
         return "No correlation run yet."
     data = build_graph(g.conn, g.inv_id, run_id, min_score=request.args.get("min_score", 0, type=int),
                        ip=request.args.get("ip") or None,
-                       max_relationships=max(1, request.args.get("max", 150, type=int)))
+                       max_relationships=min(1000, max(1, request.args.get("max", 150, type=int))))
     return render_graph_html(data, f"Run {run_id}", {"inv": g.inv_name, "run": run_id})
 
 

@@ -64,7 +64,7 @@
 {% for f in e.t_flags %}{% if f.kind != 'timezone_assumed' %}<span class="flag {{ 'crit' if f.kind in ('cross_source_offset', 'precedes_tunnel_assignment') else ('warn' if f.severity != 'info' else '') }}" title="{{ f.label }}">{{ f.short }}</span>{% endif %}{% endfor %}
 {% if e.est %}<span class="flag est" title="Estimated on the clock of {{ e.est.reference_host }}">EST</span><div class="est-line">estimated {{ e.est.utc[:19].replace('T', ' ') }}</div>{% endif %}</td>
 <td><span class="badge b-{{ e.source_type }}">{{ e.source_type }}</span></td><td>{{ e.event_type }}</td>
-<td>{{ e.source_ip or '' }}</td><td>{{ e.username or '' }}</td><td title="{{ e.description }}">{{ e.description[:90] }}</td>
+<td><a onclick="event.stopPropagation()" href="{{ url_for('graph',view='lanes',inv=inv,run=run_id,focus=e.id) }}">Trace #{{ e.id }}</a> {{ e.source_ip or '' }}</td><td>{{ e.username or '' }}</td><td title="{{ e.description }}">{{ e.description[:90] }}</td>
 <td title="{{ e.links[0].reason if e.links }}">{{ e.links|length or '' }}</td></tr>{% endfor %}
 </tbody></table>
 {{ pager('timeline', args, page, pages) }}

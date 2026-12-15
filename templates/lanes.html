@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block body %}
+<h1>Timeline graph</h1>
+<p class="sub">{{ events|length }} linked events · {{ links|length }} relationships · Run {{ run }} · Up to 400 strongest links. Horizontal spacing shows record order. Ties use event IDs.</p>
+<div class="filters"><a href="{{ url_for('graph', inv=inv, run=run) }}">Interactive graph</a>
+{% if focus %}<span>Links touching #{{ focus }}</span><a href="{{ url_for('graph',inv=inv,run=run,view='lanes') }}">Clear focus</a>{% endif %}
+{% if events %}
+<button id="group">Group by source and UTC hour</button>
+<label>Zoom <input id="zoom" type="range" min="24" max="140" value="65"></label></div>
+<div class="card" style="overflow:auto" id="chart"></div>
+<p>Orange nodes have an assumed timezone. Dashed edges indicate timing alone. Select a node to inspect its links or expand its group.</p>
+<div id="inspection" class="card" aria-live="polite"></div>
+<details open><summary>Events in timestamp order</summary>
+<table><tr><th>Event</th><th>UTC</th><th>Source</th><th>Record</th><th>Explore</th></tr>
+{% for e in events %}<tr id="row-{{ e.event_id }}"><td><button data-event="{{ e.event_id }}">#{{ e.event_id }}</button></td>
+<td>{{ e.timestamp_utc }}{{ ' *' if e.timezone_assumed }}</td><td>{{ e.source }}</td><td>{{ e.description }}</td>
+<td><a href="{{ url_for('reconstruct',inv=inv,run=run,seed=e.event_id) }}">Trace</a> · <a href="{{ url_for('event_detail',inv=inv,event_id=e.event_id,run=run) }}">Evidence</a></td></tr>{% endfor %}</table></details>
+<script id="lane-data" type="application/json">{{ dict(events=events,links=links,focus=focus)|tojson }}</script>
+<script src="{{ url_for('static', filename='lanes.js') }}"></script>
+{% else %}</div><p>No surviving links in this selection.</p>{% endif %}
+{% endblock %}

@@ -9,10 +9,13 @@ LABELS = {"direct_identifier": "Direct identifier match", "multi_field": "Multi-
           "single_field": "Single-field correlation", "temporal_association": "Temporal association"}
 
 
-def build_graph(conn, investigation_id, run_id, min_score=0, categories=None, ip=None, max_relationships=150):
+def build_graph(conn, investigation_id, run_id, min_score=0, categories=None, ip=None, max_relationships=150, focus=None):
     sql = ("SELECT r.id, r.event_a_id, r.event_b_id, r.category, r.score, r.time_diff_seconds, "
            "r.matched_json, r.reason FROM relationships r ")
     where, params = ["r.run_id = ?", "r.investigation_id = ?", "r.score >= ?"], [run_id, investigation_id, min_score]
+    if focus is not None:
+        where.append("(r.event_a_id=? OR r.event_b_id=?)")
+        params.extend((focus, focus))
     if categories:
         where.append(f"r.category IN ({','.join('?' * len(categories))})")
         params.extend(categories)
@@ -34,9 +37,11 @@ def build_graph(conn, investigation_id, run_id, min_score=0, categories=None, ip
         marks = ",".join("?" * len(chunk))
         for r in conn.execute(
                 "SELECT id, timestamp, tz_assumed, source_type, event_type, source_ip, username, host, "
-                f"description, raw_evidence, source_file, source_line FROM events WHERE id IN ({marks})", chunk):
+                f"description, raw_evidence, source_file, source_line FROM events WHERE investigation_id=? AND id IN ({marks})", [investigation_id, *chunk]):
             events[r["id"]] = dict(r)
 
+    if len(events) != len(ids):
+        raise ValueError("Graph contains invalid investigation references")
     nodes, edges, seen = [], [], set()
 
     def add_node(node):

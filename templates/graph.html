@@ -1,14 +1,14 @@
 {% extends "base.html" %}
 {% block body %}
 <h1>Relationship graph</h1>
-<p class="sub">Choose a correlation run. The server loads the highest-scoring relationships up to the limit. Enter an IP to load every relationship for that address.</p>
+<p class="sub">Choose a correlation run. The server loads the highest-scoring relationships up to the limit. Filter by IP to narrow the results. The interactive graph is capped at 1,000 links.</p>
 <form method="get" class="filters">
 <input type="hidden" name="inv" value="{{ inv }}">
 <label>Run <select name="run">{% for r in runs %}<option value="{{ r.id }}" {{ 'selected' if args.get('run') == r.id|string }}>run {{ r.id }} ({{ r.window_seconds }}s, {{ r.relationships }} links)</option>{% endfor %}</select></label>
 <label>Min score <input name="min_score" size="4" value="{{ args.get('min_score', 0) }}"></label>
 <label>IP <input name="ip" value="{{ args.get('ip', '') }}" placeholder="optional"></label>
 <label>Max links <input name="max" size="5" value="{{ args.get('max', 150) }}"></label>
-<button>Load</button></form>
+<button>Load</button><button name="view" value="lanes">Offline timeline graph</button></form>
 {% if runs %}<iframe src="{{ url_for('graph_frame', **args) }}" title="Relationship graph" style="width:100%;height:calc(100vh - 250px);min-height:560px;border:1px solid #e2e8f0;border-radius:6px;background:#fff"></iframe>
 {% else %}<div class="card"><p>No correlation run yet. Create one on the Overview page.</p></div>{% endif %}
 {% endblock %}

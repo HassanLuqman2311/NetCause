@@ -43,6 +43,16 @@ def main():
                     print(route or "dashboard", page.locator("main h1").first.inner_text())
                 page.get_by_role("button",name="Run database check").click()
                 page.get_by_text("Active checks passed").wait_for()
+                page.goto(origin+"/graph?view=lanes")
+                circles = page.locator("#chart circle")
+                circles.first.wait_for()
+                count = circles.count()
+                page.locator("#group").click()
+                assert 0 < circles.count() <= count
+                circles.first.click()
+                assert circles.count() == count
+                page.locator("[data-event]").last.click()
+                assert page.locator("#inspection h3").is_visible()
                 page.get_by_role("link",name="Workspace",exact=True).click()
                 page.get_by_placeholder("Investigator comment").fill("Synthetic note")
                 page.get_by_role("button",name="Save entry").click()
