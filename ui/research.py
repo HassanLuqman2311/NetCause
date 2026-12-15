@@ -1,0 +1,37 @@
+import json
+from flask import abort, request, render_template, g, redirect, url_for
+from core.correlation import list_runs, evidence_stamp
+from core.reconstruction import chain
+from core.research import hypothesis, sweep, conflicts
+from core.timeutil import to_bound
+
+
+def register(app):
+    @app.route("/research", methods=["GET", "POST"])
+    def research():
+        c, inv = g.conn, g.inv_id
+        if inv is None:
+            return redirect(url_for("import_page"))
+        c.execute("""CREATE TABLE IF NOT EXISTS hypotheses(id INTEGER PRIMARY KEY, investigation_id INTEGER NOT NULL
+            REFERENCES investigations(id), created TEXT DEFAULT CURRENT_TIMESTAMP, result TEXT NOT NULL)""")
+        runs = list_runs(c, inv)
+        if request.method == "POST":
+            required = [k.strip() for k in request.form.get("required", "").split(",") if k.strip()]
+            against = request.form.get("against", "").strip() or None
+            try:
+                trace = chain(c, inv, int(request.form.get("run", "")), request.form.get("seed", type=int))
+                result = hypothesis(trace, required, against)
+                result.update(title=request.form.get("title", ""), stamp=evidence_stamp(c, inv))
+                if request.form.get("sweep"):
+                    a, b = (to_bound(request.form.get(k)) for k in ("start", "end"))
+                    result["sweep"] = sweep(c, inv, a, b, required, against)
+            except (ValueError, OverflowError) as exc:
+                abort(400, str(exc))
+            if result["stamp"] != evidence_stamp(c, inv):
+                abort(409, "Evidence changed during evaluation")
+            with c:
+                c.execute("INSERT INTO hypotheses(investigation_id,result) VALUES(?,?)", (inv, json.dumps(result)))
+            return redirect(url_for("research", inv=g.inv_name), code=303)
+        history = [dict(json.loads(r[1]), created=r[0]) for r in c.execute(
+            "SELECT created,result FROM hypotheses WHERE investigation_id=? ORDER BY id DESC LIMIT 20", (inv,))]
+        return render_template("research.html", runs=runs, history=history, conflicts=conflicts(c, inv))

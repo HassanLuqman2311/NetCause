@@ -199,3 +199,12 @@ def test_trace_page(system):
     assert b"Evidence stamps match" in page.data and b"Event 2" in page.data
     run2 = run_correlation(c, inv+1)["run_id"]
     assert client.get(f"/reconstruct?inv=T&other={run2}").status_code == 404
+
+
+def test_hypotheses(system):
+    client,c,inv,run = system
+    data = dict(title="Observe DNS", run=run, seed=1, required="dns_query", sweep="1")
+    assert client.post("/research?inv=T",data=data).status_code == 303
+    assert b"Observe DNS" in client.get("/research?inv=T").data
+    assert b"Observe DNS" not in client.get("/research?inv=other").data
+    assert client.post("/research?inv=other",data=data).status_code == 400

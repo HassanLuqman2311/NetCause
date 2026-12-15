@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block body %}
+<h1>Hypothesis evaluation</h1>
+<p class="sub">Test an ordered pattern on one candidate path of up to eight links. A verdict applies only to that path. A counterexample is a disqualifying event type you define.</p>
+{% if runs %}
+<form method="post" class="card">
+<div class="filters"><input required name="title" placeholder="Hypothesis title">
+<select name="run" aria-label="Run">{% for r in runs %}<option value="{{ r.id }}">Run {{ r.id }}</option>{% endfor %}</select>
+<input name="seed" placeholder="First event ID (optional)" type="number"></div>
+<div class="filters"><label>Required event types <input required name="required" placeholder="dns_query,http_request"></label>
+<label>Counterexample <input name="against" placeholder="Optional event type"></label></div>
+<label><input type="checkbox" name="sweep" value="1"> Also compare all source combinations on isolated copies</label>
+<p>Optional comparison period only · 10,000 events and five sources maximum. Each copy uses default 300s correlation and its highest ranked path. The selected run and first event apply only to the main verdict.</p>
+<div class="filters"><input name="start" placeholder="Start UTC"><input name="end" placeholder="End UTC"><button>Evaluate and save</button></div>
+</form>
+{% else %}<p>Run correlation first.</p>{% endif %}
+{% for f in conflicts %}<p class="note">Different accounts share assignment {{ f.address }} at {{ f.timestamp }} in events {{ f.ids }}. Timestamp rounding or address reassignment may explain this.</p>{% endfor %}
+{% for h in history %}
+<article class="card"><h2>{{ h.title }} · {{ h.verdict }}</h2>
+<p class="sub">Run {{ h.run }} · {{ h.created }} UTC · Required {{ h.required|join(' → ') }} · Counterexample {{ h.counterexample or 'none' }}</p>
+<p>Path {% for id in h.path %}<a href="{{ url_for('event_detail', inv=inv, event_id=id,run=h.run) }}">#{{ id }}</a> {% else %}unavailable{% endfor %}</p>
+<p>Matched events {{ h.matched }} · Counterexamples {{ h.contrary }} · Missing or out of order {{ h.missing|join(', ') or 'none' }}</p>
+{% for p in h.uncertainty %}<p>{{ p.a }} → {{ p.b }} · {{ p.reason }}</p>{% endfor %}
+{% if h.missing %}<p>Review the <a href="{{ url_for('missing_page',inv=inv,run=h.run) }}">collection recommendations</a> before interpreting missing observations.</p>{% endif %}
+{% if h.sweep %}<h3>Source contribution · {{ h.sweep.start or 'earliest' }} to {{ h.sweep.end or 'latest' }}</h3>
+<table><tr><th>Included</th><th>Index</th><th>Δ vs all</th><th>Coverage %</th><th>Visibility</th><th>Links</th><th>Path</th><th>Verdict</th></tr>
+{% for t in h.sweep.trials %}<tr><td>{{ t.sources|join(', ') or 'None' }}</td><td>{{ t.index }}</td><td>{{ t.delta }}</td><td>{{ t.coverage }}</td><td>{{ t.visibility }}</td><td>{{ t.links }}</td><td>{{ t.path|join(' → ') }}</td><td>{{ t.verdict }}</td></tr>{% endfor %}</table>
+<h3>Smallest observed sets for supported questions</h3>
+{% for key,sets in h.sweep.minimum.items() %}<p>{{ key }} · {% for sources in sets %}{{ sources|join(' + ') }}{{ ' or ' if not loop.last }}{% endfor %}</p>{% endfor %}
+{% endif %}</article>{% endfor %}
+{% endblock %}

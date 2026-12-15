@@ -443,6 +443,8 @@ from ui.case_page import register as register_case
 register_case(app)
 from ui.reconstruction import register as register_reconstruction
 register_reconstruction(app)
+from ui.research import register as register_research
+register_research(app)
 perf.install(app, DB_PATH)
 
 if __name__ == "__main__":
