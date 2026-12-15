@@ -32,6 +32,7 @@ class DNSContext:
         self.conn, self.inv, self.end = conn, inv, end
         self.clients = set(ips or ())
         self.dns = not sources or "dns" in sources
+        self.allow_support = not ips and (not sources or "suricata" in sources)
 
     def failed_requests(self, ip, stamp, minimum):
         # These exact ticks were observed in both lanes. Re-read every original

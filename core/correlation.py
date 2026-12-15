@@ -6,6 +6,7 @@ shared connection, and a destination address is never matched against a source a
 """
 import time
 from core.config import VERSION
+from core.support import stamp as support_stamp
 from core.batch_gc import batch_indexes
 from core.dns_context import DNSContext
 from core.activity import activity_groups
@@ -24,8 +25,9 @@ except ImportError:  # Existing offline installations can still open cases.
     decode_flow = json.loads
 
 WEIGHTS = {"source_ip": 20, "username": 25, "vpn_tunnel_ip": 40, "flow_tuple": 40, "dns_answer_ip": 30, "web_dns_name": 20, "vpn_peer_ptr": 25, "vpn_dns_web": 15,
-           "request_series": 15, "command_context": 35}  # design weights
-FIELD_LABEL = {"request_series": "web request sequence and dual-sensor DNS",
+           "request_series": 15, "command_context": 35, "resolved_series": 15}  # design weights
+FIELD_LABEL = {"resolved_series": "request sequence with DNS replies and TLS corroboration",
+               "request_series": "web request sequence and dual-sensor DNS",
                "command_context": "matching command, terminal, host and directory",
                "vpn_dns_web": "corroborated DNS and web activity",
                "web_dns_name": "matching DNS and web host names", "vpn_peer_ptr": "reverse lookup of the VPN peer",
@@ -40,6 +42,8 @@ ROLE = {"dns": "DNS client address", "apache": "HTTP client address", "suricata"
 CATEGORY_LABELS = {"direct_identifier": "Direct identifier match", "multi_field": "Multi-field correlation",
                    "single_field": "Single-field correlation", "temporal_association": "Temporal association"}
 SUPPORTS = {
+    "Resolved web activity": ("the request sequence includes a name resolved and contacted by the web server",
+                              "a shared session, operator or cause for the individual requests"),
     "Web request series": ("the same client repeated a request pattern ending with the DNS name in a parameter",
                            "that any particular request caused the lookup or that the same person made every request"),
     "Command records": ("the authentication and audit records describe a matching command in the same second",
@@ -70,6 +74,8 @@ def lane(ev):
 
 
 def basis_label(matched, a_src="", b_src=""):
+    if "resolved_series" in matched:
+        return "Resolved web activity"
     if "command_context" in matched:
         return "Command records"
     if "request_series" in matched:
@@ -249,6 +255,13 @@ def explain_full(rec, parts, score, dt):
                 "together. Does not establish: the same actor, session or activity, or any cause.")
     basis = basis_label(matched, a["source_type"], b["source_type"])
     bits = []
+    if "resolved_series" in matched:
+        bits.append(f"a request parameter names {matched['resolved_series']}, corroborated by DNS and TLS")
+        if rec.get("resolution"):
+            d = rec["resolution"]
+            bits.append(f"request #{d['anchor']} names the domain. DNS questions {d['questions']} and supporting "
+                        f"evidence (file, line) for the server {d['server']}, answer {d['answer']} and TLS "
+                        f"observations {d['tls']} agree. Adjacent requests are activity context only")
     if "command_context" in matched:
         bits.append("the host log tree, terminal, working directory, executable name and arguments agree")
     if "request_series" in matched and "series" not in rec:
@@ -308,7 +321,7 @@ def explain_full(rec, parts, score, dt):
 def correlate(events, window_seconds=300, per_type_cap=1, tunnel_window_seconds=3600, anchor_types=("vpn_connect",),
               anchor_window=60, anchor_cap=5, fan_in_cap=3, common_min_events=50, stats=None,
               pcap_host_window=10, dns_answer_window=60, progress=None, weights=WEIGHTS, penalty=COMMON_PENALTY, min_score=0,
-              tie_limit=16, respect_disconnect=1, precision_filter=1, context_check=1, transport_check=1, repeat_cap=16, sensor_check=1, flow_check=1, name_check=1, activity_check=1,
+              tie_limit=16, respect_disconnect=1, precision_filter=1, context_check=1, transport_check=1, repeat_cap=16, sensor_check=1, flow_check=1, name_check=1, activity_check=1, resolution_check=1,
               dns_context=None):
     """events sorted by (time, id). Host-address-only links between two record types of the same capture use the shorter
     pcap_host_window. fan_in_cap limits address-only or account-only links into one event (0 disables)."""
@@ -916,7 +929,7 @@ def correlate(events, window_seconds=300, per_type_cap=1, tunnel_window_seconds=
             add(a, b, "command_context", "same command context")
     if ptr_candidates:
         if activity_check and weights["vpn_dns_web"] and weights["source_ip"] and weights["web_dns_name"] and respect_disconnect:
-            for detail, group, request, series in activity_groups(
+            for detail, group, request, series, verified in activity_groups(
                     names, seeds, ptr_candidates, by_ip, window_seconds, tunnel_window_seconds):
                 for e in group:
                     add(e, request, "vpn_dns_web", detail["domain"])
@@ -927,6 +940,15 @@ def correlate(events, window_seconds=300, per_type_cap=1, tunnel_window_seconds=
                             a, b = (e, dns) if (e["ts"], e["id"]) < (dns["ts"], dns["id"]) else (dns, e)
                             add(a, b, "request_series", proof["domain"])
                             pairs[a["id"], b["id"]]["series"] = proof
+                if resolution_check and weights["resolved_series"] and weights["request_series"]:
+                    for a, b, proof in verified:
+                        if (a["ts"], a["id"]) > (b["ts"], b["id"]):
+                            a, b = b, a
+                        key = a["id"], b["id"]
+                        if key in pairs and pairs[key]["matched"]:
+                            continue
+                        add(a, b, "resolved_series", proof["domain"])
+                        pairs[key]["resolution"] = proof
                 if stats is not None:
                     stats["activities"].append(detail)
     del by_ip, assignments
@@ -1025,7 +1047,7 @@ def evidence_stamp(conn, inv):
     if latest is None:
         latest = conn.execute("SELECT COUNT(*), MAX(id) FROM events WHERE investigation_id=?", (inv,)).fetchone()
     counts = tuple(latest)
-    return hashlib.sha256(json.dumps([files, counts]).encode()).hexdigest()
+    return hashlib.sha256(json.dumps([files, counts, support_stamp(conn, inv)]).encode()).hexdigest()
 
 
 def run_correlation(conn, investigation_id, window_seconds=300, start=None, end=None, sources=None, per_type_cap=1,
@@ -1050,7 +1072,7 @@ def run_correlation(conn, investigation_id, window_seconds=300, start=None, end=
             signature TEXT PRIMARY KEY, run_id INTEGER NOT NULL REFERENCES correlation_runs(id) ON DELETE CASCADE,
             result TEXT NOT NULL)""")
         # Bump the version whenever a rule, score or explanation changes.
-        config = [11, rules, investigation_id, stamp, window_seconds, start, end, sorted(set(sources or [])),
+        config = [12, rules, investigation_id, stamp, window_seconds, start, end, sorted(set(sources or [])),
                   per_type_cap, max_relationships, sorted(set(ips or [])), fan_in_cap, common_min_events]
         signature = hashlib.sha256(json.dumps(config, sort_keys=True).encode()).hexdigest()
         if not fresh:
@@ -1147,7 +1169,7 @@ def latest_run_id(conn, investigation_id):
 
 DEFAULT_RULES = dict(anchor_types=["vpn_connect"], weights=WEIGHTS, penalty=COMMON_PENALTY, min_score=0, dns_answer_window=60,
                      tunnel_window_seconds=3600, pcap_host_window=10, anchor_window=60, anchor_cap=5,
-                     tie_limit=16, respect_disconnect=1, precision_filter=1, context_check=1, transport_check=1, repeat_cap=16, sensor_check=1, flow_check=1, name_check=1, activity_check=1)
+                     tie_limit=16, respect_disconnect=1, precision_filter=1, context_check=1, transport_check=1, repeat_cap=16, sensor_check=1, flow_check=1, name_check=1, activity_check=1, resolution_check=1)
 
 
 def validate_rules(overrides):
@@ -1166,7 +1188,7 @@ def validate_rules(overrides):
         if name == "weights":
             continue
         limit = 86400 if "window" in name else 100
-        if name in ("respect_disconnect", "precision_filter", "context_check", "transport_check", "sensor_check", "flow_check", "name_check", "activity_check"):
+        if name in ("respect_disconnect", "precision_filter", "context_check", "transport_check", "sensor_check", "flow_check", "name_check", "activity_check", "resolution_check"):
             limit = 1
         if type(value) is not int or not 0 <= value <= limit:
             raise ValueError(f"{name} must be an integer between 0 and {limit}")
