@@ -10,10 +10,11 @@ def flow_observation(host, meta):
     """Keep active time separate from export time. Byte counts stay out of inference."""
     try:
         start = datetime.fromisoformat(meta["start"])
-        end = datetime.fromisoformat(meta["end"])
+        end = start if meta["start"] == meta["end"] else datetime.fromisoformat(meta["end"])
         if not start.tzinfo or not end.tzinfo or start > end:
             return None
-        return (host, start.timestamp(), end.timestamp(),
+        t = start.timestamp()
+        return (host, t, t if end is start else end.timestamp(),
                 meta.get("pkts_toserver"), meta.get("pkts_toclient"))
     except (KeyError, ValueError, TypeError, OSError, OverflowError):
         return None
@@ -32,26 +33,43 @@ def compatible_request(flow, request):
     return flow["key"][0] == "TCP"
 
 
-def sensor_pairs(members, window):
+def valid_counts(obs):
+    host, _, _, sent, received = obs
+    return (host and host not in ("-", "unknown") and type(sent) is int and sent > 0
+            and type(received) is int and received >= 0)
+
+
+def sensor_pairs(members, window, checked=None):
     """Same canonical tuple. Require unique directional observations per host."""
     # Multiple hosts can see the same broadcast without sharing a session.
     for address, _ in members[0]["key"][1:]:
+        if checked is not None and address in checked:
+            continue
         try:
             ip = ip_address(address)
         except ValueError:
             return
         if ip.is_multicast or ip.is_unspecified or ip.is_loopback or address == "255.255.255.255":
             return
+        if checked is not None and len(checked) < 4096:
+            checked.add(address)
+    if len(members) == 2:
+        # The tuple index is in export order and there is no third
+        # observation that could make either sensor ambiguous.
+        a, b = members
+        x, y = a.get("observation"), b.get("observation")
+        if (x and y and x[0] != y[0] and b["ts"]-a["ts"] <= window
+                and a["source_ip"] == b["source_ip"] and a["ports"] == b["ports"]
+                and abs(x[1]-y[1]) <= 1 and abs(x[2]-y[2]) <= 1
+                and valid_counts(x) and valid_counts(y) and x[3:] == y[3:]):
+            yield a, b
+        return
     groups = defaultdict(list)
     for event in members:
         obs = event.get("observation")
-        if not obs:
+        if not obs or not valid_counts(obs):
             continue
-        host, start, end, sent, received = obs
-        if (not host or host in ("-", "unknown") or type(sent) is not int or sent <= 0
-                or type(received) is not int or received < 0):
-            continue
-        signature = (event["source_ip"], event["ports"], sent, received)
+        signature = (event["source_ip"], event["ports"], obs[3], obs[4])
         groups[signature].append(event)
     for group in groups.values():
         if len(group) < 2:

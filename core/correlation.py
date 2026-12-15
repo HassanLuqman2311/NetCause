@@ -15,6 +15,11 @@ from bisect import bisect_right
 from collections import defaultdict
 from datetime import datetime
 
+try:
+    from orjson import loads as decode_flow
+except ImportError:  # Existing offline installations can still open cases.
+    decode_flow = json.loads
+
 WEIGHTS = {"source_ip": 20, "username": 25, "vpn_tunnel_ip": 40, "flow_tuple": 40, "dns_answer_ip": 30, "web_dns_name": 20, "vpn_peer_ptr": 25}  # design weights
 FIELD_LABEL = {"web_dns_name": "matching DNS and web host names", "vpn_peer_ptr": "reverse lookup of the VPN peer",
                "source_ip": "shared source IP", "username": "shared account", "vpn_tunnel_ip": "VPN tunnel address assigned earlier",
@@ -104,6 +109,7 @@ def load_scope(conn, investigation_id, start=None, end=None, sources=None, ips=N
     previous = None
     repeats = pending = 0
     metadata = {}
+    decode = json.JSONDecoder().decode
     rows = conn.execute(sql + " ORDER BY timestamp, id", params)
     rows.row_factory = None
     last_time = None
@@ -147,9 +153,14 @@ def load_scope(conn, investigation_id, start=None, end=None, sources=None, ips=N
             x = metadata.get(raw) if cacheable else None
             if x is None:
                 try:
-                    x = json.loads(raw)
-                except ValueError:
-                    x = {}
+                    x = decode_flow(raw) if source == "suricata" and kind == "flow" else decode(raw)
+                except (ValueError, TypeError):
+                    # Legacy rows may contain encodings or constants outside
+                    # the accelerated decoder's supported JSON subset.
+                    try:
+                        x = json.loads(raw)
+                    except (ValueError, TypeError):
+                        x = {}
                 if not isinstance(x, dict):
                     x = {}
                 if cacheable and len(metadata) < 2048:
@@ -544,7 +555,9 @@ def correlate(events, window_seconds=300, per_type_cap=1, tunnel_window_seconds=
                 processed += len(members)
                 return
         check_peers = check and field == "source_ip" and value in peer_ips
-        if check_peers:
+        # At least two lanes with destinations are needed for a peer match.
+        # A single destination lane cannot cover a multi-lane group.
+        if check_peers and mixed_peers:
             covered = match_endpoints(members, value, common)
             if covered == len(members) and (value not in keyed_ips or (transport and weights["flow_tuple"])):
                 if value in keyed_ips:
@@ -627,11 +640,15 @@ def correlate(events, window_seconds=300, per_type_cap=1, tunnel_window_seconds=
                             heappush(heap, item)
                     add(ev, cand, field, value, common)
 
-    by_ip, by_user, assignments, by_key = defaultdict(list), defaultdict(list), defaultdict(list), defaultdict(list)
+    by_ip, by_user, assignments = defaultdict(list), defaultdict(list), defaultdict(list)
+    by_key = {}
+    transport_count = 0
     conn_idx = defaultdict(list)
     stops = defaultdict(list)
     flow_ips, peer_ips, keyed_ips = set(), set(), set()
     request_ips = set()
+    peer_lane = None
+    mixed_peers = False
     anchors = []
     for i, ev in enumerate(events):
         if i % 4096 == 0:
@@ -648,9 +665,23 @@ def correlate(events, window_seconds=300, per_type_cap=1, tunnel_window_seconds=
             by_user[user].append(ev)
         if ev.get("key"):
             keyed_ips.add(ip)
-            by_key[ev["key"]].append(ev)
+            # Allocate a group only when there is a second observation.
+            transport_count += 1
+            key = ev["key"]
+            existing = by_key.setdefault(key, ev)
+            if existing is not ev:
+                if isinstance(existing, list):
+                    existing.append(ev)
+                else:
+                    by_key[key] = [existing, ev]
         if ev.get("dst"):
             peer_ips.add(ip)
+            if not mixed_peers:
+                stream = lane(ev)
+                if peer_lane is None:
+                    peer_lane = stream
+                elif stream != peer_lane:
+                    mixed_peers = True
             if ev["event_type"] in ("dns_query", "http_request"):
                 request_ips.add(ip)
         if ev["source_type"] == "pcap" and ev["event_type"] in ("flow", "http_request") and ev.get("dst"):
@@ -665,7 +696,7 @@ def correlate(events, window_seconds=300, per_type_cap=1, tunnel_window_seconds=
             if vip:
                 assignments[vip].append(ev)
 
-    membership_count = sum(len(m) for index in (by_ip, by_user, by_key) for m in index.values())
+    membership_count = transport_count + sum(len(m) for index in (by_ip, by_user) for m in index.values())
     update("Matching identifiers", 45)
     for v, m in by_ip.items():
         count = sum(1 + e.get("folded", 0) for e in m) if len(m) < common_min_events else len(m)
@@ -673,13 +704,14 @@ def correlate(events, window_seconds=300, per_type_cap=1, tunnel_window_seconds=
             link(m, "source_ip", v, count >= common_min_events)
     for v, m in by_user.items():
         link(m, "username", v, len(m) >= common_min_events)
+    unicast = set()
     for key, m in by_key.items():
-        if len(m) < 2:
-            processed += len(m)
+        if not isinstance(m, list):
+            processed += 1
             continue
         label = f"{key[0]} {key[1][0]}:{key[1][1]} <-> {key[2][0]}:{key[2][1]}"
         if observations and per_type_cap and weights["flow_tuple"] and any(e.get("observation") for e in m):
-            for a, b in sensor_pairs(m, window_seconds):
+            for a, b in sensor_pairs(m, window_seconds, unicast):
                 add(a, b, "flow_tuple", label)
                 pairs[a["id"], b["id"]]["sensor_pair"] = a["observation"][0], b["observation"][0]
             if all(e["source_type"] == "suricata" for e in m):
