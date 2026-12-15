@@ -25,6 +25,7 @@ DEFAULTS = {
     "sparse_check": 1,
     "elapsed_check": 1,
     "spacing_check": 1,
+    "bridge_check": 1,
     "gap_minutes": 30,
     "cross_tolerance_s": 5.0,            # clock tolerance when comparing events from different sources
     "untrusted_sources": [],             # sources analysed as ordering-only
@@ -146,6 +147,7 @@ def clean_params(raw=None):
     num("sparse_check", 0, 1, True)
     num("elapsed_check", 0, 1, True)
     num("spacing_check", 0, 1, True)
+    num("bridge_check", 0, 1, True)
     num("cross_tolerance_s", 0, 3600)
     num("gap_minutes", 1, 10080, True)
     num("anchor_min_pairs", 3, 100000, True)
@@ -245,7 +247,7 @@ def _cadence_shift(recs, i, back, tol, allow_sparse=False):
     return step, round(period, 3), round(shift, 3)
 
 
-def _gap_phase(recs, i, tol, gap_seconds, minimum=6):
+def _gap_phase(recs, i, tol, gap_seconds, minimum=6, bridge=False):
     """Infer only position within a cycle. The number of missing periods is unknown."""
     left, right = min(i, 6), min(len(recs)-i-1, 6)
     if min(left, right) < minimum:
@@ -260,7 +262,11 @@ def _gap_phase(recs, i, tol, gap_seconds, minimum=6):
     next_end, next_start = epoch(recs[i+2][1]), epoch(recs[i+1][1])
     next_interval = next_end-next_start
     if abs(prev_interval-next_interval) > .052*prev_interval:
-        return None
+        if not bridge or min(left, right) < 6 or next_interval <= 0:
+            return None
+        ratio = max(prev_interval, next_interval)/min(prev_interval, next_interval)
+        if min(abs(ratio-k) for k in (2, 3)) > .02:
+            return None
     block = recs[i-left:i+right+1]
     if any(r[2] != block[0][2] for r in block):
         return None
@@ -277,6 +283,22 @@ def _gap_phase(recs, i, tol, gap_seconds, minimum=6):
     spread = max(abs(g-period) for g in intervals)
     margin = max(.002, spread) * (gap/period + 2)
     sparse = min(left, right) < 6
+    skipped = 0
+    if margin >= period/8 and bridge and not sparse:
+        # One interval per side may span two or three cycles. Infer the
+        # period only from single cycles observed repeatedly on both sides.
+        multiples = [round(x/period) for x in intervals]
+        if (any(k not in (1, 2, 3) for k in multiples)
+                or min(multiples[:5].count(1), multiples[5:].count(1)) < 4):
+            return None
+        skipped = sum(k-1 for k in multiples)
+        if not skipped:
+            return None
+        period = statistics.median(x for x, k in zip(intervals, multiples) if k == 1)
+        if period <= 2*tol or gap <= max(gap_seconds, 3*period):
+            return None
+        spread = max(abs(x-k*period) for x, k in zip(intervals, multiples))
+        margin = max(.002, spread) * (gap/period + 2)
     if margin >= period/(16 if sparse else 8):
         return None
     phase = math.remainder(suspect-before[-1], period)
@@ -291,7 +313,8 @@ def _gap_phase(recs, i, tol, gap_seconds, minimum=6):
     return sustained, dict(period_s=round(period, 3), phase_s=round(phase, 3),
                            uncertainty_s=round(margin, 3), gap_s=round(gap, 3),
                            observations_before=left, observations_after=right, sparse=sparse,
-                           classification_basis="schedule_across_gap")
+                           classification_basis="schedule_across_gap",
+                           **({"skipped_cycles": skipped, "provisional": True} if skipped else {}))
 
 
 def _schedule_flag(recs, i, assessment):
@@ -300,6 +323,8 @@ def _schedule_flag(recs, i, assessment):
     n = detail["observations_after"]
     outcome = (f"The next {n} records keep the new timing." if sustained else
                f"The next {n} records resume the original timing.")
+    if detail.get("skipped_cycles"):
+        outcome += " Nearby intervals include whole missing cycles. The classification is provisional."
     if detail["sparse"]:
         outcome += " This classification is provisional due to limited observations."
     return _an(kind, "notice",
@@ -455,7 +480,7 @@ def _detect_order(conn, inv, start, end, p, names, include_ntp=False, expected=N
                     and cur[1] > prev[1] > recs[i-2][1] and recs[i+2][1] > recs[i+1][1]
                     and (gap_seconds < 600 or minute[:15] != last_minute[:15])
                     and epoch(cur[1])-epoch(prev[1]) > gap_seconds):
-                assessment = _gap_phase(recs, i, tol, gap_seconds, minimum)
+                assessment = _gap_phase(recs, i, tol, gap_seconds, minimum, p["bridge_check"])
                 if assessment:
                     found.append(_schedule_flag(recs, i, assessment))
             last_minute = minute
@@ -469,7 +494,7 @@ def _detect_order(conn, inv, start, end, p, names, include_ntp=False, expected=N
             back = previous_s - current_s
             nxt = recs[i + 1][1] if i + 1 < len(recs) else None
             following_s = epoch(nxt) if nxt else None
-            phase = (_gap_phase(recs, i, tol, gap_seconds, minimum)
+            phase = (_gap_phase(recs, i, tol, gap_seconds, minimum, p["bridge_check"])
                      if phase_check and back > tol and nxt and following_s-current_s > gap_seconds else None)
             cadence = (_cadence_shift(recs, i, back, tol, p["sparse_check"])
                        if not phase and p["cadence_check"] else None)
@@ -521,6 +546,8 @@ def _detect_order(conn, inv, start, end, p, names, include_ntp=False, expected=N
                     detail.update(following_timestamp=nxt, classification_basis="gap_after_reversal")
                     context = (" The gap before the next record could conceal a continuing shift. "
                                "Timing alone cannot distinguish that from an isolated late record.")
+            if detail.get("skipped_cycles"):
+                context += " Nearby intervals include whole missing cycles. The classification is provisional."
             if detail.get("sparse"):
                 context += " Limited observations make this classification provisional."
             if step:
@@ -670,15 +697,20 @@ def _relative_changes(rule, ha, hb, candidates, p):
     if max(c[0] for c in candidates) - min(c[0] for c in candidates) <= threshold:
         return
     groups = defaultdict(list)
-    for delta, aid, bid, afile, aline, bfile, bline in candidates:
+    for delta, aid, bid, afile, aline, bfile, bline, stamp in candidates:
         if aline is not None and bline is not None:
-            groups[afile, bfile].append((aline, bline, delta, aid, bid))
+            groups[afile, bfile].append((aline, bline, delta, aid, bid, stamp))
     for pairs in groups.values():
         if len(pairs) < minimum:
             continue
         pairs.sort()
-        if any(a[0] >= b[0] or a[1] >= b[1] for a, b in zip(pairs, pairs[1:])):
-            continue
+        disorder = any(a[0] >= b[0] or a[1] >= b[1] for a, b in zip(pairs, pairs[1:]))
+        if disorder:
+            if not p["gap_check"] or not p["bridge_check"]:
+                continue
+            # Remote order inversions need not invalidate a sound local
+            # comparison. Check the same consecutive block in both files.
+            second = sorted(pairs, key=lambda row: row[1])
         values = [r[2] for r in pairs]
         for i in range(5, len(values)-4):
             if abs(values[i]-values[i-1]) <= threshold:
@@ -688,6 +720,7 @@ def _relative_changes(rule, ha, hb, candidates, p):
             delta = values[i] - baseline
             if abs(delta) <= threshold or any(abs(v-baseline) > radius for v in before):
                 continue
+            sparse_end = False
             after = values[i:i+5]
             level = statistics.median(after)
             if abs(level-baseline) > threshold and all(abs(v-level) <= radius for v in after):
@@ -699,9 +732,44 @@ def _relative_changes(rule, ha, hb, candidates, p):
                 kind = "relative_time_outlier"
                 message = "The next five pairs return to the earlier range."
                 stop = i+6
+            elif (p["gap_check"] and p["bridge_check"] and p["sparse_check"] and i+5 == len(values)
+                  and all(abs(v-baseline) <= radius/2 for v in before+after[1:])):
+                sparse_end = True
+                kind = "relative_time_outlier"
+                message = "The last four pairs return to the earlier range."
+                stop = i+5
             else:
                 continue
-            detail = dict(host=hb, reference_host=ha, baseline_s=round(baseline, 3),
+            context = {}
+            if disorder or sparse_end:
+                # A single co-timed burst is insufficient. Seek the next
+                # distinct tick, without skipping contradictory observations.
+                first = i if kind == "relative_clock_step" else i+1
+                expected = level if kind == "relative_clock_step" else baseline
+                while (stop < min(i+16, len(values))
+                       and pairs[first][5] == pairs[stop-1][5]
+                       and abs(values[stop]-expected) <= radius):
+                    stop += 1
+                local = pairs[i-5:stop]
+                if ((disorder and local != second[i-5:stop])
+                        or any(a[0] >= b[0] or a[1] >= b[1] for a, b in zip(local, local[1:]))):
+                    continue
+                ref = [epoch(x[5]) for x in local]
+                # Measure the gap on the reference side. A shift in the
+                # comparison sensor must not be able to manufacture a gap.
+                gap = ref[5]-ref[4]
+                if (gap <= p["gap_minutes"]*60 or ref != sorted(ref)
+                        or len(set(ref[:5])) < 2 or len(set(ref[first-i+5:])) < 2):
+                    continue
+                context = dict(classification_basis="local_paired_gap", gap_s=round(gap, 3),
+                               provisional=True)
+                message += f" The reference stream has a {gap:g} s gap between paired observations."
+                if disorder:
+                    message += " Order agrees locally despite inversions elsewhere."
+                if sparse_end:
+                    context["sparse"] = True
+                message += " This finding is provisional."
+            detail = dict(host=hb, reference_host=ha, baseline_s=round(baseline, 3), **context,
                           change_s=round(delta, 3), pairs=[(r[3], r[4]) for r in pairs[i-5:stop]])
             yield _an(kind, "notice",
                       f"The time difference between {hb} and {ha} changes by {delta:+.2f} s relative "
@@ -740,7 +808,7 @@ def estimate_offsets(conn, inv, start, end, p, changes=None):
                     if a and b:
                         d = 0.0 if a[1] == b[1] else epoch(b[1]) - epoch(a[1])
                         if abs(d) <= p["anchor_search_window_s"]:
-                            cands.append((d, a[0], b[0], *a[2:], *b[2:]))
+                            cands.append((d, a[0], b[0], a[2], a[3], b[2], b[3], a[1]))
                 if changes is not None and p["irregular_check"]:
                     changes.extend(_relative_changes(rule, ha, hb, cands, p))
                 out.append(_judge(rule, ha, hb, cands, p))

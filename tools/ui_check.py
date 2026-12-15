@@ -50,7 +50,8 @@ def main():
                 sparse = page.locator('select[name="sparse_check"]')
                 elapsed = page.locator('select[name="elapsed_check"]')
                 spacing = page.locator('select[name="spacing_check"]')
-                assert spacing.input_value() == elapsed.input_value() == mode.input_value() == irregular.input_value() == gaps.input_value() == sparse.input_value() == "1"
+                bridge = page.locator('select[name="bridge_check"]')
+                assert bridge.input_value() == spacing.input_value() == elapsed.input_value() == mode.input_value() == irregular.input_value() == gaps.input_value() == sparse.input_value() == "1"
                 for value, message in (("0", "Only larger reversals"), ("1", "expected schedule")):
                     mode.select_option(value)
                     irregular.select_option(value)
@@ -58,12 +59,14 @@ def main():
                     sparse.select_option(value)
                     elapsed.select_option(value)
                     spacing.select_option(value)
+                    bridge.select_option(value)
                     page.locator('form[action*="integrity/run"] button').click()
                     page.get_by_text(message).first.wait_for()
                     status = "checks were disabled" if value == "0" else "use partial recovery"
                     page.get_by_text(status).first.wait_for()
                     gap_status = "enabled" if value == "1" else "disabled"
                     page.get_by_text("Long gap checks were " + gap_status).first.wait_for()
+                    page.get_by_text("Local checks across gaps " + gap_status).first.wait_for()
                     if value == "1":
                         page.get_by_text("Elapsed time checks enabled").first.wait_for()
                     page.get_by_text("Sparse checks " + gap_status).first.wait_for()
