@@ -55,7 +55,7 @@ FORMAT_HELP = {
     "firewall": "iptables or UFW kernel log lines that contain SRC= and DST=.",
 }
 
-REPORT_SECTIONS = [("inventory", "Evidence inventory and hashes"), ("relationships", "Relationships"),
+REPORT_SECTIONS = [("case", "Case, custody and research history"), ("inventory", "Evidence inventory and hashes"), ("relationships", "Relationships"),
                    ("timeline", "Timeline of linked events"), ("answerability", "Answerability"),
                    ("missing", "Missing evidence")]
 
@@ -153,7 +153,7 @@ def page_args():
 def report_selection():
     if request.args.get("cfg"):
         return [k for k, _ in REPORT_SECTIONS if k in request.args.getlist("sec")]
-    return [k for k, _ in REPORT_SECTIONS]
+    return [k for k, _ in REPORT_SECTIONS if k != "case"]
 
 
 def make_report(sel):
@@ -181,6 +181,19 @@ def make_report(sel):
         report["missing"] = []
         report["missing_lines"] = []
     report["missing_evidence"] = report["missing_lines"] if "missing" in sel else []
+    from core.config import VERSION
+    from core.reconstruction import describe
+    from core.cases import details
+    report["version"] = VERSION
+    if run_id and "relationships" in sel:
+        report["run_details"] = describe(g.conn, g.inv_id, run_id)
+    if "case" in sel:
+        report["case"] = details(g.conn, g.inv_id)
+        for table in ("custody", "workspace", "hypotheses", "time_experiments",
+                      "visibility_experiments", "missing_experiments"):
+            if g.conn.execute("SELECT 1 FROM sqlite_master WHERE name=?", (table,)).fetchone():
+                report[table] = [dict(r) for r in g.conn.execute(
+                    f"SELECT * FROM {table} WHERE investigation_id=? ORDER BY id DESC LIMIT 100", (g.inv_id,))]
     return report, run_id
 
 
@@ -359,12 +372,22 @@ def report_download():
         return redirect(url_for("import_page"))
     try:
         report, _ = make_report(report_selection())
-        fmt = "json" if request.args.get("fmt") == "json" else "pdf"
+        fmt = request.args.get("fmt", "pdf")
+        if fmt not in ("json", "pdf", "html", "csv", "docx"):
+            return "Unsupported format", 400
         stream = BytesIO()
         if fmt == "json":
             stream.write(json.dumps(report, indent=2, default=str).encode("utf-8"))
-        else:
+        elif fmt == "pdf":
             write_pdf(report, stream)
+        else:
+            from reports.formats import write_document
+            write_document(report, fmt, stream)
+        import hashlib
+        from core.cases import record
+        with g.conn:
+            record(g.conn, g.inv_id, "report export", format=fmt, scope=report["scope"],
+                   sha256=hashlib.sha256(stream.getbuffer()).hexdigest())
         stream.seek(0)
         return send_file(stream, as_attachment=True, download_name=f"netcause_report.{fmt}")
     except Exception:

@@ -412,12 +412,35 @@ def build_story(report):
     H1("Appendix D. Technical Methodology")
     BL(["Events are parsed from the original files into a normalized schema. Each keeps its source file, line number and the file's SHA-256.",
         "Coverage is measured per source. Leading and trailing gaps exist only against a selected window or documented period.",
-        "Correlation matches source addresses and accounts. Scores add design weights (address 20, account 25, tunnel address 40, proximity 5 to 10) and subtract 10 for common identifiers. Scores rank links and are not probabilities.",
+        "Correlation matches source addresses and accounts. Default scores add design weights (address 20, account 25, tunnel address 40, proximity 5 to 10) and subtract 10 for common identifiers. Scores rank links and are not probabilities.",
         "Answerability: each question has requirements evaluated on stored events. Status is Supported only if every mandatory requirement is met.",
         "Ordering uses file order of reliable files, timestamp differences above a tolerance and stated timezones. Unknown and conflicting orders are reported, never resolved."])
     if "inventory" in inc:
         H1("Appendix E. Full Evidence Inventory")
         T([["File", "Source", "Size (bytes)", "Imported (UTC)", "SHA-256"]] + [[f["filename"], f["source_type"], str(f["size_bytes"]), f["imported_at"], f["sha256"]] for f in r["evidence_files"]], [3.2, 1.4, 1.8, 2.6, 9.0])
+    if r.get("version"):
+        B("NetCause " + r["version"])
+    if "run_details" in r:
+        H2("Correlation configuration")
+        B(json.dumps(r["run_details"].get("options", "Unavailable for historical run"), sort_keys=True))
+    if "case" in r:
+        H1("Case record and investigator findings")
+        B("Case-wide history, up to 100 latest entries of each type. Investigator statements are self-reported.")
+        for k, v in r["case"].items():
+            if v:
+                B(f"{k.capitalize()} · {v}")
+        for entry in r.get("workspace", []):
+            B(f"{entry['kind']} · {entry['created']} · Event {entry['event_id']} · {entry['note']} · {entry['tags']}")
+        H2("Hypotheses and experiments")
+        for row in r.get("hypotheses", []):
+            h = json.loads(row["result"])
+            B(f"{h['title']} · {h['verdict']} · Run {h['run']} · Path {h['path']} · Missing {h['missing']} · Counterexamples {h['contrary']}")
+        for table in ("time_experiments", "visibility_experiments", "missing_experiments"):
+            for row in r.get(table, []):
+                B(f"{table} #{row['id']} · {row['created_at']} · {row['params_json']}")
+        H2("Custody")
+        for entry in r.get("custody", []):
+            B(f"{entry['created']} · {entry['actor']} · {entry['activity']} · {entry['detail']}")
     return st
 
 

@@ -218,3 +218,21 @@ def test_workspace(system):
     body = client.get("/workspace?inv=T&value=192.0.2.1").data
     assert b"2 events" in body and b"&lt;case&gt;" in body
     assert b"&lt;case&gt;" not in client.get("/workspace?inv=other").data
+
+
+def test_document_formats(system):
+    import zipfile
+    from xml.etree.ElementTree import fromstring
+    client, c, inv, run = system
+    client.post("/workspace?inv=T",data=dict(kind="Finding",note="<unsafe>"))
+    url = "/report/download?inv=T&cfg=1&sec=case&sec=relationships&fmt="
+    html = client.get(url+"html").data
+    assert b"&lt;unsafe&gt;" in html and b"<unsafe>" not in html
+    assert b"Finding" in client.get(url+"csv").data
+    with zipfile.ZipFile(io.BytesIO(client.get(url+"docx").data)) as archive:
+        for name in archive.namelist():
+            fromstring(archive.read(name))
+        assert b"Finding" in archive.read("word/document.xml")
+    assert b"workspace" not in client.get("/report/download?inv=T&fmt=json").data
+    assert client.get(url+"pdf").data.startswith(b"%PDF")
+    assert c.execute("SELECT count(*) FROM custody WHERE activity='report export'").fetchone()[0] == 5

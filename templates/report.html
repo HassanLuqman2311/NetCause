@@ -10,10 +10,11 @@
 <label>Scope to (UTC)<input name="end" value="{{ request.args.get('end', '') }}" placeholder="2022-01-18 12:10"></label></div>
 <div class="filters"><b>Sections</b>
 {% for key, label in sections %}<label class="opt"><input type="checkbox" name="sec" value="{{ key }}" {{ 'checked' if key in sel }}> {{ label }}</label>{% endfor %}
-<span class="muted">Header, summary and limitations are always included.</span></div>
+<span class="muted">Header, summary and limitations are always included. Case history covers the whole case and can contain sensitive paths, notes and prior results.</span></div>
 <div class="filters">
 <button name="preview" value="1" formaction="{{ url_for('report_page') }}">Preview</button>
 <button class="btn ghost" name="fmt" value="pdf" formaction="{{ url_for('report_download') }}">Download PDF</button>
+{% for fmt in ['html','csv','docx'] %}<button class="btn ghost" name="fmt" value="{{ fmt }}" formaction="{{ url_for('report_download') }}">Download {{ fmt|upper }}</button>{% endfor %}
 <button class="btn ghost" name="fmt" value="json" formaction="{{ url_for('report_download') }}">Download JSON</button></div>
 <p class="muted" style="margin:0">Scope times limit the timeline and the answerability. The relationship list comes from the selected run. The report uses the words correlated and associated, never proven.</p>
 </form>
