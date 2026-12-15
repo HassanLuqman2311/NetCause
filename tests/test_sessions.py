@@ -22,6 +22,6 @@ def test_boundaries(build_db):
 
 def test_reference():
     result = clocks()
-    assert result["expected"] == 60 and result["hits"] >= 52
+    assert result["expected"] == 60 and result["hits"] == result["predicted"] == 60
     assert result["controls_flagged"] == 0
     assert metrics(0, 0, 0)["recall"] is None

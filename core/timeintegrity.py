@@ -16,7 +16,8 @@ NAME_RE = re.compile(r"^[A-Za-z0-9_\-]+$")
 FIELD_RE = re.compile(r"^extra\.[A-Za-z0-9_]+$")
 
 DEFAULTS = {
-    "order_tolerance_s": 5.0,            # backward jumps up to this size count as ordinary reordering
+    "order_tolerance_s": 5.0,
+    "cadence_check": 1,
     "gap_minutes": 30,
     "cross_tolerance_s": 5.0,            # clock tolerance when comparing events from different sources
     "untrusted_sources": [],             # sources analysed as ordering-only
@@ -31,7 +32,7 @@ DEFAULTS = {
 
 KIND_INFO = {
     "order_regression": {"label": "Out-of-order record", "short": "REG",
-                         "what": "A record is earlier than the previous parsed record in the same file by more than the tolerance, and the next record returns to the earlier time base."},
+                         "what": "A record moves backward outside the expected tolerance without a confirmed sustained shift."},
     "clock_step": {"label": "Clock step or file merge", "short": "STEP",
                    "what": "Timestamps in a file jump backward and later records continue from the lower time."},
     "gap": {"label": "Timestamp gap", "short": "GAP",
@@ -119,6 +120,7 @@ def clean_params(raw=None):
             p[key] = min(max(v, lo), hi)
 
     num("order_tolerance_s", 0, 3600)
+    num("cadence_check", 0, 1, True)
     num("cross_tolerance_s", 0, 3600)
     num("gap_minutes", 1, 10080, True)
     num("anchor_min_pairs", 3, 100000, True)
@@ -165,24 +167,51 @@ def _source_stats(conn, inv, start, end):
             for r in rows}
 
 
+def _cadence_shift(recs, i, back, tol):
+    """Check only observed reversals. Exclude both intervals touching the suspect record."""
+    if i < 6 or i+5 >= len(recs):
+        return None
+    before = [epoch(recs[k][1]) for k in range(i-6, i)]
+    after = [epoch(recs[k][1]) for k in range(i+1, i+6)]
+    gaps = [b-a for seq in (before, after) for a, b in zip(seq, seq[1:])]
+    period = statistics.median(gaps)
+    margin = period * 0.1
+    if period <= 0 or any(abs(g-period) > margin for g in gaps):
+        return None
+    # A late record resumes the old schedule. A persistent clock shift
+    # continues at the usual interval from the suspect timestamp.
+    shift = period + back
+    if shift <= tol + margin:
+        return None
+    if abs(after[0] - before[-1] - 2*period) <= 2*margin:
+        step = False
+    elif abs(after[0] - before[-1] + back - period) <= margin:
+        step = True
+    else:
+        return None
+    return step, round(period, 3), round(shift, 3)
+
+
 def _detect_order(conn, inv, start, end, p, names):
     sc, sp = _sc(start, end)
     tol = p["order_tolerance_s"]
     rows = conn.execute(
-        "SELECT id, evidence_file_id AS f, source_type AS s, timestamp AS t FROM events WHERE investigation_id = ?"
+        "SELECT id, timestamp, source_type, evidence_file_id FROM events WHERE investigation_id = ?"
         + sc + " ORDER BY evidence_file_id, source_line", [inv] + sp)
     found, fstats = [], {}
-    for f, grp in groupby(rows, key=lambda r: r["f"]):
-        recs = [(r["id"], r["t"], r["s"]) for r in grp]
+    rows.row_factory = None
+    for f, grp in groupby(rows, key=lambda r: r[3]):
+        recs = list(grp)
         st = {"filename": names.get(f, ("", ""))[0], "source": recs[0][2], "events": len(recs), "regressions": 0,
               "steps": 0, "minor": 0, "max_seconds_back": 0.0}
         for i in range(1, len(recs)):
-            prev_id, prev_t, _ = recs[i - 1]
-            cur_id, cur_t, _ = recs[i]
+            prev_id, prev_t, _, _ = recs[i - 1]
+            cur_id, cur_t, _, _ = recs[i]
             if cur_t >= prev_t:
                 continue
             back = epoch(prev_t) - epoch(cur_t)
-            if back <= tol:
+            cadence = _cadence_shift(recs, i, back, tol) if p["cadence_check"] else None
+            if back <= tol and cadence is None:
                 st["minor"] += 1
                 continue
             st["max_seconds_back"] = max(st["max_seconds_back"], back)
@@ -191,20 +220,25 @@ def _detect_order(conn, inv, start, end, p, names):
             sev = "warning" if back >= 60 else "notice"
             detail = {"previous_timestamp": prev_t, "timestamp": cur_t, "seconds_earlier": round(back, 3),
                       "file": st["filename"]}
+            context = ""
+            if cadence:
+                step, period, shift = cadence
+                detail.update(period_s=period, schedule_deviation_s=shift)
+                context = (f" The surrounding records are spaced about {period:g} s apart. "
+                           f"This timestamp is {shift:g} s earlier than that schedule predicts.")
             if step:
                 st["steps"] += 1
                 found.append(_an("clock_step", sev,
-                                 f"Timestamps in this file jump back by {back:.1f} s here and the following records "
-                                 "continue from the lower time. Possible causes include a clock adjustment, a timezone or "
+                                 f"Timestamps in this file jump back by {back:.1f} s here.{context} "
+                                 "Later records suggest a shifted clock. Possible causes include a clock adjustment, a timezone or "
                                  "daylight-saving change, merged or rotated files, or a restart with a wrong clock. A "
                                  "timestamp anomaly alone does not show that anyone changed the clock or the log.",
                                  detail, recs[0][2], f, cur_id, prev_id, back))
             else:
                 st["regressions"] += 1
                 found.append(_an("order_regression", sev,
-                                 f"This record is {back:.1f} s earlier than the previous parsed record in the same file, "
-                                 "and the next record returns to the earlier time base, so it looks like a single "
-                                 "out-of-order entry. Services such as web servers log the request start time, so slow "
+                                 f"This record is {back:.1f} s earlier than the previous parsed record in the same file.{context} "
+                                 "There is insufficient evidence of a sustained clock shift. Services such as web servers log the request start time, so slow "
                                  "requests can appear late. This is not evidence of tampering.",
                                  detail, recs[0][2], f, cur_id, prev_id, back))
         bad = st["regressions"] + st["steps"]
@@ -229,7 +263,7 @@ def _detect_gaps(conn, inv, start, end, p):
             + sc + " ORDER BY 1", [inv, s] + sp)]
         gaps = []
         for a, b in zip(keys, keys[1:]):
-            da, db_ = datetime.strptime(a, "%Y-%m-%dT%H:%M"), datetime.strptime(b, "%Y-%m-%dT%H:%M")
+            da, db_ = datetime.fromisoformat(a), datetime.fromisoformat(b)
             minutes = (db_ - da).total_seconds() / 60
             if minutes > thr:
                 gaps.append((minutes, da, db_))

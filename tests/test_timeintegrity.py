@@ -254,3 +254,37 @@ def test_analysis_never_modifies_original_evidence(tmp_path):
     ti.annotate_events(conn, db.fetch_events(conn, inv), run_id)
     assert [dict(r) for r in conn.execute("SELECT * FROM events ORDER BY id")] == snapshot
     assert fingerprint(conn, inv) == fp
+
+
+def test_regular_schedule_recovers_small_reversals(tmp_path):
+    traces = []
+    for kind in ("isolated", "persistent", "minor", "irregular"):
+        for i in range(35):
+            second = i*4
+            if (i == 12 and kind in ("isolated", "irregular")) or (i >= 12 and kind == "persistent"):
+                second -= 8
+            if kind == "irregular" and i == 9:
+                second += 2
+            if kind == "minor" and i == 12:
+                second -= 5
+            traces.append(dict(t=second, file=kind, source="audit"))
+    c, inv = make_db(tmp_path, traces)
+    result = ti.run_analysis(c, inv, params=P0)
+    assert result["counts"].get("clock_step") == result["counts"].get("order_regression") == 1
+    assert result["files"]["2"]["reliable"] is False
+    for kind, ident in (("order_regression", 13), ("clock_step", 48)):
+        items, total = ti.fetch_anomalies(c, result["run_id"], kind=kind)
+        assert total == 1 and items[0]["event_id"] == ident
+        assert items[0]["detail"]["schedule_deviation_s"] == 8
+    for params in ({"cadence_check":0}, {"order_tolerance_s":10}):
+        fixed = ti.run_analysis(c, inv, params=params)
+        assert not {"clock_step","order_regression"}.intersection(fixed["counts"])
+    c.close()
+
+
+def test_sparse_reversals_use_fixed_rule(tmp_path):
+    c, inv = make_db(tmp_path, [dict(t=s, source="audit") for s in [0, 4, 0, 4, 10, 1]])
+    result = ti.run_analysis(c, inv, params=P0)
+    assert result["files"]["1"]["minor"] == 1
+    assert result["counts"].get("order_regression") == 1
+    c.close()
