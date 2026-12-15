@@ -73,13 +73,14 @@ def study(folder, name, logs, hour=None, profile="native"):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("folder", type=Path)
-    parser.add_argument("sample", choices=["development", "devices", "extra", "reserved"])
+    parser.add_argument("sample", choices=["development", "devices", "extra", "reserved", "holdout"])
     parser.add_argument("--profile", choices=["native", "ports", "address"], default="native")
     args = parser.parse_args()
     inputs = DEVICES if args.sample == "devices" else DEV
     if args.sample == "reserved":
         inputs = {"ctu-7-4": ("conn", "dns", "ntp"), "ctu-7-5": ("conn", "dns", "ntp")}
-    hours = {"development": (6, 18), "devices": (None,), "extra": (2, 20), "reserved": (None,)}
+    hours = {"development": (6, 18), "devices": (None,), "extra": (2, 20), "reserved": (None,),
+             "holdout": (1, 9, 16, 22)}
     for name, logs in inputs.items():
         for hour in hours[args.sample]:
             print(json.dumps(dict(sample=name, hour=hour, profile=args.profile,

@@ -347,3 +347,89 @@ def test_scoped_source_stats_with_mixed_files(tmp_path):
     for source, count, assumed, first, last, files in expected:
         assert result["sources"][source] == dict(events=count, tz_assumed=assumed, first=first, last=last, files=files)
     assert result["events"] == 4
+
+
+def test_schedule_across_missing_cycles_and_negative_controls(tmp_path):
+    samples = []
+    for name, delta, persistent in [("step", 18, True), ("isolated", -18, False), ("cycles", 60, True),
+                                    ("small", 4, True), ("pause", 0, False)]:
+        for i in range(20):
+            t = i*60 + (7200 if i >= 10 else 0) + (delta if i == 10 or persistent and i > 10 else 0)
+            samples.append(dict(t=t, source="audit", file=name))
+    c, inv = make_db(tmp_path, samples)
+    before = fingerprint(c, inv)
+    run = ti.run_analysis(c, inv, params=P0)
+    for kind, eid in [("schedule_shift", 11), ("schedule_outlier", 31)]:
+        records, count = ti.fetch_anomalies(c, run["run_id"], kind=kind)
+        assert count == 1 and records[0]["event_id"] == eid
+        assert records[0]["detail"]["period_s"] == 60
+    for opts in ({"gap_check": 0}, {"cadence_check": 0}, {"gap_minutes": 180}):
+        legacy = ti.run_analysis(c, inv, params={**P0, **opts})
+        assert not {"schedule_shift", "schedule_outlier"}.intersection(legacy["counts"])
+    assert fingerprint(c, inv) == before
+
+
+def test_reversal_followed_by_long_gap_restores_schedule_context(tmp_path):
+    samples = []
+    for persistent in (True, False):
+        for i in range(20):
+            t = i*60 + (7200 if i > 10 else 0) - (80 if i == 10 or persistent and i > 10 else 0)
+            samples.append(dict(t=t, source="audit", file=str(persistent)))
+    c, inv = make_db(tmp_path, samples)
+    new = ti.run_analysis(c, inv, params=P0)
+    assert new["counts"]["clock_step"] == new["counts"]["order_regression"] == 1
+    old = ti.run_analysis(c, inv, params={**P0, "gap_check": 0})
+    assert old["counts"]["order_regression"] == 2
+
+
+def test_ntp_gap_import_uses_distinct_transmissions_and_retains_evidence(tmp_path):
+    from core.importer import import_evidence_file
+    from parsers.zeek_parser import ZeekParser
+
+    lines = []
+    for i in range(7):
+        transmit = BASE.timestamp() + i*40 + (3600 if i >= 3 else 0)
+        raw = {"ts": transmit + .03 + (25 if i >= 3 else 0), "uid": f"session{i}",
+               "id.orig_h": "192.0.2.5", "id.resp_h": "192.0.2.10",
+               "id.orig_p": 17000, "id.resp_p": 123, "mode": 4, "version": 4,
+               "stratum": 3, "xmt_time": transmit}
+        lines.extend([json.dumps(raw)]*2)
+    for change in ({"mode": 3}, {"stratum": 0}, {"xmt_time": "NaN"}, {"leap": 3}, {"version": 6}):
+        assert ZeekParser().parse_line(json.dumps({**raw, **change}), "sample", 1) is None
+
+    path = tmp_path / "ntp.jsonl"
+    path.write_text("\n".join(lines), encoding="utf-8")
+    c = db.connect(":memory:")
+    db.init_db(c)
+    inv = db.get_or_create_investigation(c, "NTP")
+    result = import_evidence_file(c, inv, path)
+    assert result["source_type"] == "zeek" and result["events"] == 14
+    original = fingerprint(c, inv)
+    run = ti.run_analysis(c, inv)
+    assert run["normalization"]["zeek"]["match"] == 14
+    rows, count = ti.fetch_anomalies(c, run["run_id"], kind="ntp_offset_shift")
+    assert count == 1 and (rows[0]["event_id"], rows[0]["event2_id"]) == (7, 5)
+    assert rows[0]["detail"]["supporting_ids"] == [1, 3, 5, 7, 9, 11, 13]
+    assert rows[0]["detail"]["change_s"] == 25
+    assert "ntp_offset_shift" not in ti.run_analysis(c, inv, params={"gap_check": 0})["counts"]
+    assert "ntp_offset_shift" not in ti.run_analysis(c, inv, start=(BASE+timedelta(seconds=20)).isoformat())["counts"]
+    assert original == fingerprint(c, inv)
+
+
+def test_ntp_server_change_and_unstable_context_are_insufficient(tmp_path):
+    specs = []
+    for name in ("switch", "isolated", "noisy", "persistent"):
+        for i in range(7):
+            t = i*3600
+            delta = 30 if i >= 3 and (name != "isolated" or i == 3) else 0
+            if name == "noisy" and i == 5:
+                delta = 90
+            dst = "other" if name == "switch" and i >= 3 else "server"
+            specs.append(dict(t=t+delta, ip="client", source="zeek", etype="ntp_response", file=name,
+                              extra={"ntp_transmit_s": BASE.timestamp()+t, "server": dst}))
+    c, inv = make_db(tmp_path, specs)
+    c.execute("UPDATE events SET destination_ip=json_extract(extra_json,'$.server')")
+    run = ti.run_analysis(c, inv)
+    for kind, expected in [("ntp_offset_shift", 25), ("ntp_time_outlier", 11)]:
+        rows, n = ti.fetch_anomalies(c, run["run_id"], kind=kind)
+        assert n == 1 and rows[0]["event_id"] == expected

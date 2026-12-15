@@ -1,5 +1,6 @@
 """Zeek JSON Lines with numeric epoch timestamps and standard id.* fields."""
 import json
+import math
 from datetime import datetime, timezone
 from ipaddress import ip_address
 
@@ -36,6 +37,16 @@ class ZeekParser(BaseParser):
                 kind = "http_request"
                 extra.update(method=d["method"], url=d["uri"], host=d.get("host"), status=d.get("status_code"))
                 desc = f"Zeek HTTP {d['method']} {d['uri']}"
+            elif (d.get("mode") == 4 and d.get("version") in (3, 4)
+                  and extra.get("dst_port") == 123 and "xmt_time" in d
+                  and extra["proto"] in ("", "UDP")):
+                transmit = float(d["xmt_time"])
+                if (not math.isfinite(transmit) or transmit <= 0 or type(d.get("stratum")) is not int
+                        or not 1 <= d["stratum"] <= 15 or d.get("leap") == 3):
+                    return None
+                kind = "ntp_response"
+                extra.update(ntp_transmit_s=transmit, ntp_stratum=d["stratum"])
+                desc = f"Zeek NTP response from {dst} to {src}"
             elif "conn_state" in d and d.get("proto"):
                 kind = "flow"
                 extra.update(duration_s=d.get("duration"), state=d["conn_state"], orig_bytes=d.get("orig_bytes"),

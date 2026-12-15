@@ -50,7 +50,7 @@ PARSER_NOTES = {
     "pcap": "Flows, UDP DNS, bounded TCP reconstruction for plaintext HTTP headers and TLS hello metadata. No decryption.",
     "evtx": "Rendered Windows events. Selected Security provider fields have normalized meanings.",
     "audit": "Individual Linux audit records. Serial numbers are retained without merging multi-record operations.",
-    "zeek": "Connection, DNS and HTTP JSON Lines only.",
+    "zeek": "Connection, DNS, HTTP and usable NTP server response JSON Lines.",
 }
 
 

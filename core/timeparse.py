@@ -68,6 +68,15 @@ _RULES = {
 def original_timestamp_text(source_type, raw):
     """The timestamp exactly as written in the raw record: (text, kind), or (None, None)."""
     line = raw or ""
+    if source_type == "zeek":
+        try:
+            record = json.loads(line, parse_float=str, parse_int=str)
+            text = record.get("ts") if isinstance(record, dict) else None
+            if isinstance(text, str):
+                return text, "epoch"
+        except ValueError:
+            pass
+        return None, None
     if source_type == "auth" and line.lstrip().startswith("{"):
         try:
             line = json.loads(line).get("message") or ""
@@ -89,7 +98,7 @@ def verify_stored(source_type, raw, stored_iso, tz_assumed, year=None):
     stored = datetime.fromisoformat(stored_iso)
     try:
         dt, known = parse_timestamp(text, kind, year or stored.year)
-    except ValueError:
+    except (ValueError, OverflowError, OSError):
         return "unparsed"
     if abs((dt - stored).total_seconds()) > 0.002 or known != (not tz_assumed):
         return "mismatch"

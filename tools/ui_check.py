@@ -46,14 +46,18 @@ def main():
                 page.goto(origin+"/integrity")
                 mode = page.locator('select[name="cadence_check"]')
                 irregular = page.locator('select[name="irregular_check"]')
-                assert mode.input_value() == irregular.input_value() == "1"
+                gaps = page.locator('select[name="gap_check"]')
+                assert mode.input_value() == irregular.input_value() == gaps.input_value() == "1"
                 for value, message in (("0", "Only larger reversals"), ("1", "expected schedule")):
                     mode.select_option(value)
                     irregular.select_option(value)
+                    gaps.select_option(value)
                     page.locator('form[action*="integrity/run"] button').click()
                     page.get_by_text(message).first.wait_for()
                     status = "checks were disabled" if value == "0" else "use partial recovery"
                     page.get_by_text(status).first.wait_for()
+                    gap_status = "enabled" if value == "1" else "disabled"
+                    page.get_by_text("Long gap checks were " + gap_status).first.wait_for()
                 page.goto(origin+"/graph?view=lanes")
                 circles = page.locator("#chart circle")
                 circles.first.wait_for()
