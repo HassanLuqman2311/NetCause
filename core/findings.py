@@ -55,7 +55,9 @@ def integrity_gap(source, filename, recorded, now, questions=None):
 
 def _base_findings_analyze(conn, inv, run_id=None, start=None, end=None, gap_minutes=30, verify_hashes=False, max_hash_mb=300,
             limitations=None, catalog=None, collection_periods=None):
-    a = mc.analyze(conn, inv, run_id, start, end, gap_minutes, verify_hashes, max_hash_mb, limitations, catalog)
+    counts_index = mc.RelationshipCounts(conn, run_id)
+    a = mc.analyze(conn, inv, run_id, start, end, gap_minutes, verify_hashes, max_hash_mb, limitations, catalog,
+                   counts_index=counts_index)
     gm = a["params"]["gap_minutes"]
     if collection_periods is None:
         cov = perf.cached(conn, inv, "source_coverage", [start, end, gm],
@@ -94,7 +96,7 @@ def _base_findings_analyze(conn, inv, run_id=None, start=None, end=None, gap_min
             m = c[key]
             if c["events"] and m is not None and m >= gm:
                 lo, hi = (c["window_start"], c["first"]) if side == "leading" else (c["last"], c["window_end"])
-                n_rel = mc._rel_in_window(conn, run_id, c["source"], lo, hi)
+                n_rel = counts_index.window(c["source"], lo, hi)
                 gaps.append({"category": "unexplained_gap", "kind": "coverage", "source": c["source"],
                     "title": f"{c['source']}: no events for the {'first' if side == 'leading' else 'last'} {m} minutes of the {c['basis']}",
                     "missing": f"{c['source']} records from {fmt(lo)} to {fmt(hi)}",

@@ -165,6 +165,38 @@ def _rel_in_window(conn, run_id, source, lo, hi):
         (run_id, source, lo, hi, source, lo, hi)).fetchone()[0]
 
 
+class RelationshipCounts:
+    """Read each relationship once when a run has many gaps to check."""
+
+    def __init__(self, conn, run_id):
+        self.conn, self.run_id = conn, run_id
+        self.total = _rel_total(conn, run_id)
+        self.rows = None
+
+    def _load(self):
+        if self.rows is None:
+            cur = self.conn.execute(
+                "SELECT a.source_type,a.timestamp,b.source_type,b.timestamp FROM relationships r "
+                "JOIN events a ON a.id=r.event_a_id JOIN events b ON b.id=r.event_b_id "
+                "WHERE r.run_id=?", (self.run_id,))
+            cur.row_factory = None
+            self.rows = cur.fetchall()
+        return self.rows
+
+    def window(self, source, lo, hi):
+        if not self.total:
+            return 0
+        if self.total > 200000:
+            return _rel_in_window(self.conn, self.run_id, source, lo, hi)
+        return sum(1 for a, t, b, u in self._load()
+                   if (a != source and t and lo <= t < hi) or (b != source and u and lo <= u < hi))
+
+    def involving(self, source):
+        if self.total > 200000:
+            return _rel_involving(self.conn, self.run_id, source)
+        return sum(a == source or b == source for a, _, b, _ in self._load()) if self.total else 0
+
+
 def _resolve_path(path):
     """Return the recorded file or a candidate from a relocated NetCause tree.
     Callers must compare hashes before treating a relocated file as a match.
@@ -196,7 +228,7 @@ def _resolvers(attr_ids, own, present):
 # ---------------------------------------------------------------- analysis
 
 def analyze(conn, inv, run_id=None, start=None, end=None, gap_minutes=30, verify_hashes=False,
-            max_hash_mb=300, limitations=None, catalog=None):
+            max_hash_mb=300, limitations=None, catalog=None, *, counts_index=None):
     t0 = time.perf_counter()
     gap_minutes = min(max(int(gap_minutes), 5), 10080)
     if catalog is None:
@@ -233,20 +265,21 @@ def analyze(conn, inv, run_id=None, start=None, end=None, gap_minutes=30, verify
             x["required"] = x["required"] or (e["mandatory"] and not e["alt"])
             x["groups"].append(e["sources"])
     temporal_q = {e["q"] for e in ents if e["kind"] in ("sequence", "temporal", "relationship")}
-    rel_total = _rel_total(conn, run_id)
+    counts_index = counts_index or RelationshipCounts(conn, run_id)
+    rel_total = counts_index.total
     involved = {}
     bounds = conn.execute("SELECT scope_start, scope_end FROM correlation_runs WHERE id=? AND investigation_id=?",
                           (run_id, inv)).fetchone() if run_id else None
 
     def involving(source):
         if source not in involved:
-            involved[source] = _rel_involving(conn, run_id, source)
+            involved[source] = counts_index.involving(source)
         return involved[source]
 
     def in_window(source, lo, hi):
         if not rel_total or (bounds and ((bounds[0] and hi <= bounds[0]) or (bounds[1] and lo > bounds[1]))):
             return 0
-        return _rel_in_window(conn, run_id, source, lo, hi)
+        return counts_index.window(source, lo, hi)
 
     def qlist(qids):
         return [{"id": q, "question": qinfo[q]["question"], "status": qinfo[q]["status"]} for q in sorted(qids) if q in qinfo]
