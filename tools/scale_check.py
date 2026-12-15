@@ -1,0 +1,50 @@
+"""Repeatable synthetic throughput test. No investigation data required."""
+import json
+import tempfile
+import time
+from contextlib import closing
+from pathlib import Path
+
+from core.correlation import run_correlation
+from core.timeline import count_events
+from database import db, search
+
+
+def measure(path, size):
+    with closing(db.connect(path)) as conn:
+        db.init_db(conn)
+        inv = db.get_or_create_investigation(conn, "synthetic")
+        file_id = db.register_file(conn, inv, "synthetic", "synthetic", 0, "synthetic")
+        start = time.perf_counter()
+        conn.execute("""WITH RECURSIVE series(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM series WHERE i<?)
+            INSERT INTO events(investigation_id,evidence_file_id,timestamp,source_type,event_type,
+                               source_ip,description,raw_evidence,source_file,source_line)
+            SELECT ?,?,strftime('%Y-%m-%dT%H:%M:%f+00:00','2022-01-01','+'||(i/250)||' seconds'),
+                   CASE WHEN i%1000=0 THEN 'dns' ELSE 'apache' END,
+                   CASE WHEN i%1000=0 THEN 'dns_query' ELSE 'http_request' END,
+                   '192.0.2.1',CASE WHEN i%1000=0 THEN 'needle' ELSE 'request' END,'','synthetic',i FROM series""",
+                     (size, inv, file_id))
+        conn.commit()
+        result = dict(size=size, rows_per_second=round(size/(time.perf_counter()-start)))
+
+        def timed(name, fn):
+            t = time.perf_counter()
+            value = fn()
+            result[name] = round(time.perf_counter()-t, 4)
+            return value
+
+        timed("index", lambda: search.build(conn))
+        assert timed("search", lambda: count_events(conn, inv, text="needle")) == size//1000
+        fresh = timed("fresh", lambda: run_correlation(conn, inv, reuse=True))
+        assert fresh["events_in_scope"] == size
+        assert timed("cached", lambda: run_correlation(conn, inv, reuse=True)).get("reused")
+        result["links"] = fresh["relationships"]
+        conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        result["bytes"] = path.stat().st_size
+        return result
+
+
+if __name__ == "__main__":
+    for n in (10000, 100000, 500000, 1000000):
+        with tempfile.TemporaryDirectory() as directory:
+            print(json.dumps(measure(Path(directory) / "scale.db", n)), flush=True)

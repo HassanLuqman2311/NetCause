@@ -58,7 +58,7 @@ def basis_label(matched, a_src="", b_src=""):
     return "Timing only"
 
 
-def load_scope(conn, investigation_id, start=None, end=None, sources=None, ips=None, *, progress=None, total=0, compact=False):
+def load_scope(conn, investigation_id, start=None, end=None, sources=None, ips=None, *, progress=None, total=0, compact=False, fold=0):
     # Only the capture decoder and VPN assignment rule consume extra fields.
     extra = ("CASE WHEN source_type='pcap' OR event_type='vpn_address_assigned' THEN extra_json END"
              if compact else "extra_json")
@@ -76,10 +76,23 @@ def load_scope(conn, investigation_id, start=None, end=None, sources=None, ips=N
         sql += f" AND (source_ip IN ({','.join('?' * len(ips))}) OR extra_json LIKE '%vpn_ip%')"
         params.extend(ips)
     out = []
-    for r in conn.execute(sql + " ORDER BY timestamp, id", params):
-        if progress and len(out) % 4096 == 0:
-            progress("Loading events", 5 + (30 * min(1, len(out) / total) if total else 0))
+    previous = None
+    repeats = 0
+    for index, r in enumerate(conn.execute(sql + " ORDER BY timestamp, id", params)):
+        if progress and index % 4096 == 0:
+            progress("Loading events", 5 + (30 * min(1, index / total) if total else 0))
         eid, timestamp, source, kind, ip, dst, user, raw = r
+        # Equal-time, consecutive address-only records have identical outgoing candidates.
+        # Retain every possible incoming choice and every winner of the ID tie-break.
+        if fold and source != "pcap" and not user and kind not in ("vpn_connect", "vpn_address_assigned"):
+            identity = timestamp, source, kind, ip, dst
+            repeats = repeats + 1 if identity == previous else 1
+            previous = identity
+            if repeats > fold:
+                out[-1]["folded"] = repeats - fold
+                continue
+        else:
+            previous = None
         ev = {"id": eid, "ts": datetime.fromisoformat(timestamp).timestamp(), "source_type": source,
               "event_type": kind, "source_ip": ip, "dst": dst, "username": user}
         if not compact or kind == "vpn_address_assigned":
@@ -217,6 +230,8 @@ def correlate(events, window_seconds=300, per_type_cap=1, tunnel_window_seconds=
                 for cand in lst[pos:pos + per_type_cap]:
                     if cand["ts"] - ev["ts"] > w:
                         break
+                    # Folded copies would all lose to earlier equal-time events in this lane.
+                    suppressed += ev.get("folded", 0)
                     if (early_cap and ev["source_type"] != "pcap" and ev["event_type"] not in anchor_types
                             and ev["event_type"] != "vpn_address_assigned" and not ev.get("key")
                             and not ev.get("answers") and not (ev["username"] and cand["username"])):
@@ -261,7 +276,8 @@ def correlate(events, window_seconds=300, per_type_cap=1, tunnel_window_seconds=
     membership_count = sum(len(m) for index in (by_ip, by_user, by_key) for m in index.values())
     update("Matching identifiers", 45)
     for v, m in by_ip.items():
-        link(m, "source_ip", v, len(m) >= common_min_events)
+        count = sum(1 + e.get("folded", 0) for e in m) if len(m) < common_min_events else len(m)
+        link(m, "source_ip", v, count >= common_min_events)
     for v, m in by_user.items():
         link(m, "username", v, len(m) >= common_min_events)
     for key, m in by_key.items():
@@ -386,8 +402,24 @@ def run_correlation(conn, investigation_id, window_seconds=300, start=None, end=
                 update("Reusing completed run", 99)
                 return dict(json.loads(hit[0]), reused=True)
 
-    events = load_scope(conn, investigation_id, start, end, sources, ips, progress=progress, total=total, compact=True)
-    n = len(events)
+    def load(fold):
+        return load_scope(conn, investigation_id, start, end, sources, ips, progress=progress,
+                          total=total, compact=True, fold=fold)
+
+    events = load(max(5, per_type_cap, fan_in_cap) if fan_in_cap > 0 else 0)
+    folded_ips = {e["source_ip"] for e in events if "folded" in e}
+    # An assignment can add an independent link to every record for that tunnel address.
+    if folded_ips:
+        for ev in events:
+            if ev["event_type"] == "vpn_address_assigned" and ev["extra_json"]:
+                try:
+                    vip = json.loads(ev["extra_json"]).get("vpn_ip")
+                except ValueError:
+                    continue
+                if vip and vip in folded_ips:
+                    events = load(0)
+                    break
+    n = sum(1 + e.get("folded", 0) for e in events)
     stats = {}
     rels = correlate(events, window_seconds, per_type_cap, fan_in_cap=fan_in_cap, common_min_events=common_min_events,
                      stats=stats, progress=progress)

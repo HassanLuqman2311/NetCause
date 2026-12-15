@@ -159,3 +159,26 @@ def test_run_configuration(system):
     assert len(record["evidence_stamp"]) == 64
     with pytest.raises(ValueError):
         run_correlation(conn, inv, start="2023", end="2022")
+
+
+def test_jobs_history_and_isolation(system):
+    import time
+    client, c, inv, run = system
+    assert client.post("/jobs?inv=T", data={"task":"questions"}).status_code == 303
+    deadline = time.monotonic() + 8
+    while time.monotonic() < deadline:
+        if c.execute("SELECT state FROM job_history").fetchone()[0] != "running":
+            break
+        time.sleep(.03)
+    assert b"Answerability index" in client.get("/jobs?inv=T").data
+    assert b"Answerability index" not in client.get("/jobs?inv=other").data
+    assert client.post("/jobs?inv=T", data={"task":"unknown"}).status_code == 400
+
+
+def test_restart_marks_interrupted_jobs(system):
+    from core.correlation_jobs import CorrelationJobs
+    _, c, inv, _ = system
+    c.execute("INSERT INTO job_history(token, investigation_id,task,state) VALUES('test',?,'pdf','running')", (inv,))
+    c.commit()
+    CorrelationJobs(c.execute("PRAGMA database_list").fetchone()[2], 100)
+    assert c.execute("SELECT state FROM job_history").fetchone()[0] == "interrupted"

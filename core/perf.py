@@ -5,6 +5,7 @@ imported or removed, integrity analysis is run, or a config file changes, so a s
 In-memory working copies are never cached.
 """
 import copy
+import weakref
 import json
 import threading
 import time
@@ -16,7 +17,7 @@ SLOW_SECONDS = 0.8
 MEM_LIMIT = 64
 KEEP_PER_KIND = 20
 _MEM = {}
-_LOCKS = {}
+_LOCKS = weakref.WeakValueDictionary()
 _LOCKS_GUARD = threading.Lock()
 _READY = set()
 
@@ -84,7 +85,7 @@ def cached(conn, inv, kind, params, fn):
     """Return fn() through the persistent cache. The result is normalised through JSON, so it looks the same whether
     freshly built or read back. Treat it as read-only (copy before changing it)."""
     path = dbfile(conn)
-    if not path:                                   # in-memory working copy: never cache
+    if not path or conn.in_transaction:            # never commit a caller transaction
         return fn()
     # An integrity run affects findings and reports, but never changes stored events.
     evidence_only = {"summary", "activity", "gaps", "source_coverage", "question_evidence_v2", "vis_groups",

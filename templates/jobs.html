@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block body %}
+<h1>Background jobs</h1>
+<p class="sub">One task runs at a time. Analyses use the whole investigation and latest run. Search indexing covers the database.</p>
+{% if request.args.busy %}<p class="note">Another job is running. Retry after it finishes.</p>{% endif %}
+{% if running %}<script>setTimeout(() => location.reload(), 2000)</script>
+{% else %}
+<form class="filters" method="post" enctype="multipart/form-data">
+<select name="task" aria-label="Task">{% for key,label in actions.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select>
+<select name="source" aria-label="Source for import or removal experiment"><option value="">Automatic source</option>{% for source in sources %}<option>{{ source }}</option>{% endfor %}</select>
+<input type="file" name="file" aria-label="Evidence for import">
+<button>Start job</button></form>
+{% endif %}
+<p>Choose a file for import or a source for the removal experiment. PDF downloads expire on restart or after 32 jobs.</p>
+<table><thead><tr><th>UTC</th><th>Task</th><th>Status</th><th>Seconds</th><th>Result</th></tr></thead>
+<tbody>{% for r in rows %}
+<tr><td>{{ r.created }}</td><td>{{ actions.get(r.task,'Correlation') }}</td><td>{{ r.state }}</td><td>{{ r.elapsed }}</td>
+<td>{{ r.detail }}
+{% if r.state == 'running' %}{% if r.eta %} About {{ r.eta }}s remaining {% endif %}<progress value="{{ r.percent }}" max="100"></progress>
+{% if r.percent < 99 %}<form method="post"><button name="cancel" value="{{ r.token }}">Cancel</button></form>{% endif %}
+{% elif r.download %}<a href="{{ url_for('job_pdf',inv=inv,token=r.token) }}">Download PDF</a>{% endif %}
+</td></tr>{% else %}<tr><td colspan="5">No jobs recorded.</td></tr>{% endfor %}</tbody></table>
+{% endblock %}

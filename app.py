@@ -310,7 +310,7 @@ def correlation_progress(token):
     if request.args.get("inv") != g.inv_name:
         abort(404)
     job = correlations.status(token, g.inv_id, cancel=request.method == "POST")
-    if not job:
+    if not job or job["task"] != "correlation":
         abort(404)
     params = dict(inv=g.inv_name, token=token)
     page = url_for("correlation_progress", **params)
@@ -433,6 +433,8 @@ register_visibility(app, DB_PATH)
 from ui.missing_page import register as register_missing  # noqa: E402
 register_missing(app, DB_PATH)
 register_health(app, DB_PATH)
+from ui.jobs import register as register_jobs
+register_jobs(app, correlations)
 perf.install(app, DB_PATH)
 
 if __name__ == "__main__":

@@ -1,4 +1,4 @@
-import json
+from database.search import indexed
 import math
 from datetime import datetime, timedelta
 """Timeline queries: filtering, relationship links and event drill-down."""
@@ -9,7 +9,7 @@ EVENT_COLS = ("id, timestamp, tz_assumed, source_type, event_type, source_ip, de
 
 
 def _where(investigation_id, ips=None, usernames=None, sources=None, event_types=None,
-           start=None, end=None, text=None, linked_run=None):
+           start=None, end=None, text=None, linked_run=None, use_index=False):
     where, params = ["investigation_id = ?"], [investigation_id]
 
     def in_clause(col, values):
@@ -34,7 +34,8 @@ def _where(investigation_id, ips=None, usernames=None, sources=None, event_types
         where.append("timestamp <= ?")
         params.append(end)
     if text:
-        where.append("description LIKE ?")
+        where.append("id IN (SELECT rowid FROM event_search WHERE description LIKE ?)"
+                     if use_index else "description LIKE ?")
         params.append(f"%{text}%")
     if linked_run:
         where.append("id IN (SELECT event_a_id FROM relationships WHERE run_id = ? "
@@ -44,12 +45,12 @@ def _where(investigation_id, ips=None, usernames=None, sources=None, event_types
 
 
 def count_events(conn, investigation_id, **filters):
-    where, params = _where(investigation_id, **filters)
+    where, params = _where(investigation_id, use_index=indexed(conn, filters.get("text")), **filters)
     return conn.execute(f"SELECT COUNT(*) AS n FROM events WHERE {where}", params).fetchone()["n"]
 
 
 def query_events(conn, investigation_id, limit=500, offset=0, **filters):
-    where, params = _where(investigation_id, **filters)
+    where, params = _where(investigation_id, use_index=indexed(conn, filters.get("text")), **filters)
     sql = f"SELECT {EVENT_COLS} FROM events WHERE {where} ORDER BY timestamp, id LIMIT ? OFFSET ?"
     return [dict(r) for r in conn.execute(sql, params + [limit, offset])]
 
@@ -151,7 +152,7 @@ def annotate_order(conn, events):
 
 def activity_buckets(conn, investigation_id, scale="linear", **filters):
     """Stacked event counts per time bucket for the filtered scope. Returns None when nothing matches."""
-    where, params = _where(investigation_id, **filters)
+    where, params = _where(investigation_id, use_index=indexed(conn, filters.get("text")), **filters)
     span = conn.execute(f"SELECT MIN(timestamp) AS a, MAX(timestamp) AS b FROM events WHERE {where}", params).fetchone()
     if not span["a"]:
         return None
