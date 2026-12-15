@@ -208,3 +208,13 @@ def test_hypotheses(system):
     assert b"Observe DNS" in client.get("/research?inv=T").data
     assert b"Observe DNS" not in client.get("/research?inv=other").data
     assert client.post("/research?inv=other",data=data).status_code == 400
+
+
+def test_workspace(system):
+    client, c, inv, run = system
+    data = dict(kind="Finding",event_id=1,note="<case>")
+    assert client.post("/workspace?inv=other",data=data).status_code == 404
+    assert client.post("/workspace?inv=T",data=data).status_code == 303
+    body = client.get("/workspace?inv=T&value=192.0.2.1").data
+    assert b"2 events" in body and b"&lt;case&gt;" in body
+    assert b"&lt;case&gt;" not in client.get("/workspace?inv=other").data

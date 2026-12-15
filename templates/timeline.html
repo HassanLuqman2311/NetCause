@@ -37,7 +37,7 @@
 <div class="card"><h3>Activity per {{ chart.unit }} (UTC)</h3>
 <div class="tl-chart">{% for b in chart.bars %}<a class="tl-col" href="{{ b.url }}" title="{{ b.label }}: {{ b.total }} events">{% if b.total %}<div class="tl-stack" style="height:{{ b.pct }}%">{% for p in b.parts %}<div class="seg b-{{ p.source }}" style="height:{{ p.share }}%"></div>{% endfor %}</div>{% endif %}</a>{% endfor %}</div>
 <div class="axis"><span>{{ chart.bars[0].label }}</span><span>{{ chart.bars[-1].label }}</span></div>
-<p class="muted" style="margin:8px 0 0;font-size:12px">{% for s in chart.sources %}<span class="badge b-{{ s }}">{{ s }}</span> {% endfor %}&middot; The chart ignores the anomaly filters. Click a bar to zoom.
+<p class="muted" style="margin:8px 0 0;font-size:12px">{% for s in chart.sources %}<span class="badge b-{{ s }}">{{ s }}</span> {% endfor %}&middot; The chart ignores the anomaly filters. Click a bar to zoom or drag across bars to select a period.
 {% if request.args.get('scale') == 'log' %}<a href="{{ url_for('timeline', **dict(args, scale='linear')) }}">Linear scale</a>{% else %}<a href="{{ url_for('timeline', **dict(args, scale='log')) }}">Logarithmic scale</a>{% endif %}</p></div>
 {% endif %}
 

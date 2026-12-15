@@ -72,3 +72,33 @@
     if (tr) select(tr);
   });
 })();
+
+
+// Keep click-to-zoom and keyboard navigation. Dragging joins adjacent time buckets.
+(() => {
+  const bars = Array.from(document.querySelectorAll('.tl-chart .tl-col'));
+  let start = -1, end = -1;
+  function paint() {
+    bars.forEach((b,i) => b.style.outline = start >= 0 && i >= Math.min(start,end) &&
+      i <= Math.max(start,end) ? '2px solid #0d9488' : '');
+  }
+  bars.forEach((bar, i) => {
+    bar.draggable = false;
+    bar.addEventListener('pointerdown', e => {
+      if (e.button === 0 && e.pointerType === 'mouse') start = end = i;
+    });
+    bar.addEventListener('pointerenter', () => {
+      if (start >= 0) { end = i; paint(); }
+    });
+  });
+  window.addEventListener('pointerup', e => {
+    if (start >= 0 && start !== end && e.target.closest?.('.tl-chart')) {
+      const url = new URL(bars[Math.min(start,end)].href);
+      url.searchParams.set('end',new URL(bars[Math.max(start,end)].href).searchParams.get('end'));
+      location.assign(url);
+    }
+    start = end = -1;
+    paint();
+  });
+  window.addEventListener('blur', () => { start = end = -1; paint(); });
+})();

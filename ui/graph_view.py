@@ -174,6 +174,8 @@ function showNode(id) {
     h += '<h5>Original record</h5><pre>' + esc(d.raw_evidence) + '</pre><div class="act">' + evLink(d.event_id);
     if (META.inv && d.source_ip) h += '<a href="' + ipUrl(d.source_ip) + '" target="_top">Load all relationships for ' + esc(d.source_ip) + '</a>';
     h += '</div>';
+    if (META.inv) h += '<a target="_top" href="/reconstruct?inv=' + encodeURIComponent(META.inv)
+      + '&seed=' + encodeURIComponent(d.event_id) + (META.run ? '&run=' + encodeURIComponent(META.run) : '') + '">Trace activity</a>';
     const rel = corr.filter(e => e.from === id || e.to === id).slice(0, 25);
     h += '<h5>Related events (' + rel.length + ')</h5><ul>' + (rel.map(e => { const o = e.from === id ? e.to : e.from;
       return '<li class="clk" data-node="' + esc(o) + '">' + catBadge(e.category) + ' <small>score ' + e.details.score + '</small>' + evRow(o).replace('<li class="clk" data-node="' + esc(o) + '">', '<div>').replace('</li>', '</div>') + '</li>'; }).join('') || '<li class="muted">No relationships</li>') + '</ul>';
@@ -249,6 +251,37 @@ $('q').addEventListener('keydown', ev => {
   if (hits.length) net.focus(hits[0].id, {scale:1, animation:{duration:300}});
 });
 
+// Highlight a directed path between two visible event nodes in the displayed graph.
+let originNode = null;
+const pathButton = document.createElement('button');
+pathButton.textContent = 'Start path';
+$('fit').after(pathButton);
+pathButton.onclick = () => {
+  if (!S.cur || !isEvent(byId[S.cur])) { D('<p>Select an event first.</p>'); return; }
+  if (!originNode) { originNode = S.cur; pathButton.textContent = 'Finish path'; return; }
+  const parent = new Map([[originNode, null]]), queue = [originNode], outgoing = new Map();
+  for (const edge of corr) {
+    if (edges.get(edge.id).hidden || nodes.get(edge.from).hidden || nodes.get(edge.to).hidden) continue;
+    if (!outgoing.has(edge.from)) outgoing.set(edge.from, []);
+    outgoing.get(edge.from).push(edge);
+  }
+  for (const id of queue) {
+    for (const edge of outgoing.get(id) || []) {
+      if (!parent.has(edge.to)) { parent.set(edge.to, edge); queue.push(edge.to); }
+    }
+  }
+  if (parent.has(S.cur)) {
+    const path = [S.cur], selected = [];
+    while (parent.get(path[0])) {
+      const edge = parent.get(path[0]);
+      selected.push(edge.id); path.unshift(edge.from);
+    }
+    net.setSelection({nodes:path,edges:selected},{highlightEdges:false});
+    highlight(path);
+    D('<h5>Shortest visible directed path</h5><ul>' + path.map(evRow).join('') + '</ul>');
+  } else D('<p>No directed path in the visible links.</p>');
+  originNode = null; pathButton.textContent = 'Start path';
+};
 /* toolbar */
 $('fit').onclick = fitVisible;
 $('zin').onclick = () => net.moveTo({scale:net.getScale() * 1.25, animation:{duration:200}});

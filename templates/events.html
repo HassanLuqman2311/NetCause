@@ -2,6 +2,9 @@
 {% from "base.html" import pager %}
 {% block body %}
 <h1>Events</h1>
+<form class="filters" method="post" action="{{ url_for('workspace',inv=inv) }}">
+<input type="hidden" name="filters" value="{{ request.query_string.decode('utf8','replace') }}">
+<input name="note" placeholder="Filter name" required><button name="kind" value="Filter">Save current filters</button></form>
 <p class="sub">{{ total }} matching events{% if total %}, showing {{ (page - 1) * size + 1 }} to {{ [page * size, total]|min }}{% endif %}. Select a row to inspect the original record.</p>
 <form method="get" class="card filterbox">
 <input type="hidden" name="inv" value="{{ inv }}">

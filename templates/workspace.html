@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block body %}
+<h1>Investigator workspace</h1>
+<div class="card">
+<h2>Entity profile</h2>
+<form class="filters"><input type="hidden" name="inv" value="{{ inv }}"><select name="field" aria-label="Entity type">
+{% for k in fields %}<option value="{{ k }}" {{ 'selected' if k==field }}>{{ k|capitalize }}</option>{% endfor %}</select>
+<input name="value" value="{{ value }}" placeholder="Exact IP, account or host" required><button>Explore</button></form>
+{% if stats %}<p>{{ stats.n }} events · {{ stats.first or 'No records' }} to {{ stats.last or '—' }} · {{ stats.sources or '' }}</p>
+<p>First 100 matching records. Trace opens the latest correlation run.</p>
+<table><tr><th>Time</th><th>Source</th><th>Addresses</th><th>Account</th><th>Activity</th><th>Path</th></tr>
+{% for r in rows %}<tr><td><a href="{{ url_for('event_detail',inv=inv,event_id=r.id) }}">{{ r.timestamp }}</a></td>
+<td>{{ r.source_type }}</td><td>{{ r.source_ip or '—' }} → {{ r.destination_ip or '—' }}</td><td>{{ r.username or '—' }}</td>
+<td>{{ r.description }}</td><td><a href="{{ url_for('reconstruct',inv=inv,seed=r.id,run=run) }}">Trace</a></td></tr>{% endfor %}</table>{% endif %}
+</div>
+<h2>Notes and findings</h2>
+<form class="filters" method="post"><select name="kind" aria-label="Entry type"><option>Note</option><option>Finding</option><option>Bookmark</option></select>
+<input name="event_id" type="number" placeholder="Event ID" value="{{ request.args.get('event_id','') }}">
+<input name="note" required placeholder="Investigator comment"><input name="tags" placeholder="Tags"><button>Save entry</button></form>
+<p>Latest 200 entries. Findings are investigator interpretations and appear in the case export.</p>
+{% for n in notes %}<article class="card"><b>{{ n.kind }}</b> · {{ n.created }} UTC · {{ n.tags }}
+{% if n.available %}<a href="{{ url_for('event_detail',inv=inv,event_id=n.event_id) }}">#{{ n.event_id }}</a>
+{% elif n.event_id %}Event {{ n.event_id }} unavailable{% endif %}
+{% if n.filters %}<a href="{{ n.filters }}">Open filter</a>{% endif %}<p>{{ n.note }}</p></article>{% endfor %}
+{% endblock %}

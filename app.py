@@ -445,6 +445,8 @@ from ui.reconstruction import register as register_reconstruction
 register_reconstruction(app)
 from ui.research import register as register_research
 register_research(app)
+from ui.workspace import register as register_workspace
+register_workspace(app)
 perf.install(app, DB_PATH)
 
 if __name__ == "__main__":
