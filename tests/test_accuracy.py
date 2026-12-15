@@ -217,3 +217,27 @@ def test_reused_transport_tuple_does_not_bridge_cotimed_observations():
     assert [(r["a_id"], r["b_id"]) for r in correlate(extended)] == [(1, 2), (3, 4)]
     events[1]["username"] = events[2]["username"] = "analyst"
     assert any("username" in r["matched"] for r in correlate(events))
+
+
+def test_repeated_responses_stop_at_next_start_and_do_not_cross_windows():
+    key = ("UDP", ("client", 50000), ("server", 53))
+    def event(i, t, src, full=True):
+        return dict(id=i, ts=t, source_type=src, event_type="record", source_ip="client",
+                    dst="server", username=None, ports=(50000, 53), key=key if full else None)
+    seq = [event(1, 0, "a"), event(2, 0, "b"), event(3, 2, "b"),
+           event(4, 4, "a"), event(5, 4, "b"), event(6, 5, "b")]
+    def links(rows, **kw):
+        return {(r["a_id"], r["b_id"]) for r in correlate(rows, **kw)}
+    expected = {(1, 2), (4, 5)}
+    assert links(seq, repeat_cap=0) == expected
+    assert links(seq) == expected | {(1, 3), (4, 6)}
+    assert links(seq, window_seconds=1) == expected | {(4, 6)}
+    assert links(seq, repeat_cap=1) == expected
+    assert not links(seq, weights={**WEIGHTS, "source_ip": 0, "flow_tuple": 0})
+    partial = [seq[0], event(2, .01, "b", False), event(3, .02, "b", False)]
+    assert links(partial) == {(1, 2), (1, 3)}
+    assert links(partial, repeat_cap=0) == {(1, 2)}
+    assert links(partial, pcap_host_window=0) == set()
+    assert links(partial+[event(4, 1, "c", False)]) == links(partial+[event(4, 1, "c", False)], repeat_cap=0)
+    assert links([dict(partial[0], username="alice"), partial[1], dict(partial[2], username="bob")]) == {(1, 2)}
+    assert [r["time_diff_seconds"] for r in correlate(partial)] == [.01, .02]

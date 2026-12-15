@@ -1,4 +1,4 @@
-"""Score RC5 and candidate gap classifications on identical in-memory data."""
+"""Score RC6 and candidate gap classifications on identical in-memory data."""
 import argparse
 import json
 import random
@@ -129,7 +129,7 @@ def evaluate(traces):
 
         modules = [frozen("timeintegrity"), timeintegrity]
         result = paired(modules, run, truth)
-        for module, version in zip(modules, ("rc5", "candidate")):
+        for module, version in zip(modules, ("rc6", "candidate")):
             found = run(module)
             result[version]["control_files_flagged"] = len({f for f, _, _ in found if f in controls})
             result[version]["by_kind"] = {k: [sum(t in found for t in truth if t[2] == k),
