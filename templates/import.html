@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block body %}
+<h1>Import evidence</h1>
+<p class="sub">Each file is hashed with SHA-256, checked for duplicates, identified, parsed and stored. The files you select are never modified.</p>
+
+<div class="card"><h3>Processing stages</h3>
+<ol class="stage">
+<li><b>Upload</b><br>The browser sends the file to the server. Progress is real.</li>
+<li><b>Hash</b><br>SHA-256 of the full file, kept as the integrity record.</li>
+<li><b>Duplicate check</b><br>Identical content in this investigation is skipped.</li>
+<li><b>Identify</b><br>The chosen parser, or auto-detection on the first 2,000 lines.</li>
+<li><b>Parse and store</b><br>Events are saved with file, line number and original text.</li></ol></div>
+
+<form id="impform" method="post" action="{{ url_for('import_page') }}" enctype="multipart/form-data" data-api="{{ url_for('api_import') }}" class="card">
+<div class="fgrid">
+<label>Investigation name<input name="inv_name" id="inv_name" value="{{ inv or 'Investigation-001' }}"></label>
+<label>Log source<select name="source" id="source"><option value="">auto-detect</option>{% for p in parsers %}<option>{{ p }}</option>{% endfor %}</select></label>
+<label>Year for syslog timestamps<input name="year" id="year" value="{{ year }}"></label>
+</div>
+<div id="drop" class="drop" tabindex="0" role="button" aria-label="Choose log files"><b>Drop log files here</b> or click to choose<br><small>Several files at once are fine. Files over 100 MB take a while to hash and parse.</small></div>
+<input type="file" id="files" multiple hidden>
+<ul id="flist" class="plain"></ul>
+<div class="filters"><button id="go" disabled>Import selected files</button><button type="button" class="btn ghost" id="clear">Clear list</button></div>
+<div id="pwrap" hidden><div class="progress" id="pbar"><div></div></div><div id="pstatus" class="muted"></div></div>
+<div id="results"></div>
+</form>
+<dialog id="confirm"><form method="dialog"><h3>Import evidence?</h3><p id="ctext"></p>
+<div class="filters"><button value="yes">Import</button><button class="btn ghost" value="no">Cancel</button></div></form></dialog>
+
+<div class="grid2">
+<div class="card"><h3>Supported formats</h3><table><tr><th>Source</th><th>What is read</th></tr>
+{% for p in parsers %}<tr><td><span class="badge b-{{ p }}">{{ p }}</span></td><td>{{ fmt_help.get(p, '') }}</td></tr>{% endfor %}</table>
+<p class="muted" style="font-size:12px;margin:8px 0 0">If auto-detect reports an unsupported format, choose the source manually. Auto-detect only inspects the first 2,000 lines.</p></div>
+<div class="card"><h3>Result meanings</h3><table>
+<tr><td>imported</td><td>Parsed and stored.</td></tr><tr><td>skipped duplicate</td><td>Same SHA-256 already stored for this investigation.</td></tr>
+<tr><td>unsupported</td><td>No parser recognised any line. Nothing stored.</td></tr><tr><td>empty</td><td>Zero-byte file.</td></tr>
+<tr><td>error</td><td>Parsing failed. The file's data is rolled back, so nothing partial is kept.</td></tr></table></div>
+</div>
+
+<div class="card"><h3>Evidence inventory and import history ({{ inventory|length }})</h3>
+{% if inventory %}<div class="scroll"><table><tr><th>Imported (UTC)</th><th>File</th><th>Source</th><th>Size</th><th>Lines</th><th>Events</th><th>Not parsed</th><th>SHA-256</th></tr>
+{% for f in inventory %}<tr><td class="mono">{{ f.imported_at }}</td><td title="{{ f.path }}">{{ f.filename }}</td><td><span class="badge b-{{ f.source_type }}">{{ f.source_type }}</span></td>
+<td>{{ (f.size_bytes / 1048576)|round(1) }} MB</td><td>{{ f.lines_total }}</td><td>{{ f.events_parsed }}</td><td>{{ f.lines_unrecognized }}</td><td class="mono" title="{{ f.sha256 }}">{{ f.sha256[:20] }}...</td></tr>{% endfor %}</table></div>
+{% else %}<p class="muted">Nothing imported into this investigation yet.</p>{% endif %}</div>
+
+{% if results %}<div class="card"><h3>Result of the last form upload</h3><table><tr><th>File</th><th>Status</th><th>Source</th><th>Events</th><th>Lines</th></tr>
+{% for r in results %}<tr><td>{{ r.path.replace('\\', '/').split('/')[-1] }}</td><td>{{ r.status }} {{ r.error or '' }}</td><td>{{ r.source_type or '' }}</td><td>{{ r.events or '' }}</td><td>{{ r.lines or '' }}</td></tr>{% endfor %}</table></div>{% endif %}
+<script src="{{ url_for('static', filename='import.js') }}"></script>
+{% endblock %}

@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% block body %}
+<h1>Investigation overview</h1>
+<p class="sub">{{ inv }}
+{% if stats['n'] %} &middot; {{ stats['n'] }} events from <span class="mono">{{ (stats['first'] or '')[:19].replace('T', ' ') }}</span> to <span class="mono">{{ (stats['last'] or '')[:19].replace('T', ' ') }}</span> (UTC){% endif %}</p>
+{% if request.args.get('error') %}<div class="note">{{ request.args.get('error') }}</div>{% endif %}
+
+<div class="stats">
+<div class="stat"><div class="k">Evidence files</div><div class="v">{{ files|length }}</div><div class="s">{{ unrecognized }} lines not parsed</div></div>
+<div class="stat"><div class="k">Normalized events</div><div class="v">{{ stats['n'] }}</div><div class="s">{{ cov|length }} log sources</div></div>
+<div class="stat"><div class="k">Relationships</div><div class="v">{{ rel_total }}</div><div class="s">{{ 'run ' ~ run_id if run_id else 'no run yet' }}</div></div>
+<div class="stat"><div class="k">Questions evaluated</div><div class="v">{{ items|length }}</div><div class="s">{{ summary['Supported'] }} supported</div></div>
+<div class="stat"><div class="k">Partially supported</div><div class="v">{{ summary['Partially supported'] }}</div><div class="s">key information missing</div></div>
+<div class="stat"><div class="k">Unsupported</div><div class="v">{{ summary['Unsupported'] }}</div><div class="s">logs cannot answer</div></div>
+</div>
+
+<div class="links">
+<a class="btn" href="{{ url_for('events', inv=inv) }}">Events</a>
+<a class="btn ghost" href="{{ url_for('timeline', inv=inv) }}">Timeline</a>
+<a class="btn ghost" href="{{ url_for('graph', inv=inv) }}">Graph</a>
+<a class="btn ghost" href="{{ url_for('sufficiency', inv=inv) }}">Sufficiency</a>
+<a class="btn ghost" href="{{ url_for('visibility_page', inv=inv) }}">Visibility</a>
+<a class="btn ghost" href="{{ url_for('missing_page', inv=inv) }}">Missing evidence</a>
+<a class="btn ghost" href="{{ url_for('report_page', inv=inv) }}">Report</a>
+</div>
+
+<div class="card"><h3>Event activity per {{ unit }} (UTC)</h3>
+{% if hours %}<div class="chart">{% for h in hours %}<div class="col" title="{{ h.label }}: {{ h.n }} events" style="height:{{ h.pct }}%"></div>{% endfor %}</div>
+<div class="axis"><span>{{ hours[0].label }}</span><span>{{ hours[-1].label }}</span></div>
+<p class="muted" style="margin:8px 0 0;font-size:12px">Bar height is linear, so one very busy {{ unit }} (for example a directory scan) can flatten the rest.</p>
+{% else %}<p class="muted">No events imported yet.</p>{% endif %}</div>
+
+<div class="grid2">
+<div class="card"><h3>Events by source</h3>
+{% for c in cov %}<div class="row-bar"><span><span class="badge b-{{ c.source }}">{{ c.source }}</span></span><span>{{ c.events }}</span>
+<div><div class="bar b-{{ c.source }}" style="width:{{ [(c.events / maxn * 100)|round, 1]|max }}%"></div></div></div>{% endfor %}</div>
+
+<div class="card"><h3>Relationships{% if run_id %} (run {{ run_id }}){% endif %}</h3>
+{% if rel_cats %}<table><tr><th>Category</th><th>Count</th><th>Meaning</th></tr>
+{% for k, n in rel_cats.items() %}<tr><td>{{ k }}</td><td>{{ n }}</td><td>{{ cat_notes.get(k, '') }}</td></tr>{% endfor %}</table>
+<p class="muted" style="font-size:12px;margin:8px 0 0">Scores rank relationships. They are not probabilities of causality.</p>
+{% elif run_id %}<p class="muted">No relationships in this run. Check the selected dates and sources.</p>
+{% else %}<p class="muted">No correlation run yet. Use the form below.</p>{% endif %}</div>
+</div>
+
+<div class="card"><h3>Evidence coverage</h3>
+<table><tr><th>Source</th><th>Files</th><th>Events</th><th>First event (UTC)</th><th>Last event (UTC)</th><th>Events with assumed timezone</th></tr>
+{% for c in cov %}<tr><td><span class="badge b-{{ c.source }}">{{ c.source }}</span></td><td>{{ c.files }}</td><td>{{ c.events }}</td>
+<td class="mono">{{ (c.first or '')[:19].replace('T', ' ') }}</td><td class="mono">{{ (c.last or '')[:19].replace('T', ' ') }}</td><td>{{ c.tz }}</td></tr>{% endfor %}</table></div>
+
+<div class="card"><h3>Evidence gaps (from the answerability rules)</h3>
+{% set gaps = items|rejectattr('status', 'equalto', 'Supported')|list %}
+{% if gaps %}<table><tr><th>Question</th><th>Result</th><th>Why</th></tr>
+{% for i in gaps %}<tr><td>{{ i.question }}</td><td><span class="pill {{ 'part' if i.status == 'Partially supported' else 'no' }}">{{ i.status }}</span></td><td>{{ i.missing }}</td></tr>{% endfor %}</table>
+{% else %}<p class="muted">Every evaluated question is supported.</p>{% endif %}
+<p style="margin:10px 0 0"><a href="{{ url_for('sufficiency', inv=inv, run=run_id) }}">Open the full assessment</a> &middot; <a href="{{ url_for('missing_page', inv=inv, run=run_id) }}">Missing evidence analysis</a></p></div>
+
+<div class="card"><h3>Run correlation</h3>
+{% if active_job %}<p class="note">Correlation in progress. <a href="{{ url_for('correlation_progress', inv=inv, token=active_job) }}">View progress or cancel</a></p>{% endif %}
+<form method="post" action="{{ url_for('correlate_route') }}" class="filters">
+<input type="hidden" name="inv" value="{{ inv }}">
+<input type="hidden" name="select_sources" value="1">
+Window <select name="window"><option value="60">1 min</option><option value="300" selected>5 min</option><option value="900">15 min</option><option value="1800">30 min</option></select>
+<input name="start" placeholder="scope start 2022-01-18 11:58"><input name="end" placeholder="scope end 2022-01-18 12:10">
+{% for c in cov %}<label><input type="checkbox" name="sources" value="{{ c.source }}" checked> {{ c.source }}</label>{% endfor %}
+<label><input type="checkbox" name="fresh" value="1"> Force a new run</label>
+<button>Run</button></form>
+<p class="muted" style="margin:0">Matching completed runs are reused unless you force a new run. Large investigations need a start and end. Type full times such as 2022-01-18 12:10 in both boxes.</p>
+{% if runs %}<table style="margin-top:12px"><tr><th>Run</th><th>Created</th><th>Window</th><th>Scope</th><th>Events</th><th>Relationships</th><th></th></tr>
+{% for r in runs %}<tr><td>{{ r.id }}</td><td>{{ r.created_at }}</td><td>{{ r.window_seconds }}s</td>
+<td class="mono">{{ r.scope_start or 'all' }} to {{ r.scope_end or 'all' }}</td><td>{{ r.events_in_scope }}</td><td>{{ r.relationships }}</td>
+<td><a href="{{ url_for('timeline', inv=inv, run=r.id, linked=1) }}">timeline</a> &middot; <a href="{{ url_for('graph', inv=inv, run=r.id) }}">graph</a></td></tr>{% endfor %}</table>{% endif %}</div>
+
+<div class="card"><details><summary>Evidence files and integrity hashes ({{ files|length }})</summary>
+<table style="margin-top:10px"><tr><th>File</th><th>Source</th><th>SHA-256</th><th>Lines</th><th>Events</th><th>Unrecognized</th></tr>
+{% for f in files %}<tr><td>{{ f['filename'] }}</td><td>{{ f['source_type'] }}</td><td class="mono" title="{{ f['sha256'] }}">{{ f['sha256'][:24] }}...</td>
+<td>{{ f['lines_total'] }}</td><td>{{ f['events_parsed'] }}</td><td>{{ f['lines_unrecognized'] }}</td></tr>{% endfor %}</table></details></div>
+{% endblock %}

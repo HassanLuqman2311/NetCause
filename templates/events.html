@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% from "base.html" import pager %}
+{% block body %}
+<h1>Events</h1>
+<p class="sub">{{ total }} matching events{% if total %}, showing {{ (page - 1) * size + 1 }} to {{ [page * size, total]|min }}{% endif %}. Select a row to inspect the original record.</p>
+<form method="get" class="card filterbox">
+<input type="hidden" name="inv" value="{{ inv }}">
+<div class="fgrid">
+<label>Search description<input name="q" value="{{ request.args.get('q', '') }}" placeholder="text in description"></label>
+<label>Event type<select name="etype"><option value="">all</option>{% for t in etypes %}<option {{ 'selected' if request.args.get('etype') == t }}>{{ t }}</option>{% endfor %}</select></label>
+<label>IP address<input name="ip" value="{{ request.args.get('ip', '') }}" placeholder="source or destination"></label>
+<label>Username<input name="user" value="{{ request.args.get('user', '') }}"></label>
+<label>From (UTC)<input name="start" value="{{ request.args.get('start', '') }}" placeholder="2022-01-18 11:58"></label>
+<label>To (UTC)<input name="end" value="{{ request.args.get('end', '') }}" placeholder="2022-01-18 12:10"></label>
+<label>Correlation run<select name="run">{% for r in runs %}<option value="{{ r.id }}" {{ 'selected' if run_id == r.id }}>run {{ r.id }} ({{ r.window_seconds }}s)</option>{% endfor %}</select></label>
+<label>Rows per page<select name="size">{% for s in (25, 50, 100, 200) %}<option {{ 'selected' if size == s }}>{{ s }}</option>{% endfor %}</select></label>
+</div>
+<div class="filters"><b>Sources</b>
+{% for s in sources %}<label class="opt"><input type="checkbox" name="source" value="{{ s }}" {{ 'checked' if s in sel_sources }}><span class="badge b-{{ s }}">{{ s }}</span></label>{% endfor %}
+<label class="opt"><input type="checkbox" name="linked" value="1" {{ 'checked' if request.args.get('linked') }}> only events with relationships (selected run)</label>
+<button>Apply</button><a class="btn ghost" href="{{ url_for('events', inv=inv) }}">Reset</a></div>
+</form>
+{% if events %}
+<div class="split"><div>
+<table><thead><tr><th>Time (UTC)</th><th>Source</th><th>Type</th><th>IP</th><th>User</th><th>Description</th></tr></thead><tbody>
+{% for e in events %}<tr data-id="{{ e.id }}" tabindex="0">
+<td class="mono">{{ e.timestamp[:19].replace('T', ' ') }}{% if e.tz_assumed %}<span class="flag" title="No timezone in the source log. UTC assumed.">TZ</span>{% endif %}</td>
+<td><span class="badge b-{{ e.source_type }}">{{ e.source_type }}</span></td><td>{{ e.event_type }}</td>
+<td>{{ e.source_ip or '' }}</td><td>{{ e.username or '' }}</td><td title="{{ e.description }}">{{ e.description[:100] }}</td></tr>{% endfor %}
+</tbody></table>
+{{ pager('events', args, page, pages) }}
+</div>
+<aside id="panel" class="panel" data-inv="{{ inv }}" data-run="{{ run_id or '' }}"><p class="muted">Select an event to see its normalized fields, original record, provenance and relationships.</p></aside></div>
+{% else %}<div class="card empty"><b>No events match these filters.</b><p>Widen the time range, clear a filter, or <a href="{{ url_for('events', inv=inv) }}">reset</a>.</p></div>{% endif %}
+<script src="{{ url_for('static', filename='netcause.js') }}"></script>
+{% endblock %}

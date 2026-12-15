@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block body %}
+<h1>Correlation</h1>
+<p class="sub">{{ inv }} &middot; {{ job.options.window_seconds }} second window</p>
+<div class="card" id="correlation-job" data-status="{{ status_url }}">
+<h2 id="stage" role="status">{{ job.stage }}</h2>
+<progress id="bar" aria-label="Estimated progress" style="width:100%;accent-color:var(--accent)" max="100" value="{{ job.percent }}"></progress>
+<p id="details">{{ job.percent }}% &middot; {{ job.elapsed }}s elapsed</p>
+<form action="{{ cancel_url }}" method="post" id="cancel-job" {% if job.state != 'running' or job.percent >= 99 %}hidden{% endif %}>
+<button>Cancel</button></form>
+<p class="muted" id="connection"></p>
+<a href="{{ url_for('overview', inv=inv) }}">Return to overview</a>
+<noscript><p>Refresh this page for the latest progress.</p></noscript>
+</div>
+{% if job.state == 'running' %}<script src="{{ url_for('static', filename='correlation.js') }}"></script>{% endif %}
+{% endblock %}

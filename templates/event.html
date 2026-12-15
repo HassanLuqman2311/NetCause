@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block body %}
+<h1>Event {{ ev.id }}</h1>
+<p class="sub"><a href="javascript:history.back()">Back</a></p>
+<div class="card"><table>
+<tr><th>Timestamp (UTC)</th><td class="mono">{{ ev.timestamp }}{% if ev.tz_assumed %} (no timezone in the source log, UTC assumed){% endif %}</td></tr>
+<tr><th>Source</th><td>{{ ev.source_type }}</td></tr><tr><th>Event type</th><td>{{ ev.event_type }}</td></tr>
+<tr><th>Source IP</th><td>{{ ev.source_ip or '' }}</td></tr><tr><th>Destination IP</th><td>{{ ev.destination_ip or '' }}</td></tr>
+<tr><th>Username</th><td>{{ ev.username or '' }}</td></tr><tr><th>Host</th><td>{{ ev.host or '' }}</td></tr>
+<tr><th>Description</th><td>{{ ev.description }}</td></tr>
+<tr><th>Evidence file</th><td class="mono">{{ ev.source_file }} (line {{ ev.source_line }})</td></tr>
+<tr><th>File SHA-256</th><td class="mono">{{ ev.file_sha256 }}</td></tr></table></div>
+<h3>Original evidence</h3><pre>{{ ev.raw_evidence }}</pre>
+{% if extra_text %}<h3>Parsed fields</h3><pre>{{ extra_text }}</pre>{% endif %}
+<h3>Relationships{% if run_id %} (run {{ run_id }}){% endif %}</h3>
+{% if links %}<table><tr><th>Direction</th><th>Other event</th><th>Category</th><th>Score</th><th>Gap</th><th>Why</th></tr>
+{% for l in links %}<tr><td>{{ l.direction }}</td>
+<td><a href="{{ url_for('event_detail', event_id=l.other_id, inv=inv, run=run_id) }}">{{ l.other_id }}</a>
+<span class="badge b-{{ l.source_type }}">{{ l.source_type }}</span> {{ l.description[:70] }}</td>
+<td>{{ l.category }}</td><td>{{ l.score }}</td><td>{{ l.time_diff_seconds|round|int }}s</td><td>{{ l.reason }}</td></tr>{% endfor %}</table>
+{% else %}<p>No relationships recorded for this event.</p>{% endif %}
+{% endblock %}

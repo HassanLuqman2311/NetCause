@@ -1,0 +1,80 @@
+{% macro icon(n) %}<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+{% if n == 'home' %}<path d="M3 11l9-8 9 8v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/>
+{% elif n == 'list' %}<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>
+{% elif n == 'clock' %}<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>
+{% elif n == 'graph' %}<circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="8" r="2.5"/><circle cx="12" cy="18" r="2.5"/><path d="M8 7l8 1M7 8l4 8M17 10l-4 6"/>
+{% elif n == 'upload' %}<path d="M12 16V4M7 9l5-5 5 5M4 20h16"/>
+{% elif n == 'check' %}<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/>
+{% elif n == 'file' %}<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5M9 13h6M9 17h6"/>
+{% elif n == 'eye' %}<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>
+{% elif n == 'alert' %}<path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18h.01"/>
+{% endif %}</svg>{% endmacro %}
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NetCause</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='netcause.css') }}">
+</head><body>
+<div class="shell">
+<aside class="side">
+<div class="brand">NetCause<small>Incident reconstruction</small></div>
+<nav>
+<div class="nav-group">Investigation</div>
+<a class="nav-item {{ 'active' if request.endpoint == 'overview' }}" href="{{ url_for('overview', inv=inv) }}">{{ icon('home') }}Overview</a>
+<div class="nav-group">Evidence</div>
+<a class="nav-item {{ 'active' if request.endpoint in ('events', 'event_detail') }}" href="{{ url_for('events', inv=inv) }}">{{ icon('list') }}Events</a>
+<a class="nav-item {{ 'active' if request.endpoint == 'timeline' }}" href="{{ url_for('timeline', inv=inv) }}">{{ icon('clock') }}Timeline</a>
+<a class="nav-item {{ 'active' if request.endpoint == 'import_page' }}" href="{{ url_for('import_page', inv=inv) }}">{{ icon('upload') }}Import</a>
+<div class="nav-group">Analysis</div>
+<a class="nav-item {{ 'active' if request.endpoint in ('graph', 'graph_frame') }}" href="{{ url_for('graph', inv=inv) }}">{{ icon('graph') }}Graph</a>
+<a class="nav-item {{ 'active' if request.endpoint == 'sufficiency' }}" href="{{ url_for('sufficiency', inv=inv) }}">{{ icon('check') }}Sufficiency</a>
+<a class="nav-item {{ 'active' if request.endpoint in ('visibility_page', 'visibility_export') }}" href="{{ url_for('visibility_page', inv=inv) }}">{{ icon('eye') }}Visibility</a>
+<a class="nav-item {{ 'active' if request.endpoint == 'missing_page' }}" href="{{ url_for('missing_page', inv=inv) }}">{{ icon('alert') }}Missing evidence</a>
+<a class="nav-item {{ 'active' if request.endpoint in ('integrity_page', 'integrity_run', 'integrity_export') }}" href="{{ url_for('integrity_page', inv=inv) }}">{{ icon('clock') }}Time integrity</a>
+<div class="nav-group">Output</div>
+<a class="nav-item {{ 'active' if request.endpoint in ('report_page', 'report_download') }}" href="{{ url_for('report_page', inv=inv) }}">{{ icon('file') }}Report</a>
+</nav>
+</aside>
+<div class="content">
+<div class="topbar">
+{% if inv %}
+<span class="chip"><b>{{ inv }}</b></span>
+<span class="chip">ID {{ inv_id }}</span>
+<span class="chip">Run {{ ctx_run or 'none' }}</span>
+{% for s in ctx_sources %}<span class="badge b-{{ s }}">{{ s }}</span>{% endfor %}
+{% endif %}
+<span class="grow"></span>
+<form method="get" action="{{ request.path }}" style="margin:0">
+<select name="inv" onchange="this.form.submit()" aria-label="Investigation">
+{% for i in invs %}<option {{ 'selected' if i['name'] == inv }}>{{ i['name'] }}</option>{% endfor %}
+</select></form>
+</div>
+<main>{% block body %}{% endblock %}</main>
+</div></div></body></html>
+
+{% macro filter_form(action, f, sources, inv, runs=none) %}
+<form method="get" action="{{ action }}" class="filters">
+<input type="hidden" name="inv" value="{{ inv }}">
+<select name="source"><option value="">all sources</option>
+{% for s in sources %}<option {{ 'selected' if f.get('source') == s }}>{{ s }}</option>{% endfor %}</select>
+<input name="ip" placeholder="IP" value="{{ f.get('ip', '') }}">
+<input name="user" placeholder="username" value="{{ f.get('user', '') }}">
+<input name="etype" placeholder="event type" value="{{ f.get('etype', '') }}">
+<input name="q" placeholder="text in description" value="{{ f.get('q', '') }}">
+<input name="start" placeholder="start 2022-01-15 06:00" value="{{ f.get('start', '') }}">
+<input name="end" placeholder="end" value="{{ f.get('end', '') }}">
+{% if runs is not none %}
+<select name="run">{% for r in runs %}<option value="{{ r.id }}" {{ 'selected' if f.get('run') == r.id|string }}>run {{ r.id }} ({{ r.window_seconds }}s)</option>{% endfor %}</select>
+<label><input type="checkbox" name="linked" value="1" {{ 'checked' if f.get('linked') }}> only linked events</label>
+{% endif %}
+<button>Filter</button></form>
+{% endmacro %}
+
+{% macro pager(endpoint, args, page, pages) %}
+{% if pages > 1 %}<nav class="pager" aria-label="Pagination">
+{% if page > 1 %}<a class="btn ghost" href="{{ url_for(endpoint, **dict(args, page=1)) }}">First</a>
+<a class="btn ghost" href="{{ url_for(endpoint, **dict(args, page=page - 1)) }}">Previous</a>{% endif %}
+<span class="muted">Page {{ page }} of {{ pages }}</span>
+{% if page < pages %}<a class="btn ghost" href="{{ url_for(endpoint, **dict(args, page=page + 1)) }}">Next</a>
+<a class="btn ghost" href="{{ url_for(endpoint, **dict(args, page=pages)) }}">Last</a>{% endif %}
+</nav>{% endif %}
+{% endmacro %}

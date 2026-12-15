@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block body %}
+<h1>Forensic report</h1>
+<p class="sub">Choose a scope and sections, preview the report, then export it. The preview and the exports are built by the same code from the same data.</p>
+{% if request.args.get('error') %}<div class="errbox">{{ request.args.get('error') }}</div>{% endif %}
+<form method="get" class="card filterbox"><input type="hidden" name="inv" value="{{ inv }}"><input type="hidden" name="cfg" value="1">
+<div class="fgrid">
+<label>Correlation run<select name="run">{% for r in runs %}<option value="{{ r.id }}" {{ 'selected' if run_id == r.id }}>run {{ r.id }} ({{ r.window_seconds }}s, {{ r.relationships }} links)</option>{% endfor %}</select></label>
+<label>Scope from (UTC)<input name="start" value="{{ request.args.get('start', '') }}" placeholder="2022-01-18 11:58"></label>
+<label>Scope to (UTC)<input name="end" value="{{ request.args.get('end', '') }}" placeholder="2022-01-18 12:10"></label></div>
+<div class="filters"><b>Sections</b>
+{% for key, label in sections %}<label class="opt"><input type="checkbox" name="sec" value="{{ key }}" {{ 'checked' if key in sel }}> {{ label }}</label>{% endfor %}
+<span class="muted">Header, summary and limitations are always included.</span></div>
+<div class="filters">
+<button name="preview" value="1" formaction="{{ url_for('report_page') }}">Preview</button>
+<button class="btn ghost" name="fmt" value="pdf" formaction="{{ url_for('report_download') }}">Download PDF</button>
+<button class="btn ghost" name="fmt" value="json" formaction="{{ url_for('report_download') }}">Download JSON</button></div>
+<p class="muted" style="margin:0">Scope times limit the timeline and the answerability. The relationship list comes from the selected run. The report uses the words correlated and associated, never proven.</p>
+</form>
+
+{% if report %}<div class="preview">
+<h1>NetCause forensic report</h1>
+<table>
+<tr><th>Investigation</th><td>{{ report.investigation }} (ID {{ report.investigation_id }})</td></tr>
+<tr><th>Generated (UTC)</th><td>{{ report.generated_at_utc }}</td></tr>
+<tr><th>Scope</th><td class="mono">{{ report.scope.start or 'all' }} to {{ report.scope.end or 'all' }}</td></tr>
+<tr><th>Events processed</th><td>{{ report.events_total }} ({% for s, n in report.events_by_source.items() %}{{ s }} {{ n }}{{ ', ' if not loop.last }}{% endfor %})</td></tr>
+{% if report.correlation_run %}<tr><th>Correlation run</th><td>Run {{ report.correlation_run.id }}: window {{ report.correlation_run.window_seconds }} s, {{ report.correlation_run.events_in_scope }} events in scope, {{ report.correlation_run.relationships }} relationships ({% for c, n in report.relationships_by_category.items() %}{{ c }} {{ n }}{{ ', ' if not loop.last }}{% endfor %})</td></tr>{% endif %}
+</table>
+
+{% if 'answerability' in sel %}<h2>Answerability</h2>
+<p>{{ report.sufficiency_summary['Supported'] }} supported, {{ report.sufficiency_summary['Partially supported'] }} partially supported, {{ report.sufficiency_summary['Unsupported'] }} unsupported.</p>
+<table><tr><th>Question</th><th>Result</th><th>Evidence</th><th>Limit</th></tr>
+{% for i in report.sufficiency %}<tr><td>{{ i.question }}</td><td>{{ i.status }}</td><td>{{ i.evidence }}</td><td>{{ i.missing }}</td></tr>{% endfor %}</table>{% endif %}
+
+{% if 'relationships' in sel %}<h2>Relationships (highest scores first)</h2>
+{% if report.top_relationships %}<table><tr><th>Category</th><th>Score</th><th>Gap</th><th>From</th><th>To</th><th>Reason</th></tr>
+{% for r in report.top_relationships %}<tr><td>{{ r.category }}</td><td>{{ r.score }}</td><td>{{ r.time_diff_seconds|round|int }}s</td>
+<td><a href="{{ url_for('event_detail', event_id=r.event_a_id, inv=inv, run=run_id) }}">#{{ r.event_a_id }}</a> {{ r.a_desc[:50] }}</td>
+<td><a href="{{ url_for('event_detail', event_id=r.event_b_id, inv=inv, run=run_id) }}">#{{ r.event_b_id }}</a> {{ r.b_desc[:50] }}</td><td>{{ r.reason }}</td></tr>{% endfor %}</table>
+{% else %}<p class="muted">No relationships for the selected run.</p>{% endif %}{% endif %}
+
+{% if 'timeline' in sel %}<h2>Timeline of linked events</h2>
+{% if report.timeline %}<table><tr><th>Time (UTC)</th><th>Source</th><th>Event</th><th>Provenance</th></tr>
+{% for e in report.timeline %}<tr><td class="mono">{{ e.timestamp_utc[:19].replace('T', ' ') }}</td><td>{{ e.source }}</td>
+<td><a href="{{ url_for('event_detail', event_id=e.event_id, inv=inv, run=run_id) }}">#{{ e.event_id }}</a> {{ e.description[:80] }}</td>
+<td class="mono">{{ e.evidence_file }} line {{ e.line }}<br>sha256 {{ e.file_sha256[:16] }}...</td></tr>{% endfor %}</table>
+{% else %}<p class="muted">No linked events in this scope.</p>{% endif %}{% endif %}
+
+{% if 'missing' in sel %}<h2>Missing evidence</h2>
+{% if report.missing_evidence %}<ul>{% for l in report.missing_evidence %}<li>{{ l }}</li>{% endfor %}</ul>{% else %}<p class="muted">No limitations found in this scope.</p>{% endif %}{% endif %}
+
+{% if 'inventory' in sel %}<h2>Evidence inventory and integrity hashes</h2>
+<details><summary>{{ report.evidence_files|length }} file(s)</summary>
+<table><tr><th>File</th><th>Source</th><th>SHA-256</th><th>Events</th></tr>
+{% for f in report.evidence_files %}<tr><td>{{ f.filename }}</td><td>{{ f.source_type }}</td><td class="mono">{{ f.sha256 }}</td><td>{{ f.events_parsed }}</td></tr>{% endfor %}</table></details>{% endif %}
+
+<h2>Limitations</h2><ul>{% for l in report.limitations %}<li>{{ l }}</li>{% endfor %}</ul>
+<h2>Provenance</h2><p>Every event keeps its original log line, source file, line number and the SHA-256 of the file it came from. Open any linked event to see them.</p>
+</div>{% endif %}
+{% endblock %}

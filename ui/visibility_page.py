@@ -1,4 +1,4 @@
-"""Evidence Visibility page. register() replaces the earlier Visibility page."""
+"""Evidence Visibility page."""
 import json
 
 from flask import Response, g, jsonify, redirect, render_template, request, url_for
@@ -8,107 +8,6 @@ from core import visibility as vz
 from core.timeutil import to_bound
 from database import db
 from core import perf
-TEMPLATE = """{% extends "base.html" %}
-{% block body %}
-{% set st = {'present_not_extracted': ['part', 'In raw evidence, not extracted'],'observed': ['ok', 'Observed'], 'partial': ['part', 'Partial'], 'absent': ['no', 'Absent'], 'not_applicable': ['known', 'Not applicable'], 'unavailable': ['unx', 'Unavailable']} %}
-{% set cs = {'Supported': 'ok', 'Partially supported': 'part', 'Unsupported': 'no', 'Unavailable': 'unx'} %}
-{% set prof = rpt.profiles[rpt.selected] %}
-<h1>Evidence abstraction and forensic visibility</h1>
-<p class="sub">What each kind of evidence lets an investigator see, measured on the events stored for this investigation. An attribute is <b>observed</b> only when stored events carry a value. Values NetCause could only guess (a service from a port number) are never counted. Absent means the stored events lack it. It does not show the original system did not record it.</p>
-{% if scope_note %}<div class="note">{{ scope_note }}</div>{% endif %}
-{% if request.args.get('error') %}<div class="errbox">{{ request.args.get('error') }}</div>{% endif %}
-{% for n in rpt.notes %}<div class="note">{{ n }}</div>{% endfor %}
-
-<form method="get" class="card filterbox"><input type="hidden" name="inv" value="{{ inv }}">
-<div class="fgrid">
-<label>Evidence representation<select name="rep">{% for r in rpt.reps %}<option value="{{ r.id }}" {{ 'selected' if rpt.selected == r.id }} {{ 'disabled' if not r.available }}>{{ r.label }}{{ ' (' ~ r.events ~ ' events)' if r.available else ' (unavailable)' }}</option>{% endfor %}</select></label>
-<label>From (UTC)<input name="start" value="{{ request.args.get('start', '') }}" placeholder="2023-01-05 22:51"></label>
-<label>To (UTC)<input name="end" value="{{ request.args.get('end', '') }}" placeholder="2023-01-05 22:56"></label></div>
-<div class="filters"><button>Analyse</button>
-<a class="btn ghost" href="{{ url_for('visibility_export', inv=inv, rep=rpt.selected, start=request.args.get('start'), end=request.args.get('end')) }}">Export evaluation (JSON)</a></div></form>
-
-<div class="stats">
-<div class="stat"><div class="k">Events in representation</div><div class="v">{{ prof.events }}</div></div>
-<div class="stat"><div class="k">Attributes observed</div><div class="v">{{ rpt.attr_counts.observed }}</div><div class="s">{{ rpt.attr_counts.partial }} partial, {{ rpt.attr_counts.absent }} absent, {{ rpt.attr_counts.not_applicable }} not applicable</div></div>
-<div class="stat"><div class="k">Capabilities supported</div><div class="v">{{ rpt.cap_summary.counts['Supported'] }}</div><div class="s">of {{ rpt.cap_summary.total }}</div></div>
-<div class="stat"><div class="k">Partially supported</div><div class="v">{{ rpt.cap_summary.counts['Partially supported'] }}</div></div>
-<div class="stat"><div class="k">Unsupported</div><div class="v">{{ rpt.cap_summary.counts['Unsupported'] }}</div></div>
-<div class="stat"><div class="k">Visibility index</div><div class="v">{{ rpt.cap_summary.index }}</div><div class="s">0 to 100, not a probability</div></div></div>
-
-<div class="card"><h3>Evidence representations</h3>
-<table><tr><th>Representation</th><th>Status</th><th>Events</th><th>Note</th></tr>
-{% for r in rpt.reps %}<tr><td>{{ r.label }}</td><td><span class="pill {{ 'ok' if r.available else 'unx' }}">{{ 'Available' if r.available else 'Unavailable' }}</span></td><td>{{ r.events }}</td><td>{{ r.reason }}</td></tr>{% endfor %}
-<tr><td>Aggregated network telemetry</td><td><span class="pill unx">Experiment only</span></td><td></td><td>Derived from flow records inside the experiment below. It is not imported evidence.</td></tr></table>
-<p class="muted" style="font-size:12px;margin:8px 0 0">Packet-capture representations hold decoded flow, DNS and HTTP events. Raw packets and payloads are not stored. Different representations do not carry the same attributes, so compare them below.</p></div>
-
-<div class="card"><h3>Attribute inventory: {{ (rpt.reps|selectattr('id', 'equalto', rpt.selected)|first).label }}</h3>
-<p class="muted" style="margin-top:0">Observed means at least {{ (rpt.threshold * 100)|int }}% of one record type carries a value. Not applicable means the evidence type does not record the attribute by design (a declared assumption, see the methodology).</p>
-<table><tr><th>Attribute</th><th>Group</th><th>State</th><th>Best coverage</th><th>Where it appears (record type, coverage)</th></tr>
-{% for a in rpt.attributes %}{% set at = prof.attributes[a.id] %}<tr><td>{{ a.label }}</td><td>{{ a.group }}</td><td><span class="pill {{ st[at.status][0] }}">{{ st[at.status][1] }}</span></td>
-<td>{{ (at.coverage * 100)|round(1) }}%</td><td>{% for w in at.where[:5] %}{{ w.group }} {{ (w.coverage * 100)|round(1) }}%{{ ', ' if not loop.last }}{% endfor %}</td></tr>{% endfor %}</table></div>
-
-<div class="card"><h3>Attribute matrix across representations</h3>
-<div class="cap"><table class="mx"><tr><th>Attribute</th>{% for r in rpt.reps if r.available %}<th>{{ r.label }}</th>{% endfor %}</tr>
-{% for a in rpt.attributes %}<tr><td>{{ a.label }}</td>{% for r in rpt.reps if r.available %}{% set at = rpt.profiles[r.id].attributes[a.id] %}<td><span class="pill {{ st[at.status][0] }}" title="{{ (at.coverage * 100)|round(1) }}% of the best record type">{{ st[at.status][1] }}</span></td>{% endfor %}</tr>{% endfor %}</table></div></div>
-
-<div class="card"><h3>Forensic visibility matrix: {{ (rpt.reps|selectattr('id', 'equalto', rpt.selected)|first).label }}</h3>
-<p class="muted" style="margin-top:0">Each capability needs all of its required attributes. Supported: all observed. Partially supported: some observed or partial. Unsupported: none. Supporting attributes add context and do not change the status.</p>
-<div class="scroll"><table><tr><th>Capability</th><th>Required attributes</th><th>Available</th><th>Missing</th><th>Status</th><th>Explanation</th></tr>
-{% for c in rpt.capabilities %}<tr><td><b>{{ c.label }}</b><div class="muted">{{ c.question }}</div>{% if c.answerability %}<div class="muted"><a href="{{ url_for('sufficiency', inv=inv) }}">Sufficiency {{ c.answerability }}</a></div>{% endif %}</td>
-<td>{% for d in c.required %}<div>{{ d.label }}</div>{% endfor %}</td>
-<td>{% for d in c.available %}<div>{{ d.label }}</div>{% endfor %}{% for d in c.partial %}<div>{{ d.label }} (partial)</div>{% endfor %}</td>
-<td>{% for d in c.missing %}<div>{{ d.label }}</div>{% endfor %}</td>
-<td><span class="pill {{ cs[c.status] }}">{{ c.status }}</span></td><td>{{ c.explanation }}</td></tr>{% endfor %}</table></div></div>
-
-<div class="card"><h3>Investigative capability coverage by representation</h3>
-<div class="cap"><table class="mx"><tr><th>Capability</th>{% for rid in rpt.grid_reps %}<th>{{ (rpt.reps|selectattr('id', 'equalto', rid)|first).label }}</th>{% endfor %}</tr>
-{% for g in rpt.cap_grid %}<tr><td>{{ g.label }}</td>{% for rid in rpt.grid_reps %}<td><span class="pill {{ cs[g.cells[rid]] }}">{{ g.cells[rid] }}</span></td>{% endfor %}</tr>{% endfor %}</table></div>
-<p class="muted" style="font-size:12px;margin:8px 0 0">For a representation with several record types (a capture has flows, DNS and HTTP records), required attributes may come from different record types, not from one record.</p></div>
-
-<div class="card" id="experiments"><h3>Evidence abstraction experiment</h3>
-<p class="muted" style="margin-top:0">Compares detailed, flow-level and aggregated evidence from the imported packet capture, using in-memory copies. Aggregated records are computed from the real flow records and never stored. If no capture is imported, flow-level and aggregated are unavailable and nothing is simulated. The original evidence is fingerprinted before and after each run.</p>
-<form method="post" action="{{ url_for('visibility_experiment') }}" class="filterbox"><input type="hidden" name="inv" value="{{ inv }}">
-<div class="fgrid"><label>From (UTC)<input name="start" placeholder="optional"></label><label>To (UTC)<input name="end" placeholder="optional"></label>
-<label>Aggregation bucket (s)<input name="bucket" value="60"></label><label>Correlation window (s)<input name="window" value="300"></label></div>
-<button>Run experiment</button></form>
-
-{% for x in experiments %}{% set cfgs = x.result.configs %}
-<details style="margin-top:12px" {{ 'open' if loop.first }}><summary><b>#{{ x.id }}</b> {{ x.created_at }}, base: {{ 'decoded packet capture' if x.result.base == 'pcap' else ('all stored events' if x.result.base else 'none') }}, bucket {{ x.params.bucket_seconds }} s, window {{ x.params.window_seconds }} s,
-original evidence {{ 'unchanged' if x.result.original_unchanged else 'CHANGED' }}</summary>
-{% for n in x.result.notes %}<div class="note">{{ n }}</div>{% endfor %}
-<p><a class="btn ghost" href="{{ url_for('visibility_experiment_export', xid=x.id, inv=inv) }}">Export this experiment (JSON)</a> <span class="muted">Fingerprint {{ x.fingerprint.before.sha256[:16] }}... over {{ x.fingerprint.before.events }} events in scope.</span></p>
-<table><tr><th>Measure</th>{% for c in cfgs %}<th>{{ c.label }}</th>{% endfor %}</tr>
-<tr><td>Availability</td>{% for c in cfgs %}<td>{% if c.available %}<span class="pill ok">Available</span>{% else %}<span class="pill unx">Unavailable</span><div class="muted">{{ c.reason }}</div>{% endif %}</td>{% endfor %}</tr>
-<tr><td>Definition</td>{% for c in cfgs %}<td class="muted">{{ c.definition }}</td>{% endfor %}</tr>
-<tr><td>Events (share of detailed)</td>{% for c in cfgs %}<td>{% if c.available %}{{ c.events }}{% if c.timeline.events_retained is defined %} ({{ (c.timeline.events_retained * 100)|round(1) }}%){% endif %}{% endif %}</td>{% endfor %}</tr>
-<tr><td>Timeline completeness (distinct seconds kept)</td>{% for c in cfgs %}<td>{% if c.available %}{{ c.timeline.distinct_seconds }}{% if c.timeline.completeness_vs_detailed is defined %} ({{ (c.timeline.completeness_vs_detailed * 100)|round(1) }}%){% endif %}<div class="muted">time resolution: {{ c.time_resolution }}</div>{% endif %}</td>{% endfor %}</tr>
-<tr><td>Attributes observed / partial / absent / n.a.</td>{% for c in cfgs %}<td>{% if c.available %}{{ c.attributes.counts.observed }} / {{ c.attributes.counts.partial }} / {{ c.attributes.counts.absent }} / {{ c.attributes.counts.not_applicable }}{% endif %}</td>{% endfor %}</tr>
-<tr><td>Attributes lost vs detailed</td>{% for c in cfgs %}<td>{% if c.available and c.attributes.lost is defined %}{{ c.attributes.lost|join(', ') or 'none' }}{% if c.attributes.degraded %}<div class="muted">weakened: {{ c.attributes.degraded|join(', ') }}</div>{% endif %}{% endif %}</td>{% endfor %}</tr>
-<tr><td>Capabilities supported / partial / unsupported</td>{% for c in cfgs %}<td>{% if c.available %}{{ c.capabilities.counts['Supported'] }} / {{ c.capabilities.counts['Partially supported'] }} / {{ c.capabilities.counts['Unsupported'] }}{% if c.capabilities.weakened %}<div class="muted">weakened: {{ c.capabilities.weakened|join(', ') }}</div>{% endif %}{% endif %}</td>{% endfor %}</tr>
-<tr><td>Visibility index</td>{% for c in cfgs %}<td>{{ c.capabilities.index if c.available }}</td>{% endfor %}</tr>
-<tr><td>Relationships reconstructed</td>{% for c in cfgs %}<td>{% if c.available %}{{ c.relationships.total }}{% for k, n in c.relationships.by_category.items() %}<div class="muted">{{ k }} {{ n }}</div>{% endfor %}{% endif %}</td>{% endfor %}</tr>
-<tr><td>Answerability engine: supported / partial / unsupported</td>{% for c in cfgs %}<td>{% if c.available %}{{ c.answerability.summary['Supported'] }} / {{ c.answerability.summary['Partially supported'] }} / {{ c.answerability.summary['Unsupported'] }}<div class="muted">index {{ c.answerability.index }}, coverage {{ c.answerability.coverage_percent }}%</div>{% endif %}</td>{% endfor %}</tr></table>
-
-<h3 style="margin-top:14px">Comparison charts</h3>
-{% for c in cfgs if c.available %}<div style="margin:6px 0"><div class="muted">{{ c.label }}: capabilities</div>
-<div style="display:flex;height:14px;background:#e2e8f0;border-radius:3px;overflow:hidden">
-<div title="Supported" style="width:{{ c.capabilities.counts['Supported'] / c.capabilities.total * 100 }}%;background:#16a34a"></div>
-<div title="Partial" style="width:{{ c.capabilities.counts['Partially supported'] / c.capabilities.total * 100 }}%;background:#d97706"></div>
-<div title="Unsupported" style="width:{{ c.capabilities.counts['Unsupported'] / c.capabilities.total * 100 }}%;background:#dc2626"></div></div>
-<div class="muted">attributes observed or partial: {{ c.attributes.counts.observed + c.attributes.counts.partial }} of {{ ATTR_TOTAL }}</div>
-<div style="height:8px;background:#e2e8f0;border-radius:3px;overflow:hidden"><div style="height:8px;width:{{ (c.attributes.counts.observed + c.attributes.counts.partial) / ATTR_TOTAL * 100 }}%;background:#2563eb"></div></div></div>{% endfor %}
-</details>{% endfor %}
-{% if not experiments %}<p class="muted" style="margin-top:10px">No experiments yet.</p>{% endif %}</div>
-
-<details class="card"><summary>Methodology, assumptions and research connection</summary>
-<ul>
-<li>Research connection: the framework in "Auditing Inferential Blind Spots" (MDPI Network, 2026) argues that what an investigator can conclude depends on which attributes the telemetry keeps. This page operationalizes that idea on stored evidence. It does not reproduce the paper's method.</li>
-<li>States: observed (at least {{ (rpt.threshold * 100)|int }}% of one record type has a value), partial, absent (the format can record it but no stored event has it, or the parser does not extract it), not applicable (the format does not record it), unavailable (no events).</li>
-<li>Not applicable comes from a declared table of what each log format can carry (<span class="mono">SUPPORT</span> in <span class="mono">core/visibility.py</span>). It is an assumption, so check it against your log formats.</li>
-<li>Capability status: Supported when every required attribute is observed. Unsupported when none is observed or partial. Otherwise Partially supported. Visibility index = 100 x mean of (observed + 0.5 x partial)/required over capabilities. It measures completeness against the catalog. It is not a probability.</li>
-<li>Aggregation drops attributes by construction. Experiment results show which are lost, using the same inventory rules as for imported evidence.</li>
-<li>Limits: capabilities use stored attributes only, not raw payloads; attributes may come from different record types; the experiment needs an imported capture to compare abstraction levels.</li></ul></details>
-{% endblock %}"""
 
 
 def _bounds():
@@ -165,10 +64,9 @@ def experiment_export(xid):
                     headers={"Content-Disposition": f"attachment; filename=netcause_abstraction_experiment_{xid}.json"})
 
 
-def register(app, templates, db_path):
-    templates["visibility.html"] = TEMPLATE
-    app.view_functions["visibility_page"] = page
-    app.view_functions["visibility_export"] = export
+def register(app, db_path):
+    app.add_url_rule("/visibility", "visibility_page", page)
+    app.add_url_rule("/visibility/export", "visibility_export", export)
     app.add_url_rule("/visibility/experiment", "visibility_experiment", experiment, methods=["POST"])
     app.add_url_rule("/visibility/experiment/<int:xid>/export", "visibility_experiment_export", experiment_export)
     conn = db.connect(db_path)

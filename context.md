@@ -56,7 +56,7 @@ files -> parsers -> NormalizedEvent -> SQLite (events, evidence_files) -> engine
   - groundtruth.py (AIT labels used ONLY for validation), perf.py (persistent cache table analysis_cache, summary(), warm-up,
     slow-request log, indexes), config.py.
 - `database/`: db.py (connect with WAL pragmas), schema.sql.
-- `ui/`: pages registered over app.py templates: answerability_page, timeline_integrity_page, visibility_page, missing_page,
+- `ui/`: page modules: answerability_page, timeline_integrity_page, visibility_page, missing_page,
   graph_view (vis-network from unpkg CDN).
 - `reports/report_generator.py`: build_report (cached via perf), write_pdf (reportlab), write_json.
 - `tools/`: import_logs, remove_evidence (backs up, dry-run default), run_correlation, validate, experiments, audit_fox,
@@ -71,8 +71,7 @@ relationships, event_labels, integrity_runs, temporal_anomalies, clock_offsets, 
 missing_experiments, evidence_removals, analysis_cache.
 
 ### app.py
-Flask app. Page templates live in a TEMPLATES dict rendered with a DictLoader. Several ui/*.py modules call register(app, TEMPLATES, ...)
-to REPLACE earlier routes and templates (view_functions override). Order of register calls at the bottom of app.py matters,
+Flask loads page templates from `templates/`. Each page has one route registration in app.py or its UI module,
 and `perf.install(app, DB_PATH)` must come after all of them. Pages: Overview, Events, Timeline, Import, Graph, Sufficiency,
 Visibility, Missing evidence, Time integrity, Report.
 

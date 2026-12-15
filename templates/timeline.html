@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% from "base.html" import pager %}
+{% block body %}
+<style>.flag.est{background:#dcfce7;color:#166534}.flag.oo{background:#f1f5f9;color:#334155;border:1px dashed #64748b}
+.flag.crit{background:#fee2e2;color:#991b1b}.est-line{font-size:11px;color:#166534}</style>
+<h1>Timeline</h1>
+{% if request.args.get('reused') %}<div class="note">Reused completed run {{ run_id }} for these settings and evidence.</div>{% endif %}
+{% if request.args.get('truncated') %}<div class="note">This run reached the relationship limit. Narrow the time range to see more detail.</div>{% endif %}
+<p class="sub">{{ total }} events in scope, in original-timestamp order. Markers come from the selected integrity run. Original timestamps are never changed, and estimated times are shown separately.</p>
+{% if request.args.get('error') %}<div class="errbox">{{ request.args.get('error') }}</div>{% endif %}
+{% if not irun %}<div class="note">No integrity run exists yet, so only basic markers are shown. <a href="{{ url_for('integrity_page', inv=inv) }}">Run the integrity analysis</a> for anomaly, offset and ordering-only information.</div>{% endif %}
+<form method="get" class="card filterbox"><input type="hidden" name="inv" value="{{ inv }}">
+<div class="fgrid">
+<label>From (UTC)<input name="start" value="{{ request.args.get('start', '') }}" placeholder="2022-01-18 11:58"></label>
+<label>To (UTC)<input name="end" value="{{ request.args.get('end', '') }}" placeholder="2022-01-18 12:10"></label>
+<label>Search description<input name="q" value="{{ request.args.get('q', '') }}"></label>
+<label>IP address<input name="ip" value="{{ request.args.get('ip', '') }}"></label>
+<label>Username<input name="user" value="{{ request.args.get('user', '') }}"></label>
+<label>Event type<select name="etype"><option value="">all</option>{% for t in etypes %}<option {{ 'selected' if request.args.get('etype') == t }}>{{ t }}</option>{% endfor %}</select></label>
+<label>Correlation run<select name="run">{% for r in runs %}<option value="{{ r.id }}" {{ 'selected' if run_id == r.id }}>run {{ r.id }} ({{ r.window_seconds }}s)</option>{% endfor %}</select></label>
+<label>Integrity run<select name="irun"><option value="">none</option>{% for r in iruns %}<option value="{{ r.id }}" {{ 'selected' if irun == r.id }}>run {{ r.id }} ({{ r.created_at[:16] }})</option>{% endfor %}</select></label>
+<label>Anomaly type<select name="akind"><option value="">any</option>{% for k in akinds %}<option value="{{ k }}" {{ 'selected' if request.args.get('akind') == k }}>{{ kind_info[k].label if k in kind_info else k }}</option>{% endfor %}</select></label>
+</div>
+<div class="filters"><b>Sources</b>
+{% for s in sources %}<label class="opt"><input type="checkbox" name="source" value="{{ s }}" {{ 'checked' if s in sel_sources }}><span class="badge b-{{ s }}">{{ s }}</span></label>{% endfor %}</div>
+<div class="filters">
+<label class="opt"><input type="checkbox" name="anom" value="1" {{ 'checked' if request.args.get('anom') }}> only events with temporal anomalies</label>
+<label class="opt"><input type="checkbox" name="tzu" value="1" {{ 'checked' if request.args.get('tzu') }}> only uncertain timestamps (timezone assumed)</label>
+<label class="opt"><input type="checkbox" name="oo" value="1" {{ 'checked' if request.args.get('oo') }}> only ordering-only events</label>
+<label class="opt"><input type="checkbox" name="linked" value="1" {{ 'checked' if request.args.get('linked') }}> only events with relationships</label>
+<label class="opt"><input type="checkbox" name="po" value="1" {{ 'checked' if request.args.get('po') }}> show partial order for this page</label>
+<button>Apply</button><a class="btn ghost" href="{{ url_for('timeline', inv=inv) }}">Reset</a>
+<a class="btn ghost" href="{{ url_for('integrity_page', inv=inv, irun=irun) }}">Integrity analysis</a></div>
+</form>
+
+{% if chart %}
+<div class="card"><h3>Activity per {{ chart.unit }} (UTC)</h3>
+<div class="tl-chart">{% for b in chart.bars %}<a class="tl-col" href="{{ b.url }}" title="{{ b.label }}: {{ b.total }} events">{% if b.total %}<div class="tl-stack" style="height:{{ b.pct }}%">{% for p in b.parts %}<div class="seg b-{{ p.source }}" style="height:{{ p.share }}%"></div>{% endfor %}</div>{% endif %}</a>{% endfor %}</div>
+<div class="axis"><span>{{ chart.bars[0].label }}</span><span>{{ chart.bars[-1].label }}</span></div>
+<p class="muted" style="margin:8px 0 0;font-size:12px">{% for s in chart.sources %}<span class="badge b-{{ s }}">{{ s }}</span> {% endfor %}&middot; The chart ignores the anomaly filters. Click a bar to zoom.
+{% if request.args.get('scale') == 'log' %}<a href="{{ url_for('timeline', **dict(args, scale='linear')) }}">Linear scale</a>{% else %}<a href="{{ url_for('timeline', **dict(args, scale='log')) }}">Logarithmic scale</a>{% endif %}</p></div>
+{% endif %}
+
+<div class="card"><h3>Markers</h3>
+<p><span class="flag">TZ</span> timezone assumed (uncertain absolute time) <span class="flag est">EST</span> an estimated time exists, shown below the original <span class="flag oo">ORDER-ONLY</span> the run treats this source as ordering-only
+<span class="flag warn">REG</span> out-of-order record <span class="flag warn">STEP</span> clock step <span class="flag warn">GAP</span> next to a gap <span class="flag crit">OFFS</span> potential clock offset <span class="flag crit">TUN</span> traffic before tunnel assignment <span class="flag">NORM</span> normalization mismatch</p>
+<p class="muted">On this page: {{ tz_count }} uncertain timestamps, {{ flagged }} events with anomalies. {% if note %}{{ note }}{% endif %}</p></div>
+
+{% if present %}<details class="card" open><summary>Anomaly explanations for events on this page</summary>
+{% for k in present %}<p><b>{{ kind_info[k].label }}.</b> {{ kind_info[k].what }} Select an event to read its specific explanation. An anomaly alone does not show that a clock or log was tampered with.</p>{% endfor %}</details>{% endif %}
+
+{% if svg %}<div class="card"><h3>Partial order of this page's events</h3>
+<p class="muted">{{ po.stats.events }} events, {{ po.stats.ordered_pairs }} ordered pairs, {{ po.stats.unknown_pairs }} pairs with unknown order, {{ po.stats.conflicting_events }} events in conflicts, {{ po.stats.ordering_only }} ordering-only. Left to right means earlier to later. Lines: grey file order, blue timestamps, purple derived, red contradictory. Hollow dashed circles are ordering-only events. Pairs with no path between them are unknown. <a href="{{ url_for('integrity_page', inv=inv, irun=irun) }}#partial">Open the full view</a></p>
+<div style="overflow:auto">{{ svg|safe }}</div>
+{% for c in po.conflicts[:5] %}<div class="note">Conflict: {{ c.explanation }}</div>{% endfor %}
+{% for n in po.notes %}<p class="muted">{{ n }}</p>{% endfor %}</div>{% endif %}
+
+{% if events %}
+<div class="split"><div>
+<table><thead><tr><th>Original time (UTC)</th><th>Source</th><th>Type</th><th>IP</th><th>User</th><th>Description</th><th>Links</th></tr></thead><tbody>
+{% for e in events %}<tr data-id="{{ e.id }}" tabindex="0" class="{{ 'anomaly' if e.t_flags }}">
+<td class="mono">{{ e.timestamp[:19].replace('T', ' ') }}{% if e.tz_assumed %}<span class="flag" title="No timezone in the source log. UTC assumed.">TZ</span>{% endif %}
+{% if e.ordering_only %}<span class="flag oo" title="Analysed as ordering-only in this run">ORDER-ONLY</span>{% endif %}
+{% for f in e.t_flags %}{% if f.kind != 'timezone_assumed' %}<span class="flag {{ 'crit' if f.kind in ('cross_source_offset', 'precedes_tunnel_assignment') else ('warn' if f.severity != 'info' else '') }}" title="{{ f.label }}">{{ f.short }}</span>{% endif %}{% endfor %}
+{% if e.est %}<span class="flag est" title="Estimated on the clock of {{ e.est.reference_host }}">EST</span><div class="est-line">estimated {{ e.est.utc[:19].replace('T', ' ') }}</div>{% endif %}</td>
+<td><span class="badge b-{{ e.source_type }}">{{ e.source_type }}</span></td><td>{{ e.event_type }}</td>
+<td>{{ e.source_ip or '' }}</td><td>{{ e.username or '' }}</td><td title="{{ e.description }}">{{ e.description[:90] }}</td>
+<td title="{{ e.links[0].reason if e.links }}">{{ e.links|length or '' }}</td></tr>{% endfor %}
+</tbody></table>
+{{ pager('timeline', args, page, pages) }}
+</div>
+<aside id="panel" class="panel" data-inv="{{ inv }}" data-run="{{ run_id or '' }}" data-irun="{{ irun or '' }}"><p class="muted">Select an event to see its original timestamp text, any estimated time, anomaly explanations, provenance and relationships.</p></aside></div>
+{% else %}<div class="card empty"><b>No events match.</b><p><a href="{{ url_for('timeline', inv=inv) }}">Reset the timeline</a></p></div>{% endif %}
+<script src="{{ url_for('static', filename='timeline.js') }}"></script>
+{% endblock %}
