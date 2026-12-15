@@ -22,6 +22,7 @@ DEFAULTS = {
     "cadence_check": 1,
     "irregular_check": 1,
     "gap_check": 1,
+    "sparse_check": 1,
     "gap_minutes": 30,
     "cross_tolerance_s": 5.0,            # clock tolerance when comparing events from different sources
     "untrusted_sources": [],             # sources analysed as ordering-only
@@ -140,6 +141,7 @@ def clean_params(raw=None):
     num("cadence_check", 0, 1, True)
     num("irregular_check", 0, 1, True)
     num("gap_check", 0, 1, True)
+    num("sparse_check", 0, 1, True)
     num("cross_tolerance_s", 0, 3600)
     num("gap_minutes", 1, 10080, True)
     num("anchor_min_pairs", 3, 100000, True)
@@ -186,15 +188,19 @@ def _source_stats(conn, inv, start, end):
             for r in rows}
 
 
-def _cadence_shift(recs, i, back, tol):
+def _cadence_shift(recs, i, back, tol, allow_sparse=False):
     """Check only observed reversals. Exclude both intervals touching the suspect record."""
-    if i < 6 or i+5 >= len(recs):
+    left, right = min(i, 6), min(len(recs)-i-1, 5)
+    sparse = left < 6 or right < 5
+    if sparse and (not allow_sparse or min(left, right) < 4):
         return None
-    before = [epoch(recs[k][1]) for k in range(i-6, i)]
-    after = [epoch(recs[k][1]) for k in range(i+1, i+6)]
+    if sparse and any(r[2] != recs[i][2] for r in recs[i-left:i+right+1]):
+        return None
+    before = [epoch(recs[k][1]) for k in range(i-left, i)]
+    after = [epoch(recs[k][1]) for k in range(i+1, i+right+1)]
     gaps = [b-a for seq in (before, after) for a, b in zip(seq, seq[1:])]
     period = statistics.median(gaps)
-    margin = period * 0.1
+    margin = period * (.01 if sparse else .1)
     if period <= 0 or any(abs(g-period) > margin for g in gaps):
         return None
     # A late record resumes the old schedule. A persistent clock shift
@@ -211,24 +217,28 @@ def _cadence_shift(recs, i, back, tol):
     return step, round(period, 3), round(shift, 3)
 
 
-def _gap_phase(recs, i, tol, gap_seconds):
+def _gap_phase(recs, i, tol, gap_seconds, minimum=6):
     """Infer only position within a cycle. The number of missing periods is unknown."""
-    if i < 6 or i+6 >= len(recs):
+    left, right = min(i, 6), min(len(recs)-i-1, 6)
+    if min(left, right) < minimum:
         return None
     # A viable gap spans over three periods and has less than one
     # eighth of a period of accumulated uncertainty. Even the adjacent
     # intervals must therefore agree within 2 * (1/8) / (3+2) of a period.
-    prev_interval = epoch(recs[i-1][1])-epoch(recs[i-2][1])
+    prev_end, prev_start = epoch(recs[i-1][1]), epoch(recs[i-2][1])
+    prev_interval = prev_end-prev_start
     if prev_interval <= 1.95*tol:
         return None
-    next_interval = epoch(recs[i+2][1])-epoch(recs[i+1][1])
+    next_end, next_start = epoch(recs[i+2][1]), epoch(recs[i+1][1])
+    next_interval = next_end-next_start
     if abs(prev_interval-next_interval) > .052*prev_interval:
         return None
-    block = recs[i-6:i+7]
+    block = recs[i-left:i+right+1]
     if any(r[2] != block[0][2] for r in block):
         return None
-    times = [epoch(r[1]) for r in block]
-    before, suspect, after = times[:6], times[6], times[7:]
+    before = [epoch(r[1]) for r in block[:left-2]] + [prev_start, prev_end]
+    suspect = epoch(recs[i][1])
+    after = [next_start, next_end] + [epoch(r[1]) for r in block[left+3:]]
     intervals = [b-a for seq in (before, after) for a, b in zip(seq, seq[1:])]
     period = statistics.median(intervals)
     gap = max(suspect-before[-1], after[0]-suspect)
@@ -238,7 +248,8 @@ def _gap_phase(recs, i, tol, gap_seconds):
     # Abstain if that uncertainty can explain the apparent discrepancy.
     spread = max(abs(g-period) for g in intervals)
     margin = max(.002, spread) * (gap/period + 2)
-    if margin >= period/8:
+    sparse = min(left, right) < 6
+    if margin >= period/(16 if sparse else 8):
         return None
     phase = math.remainder(suspect-before[-1], period)
     if abs(phase) <= max(tol+margin, 2*margin):
@@ -251,14 +262,18 @@ def _gap_phase(recs, i, tol, gap_seconds):
         return None
     return sustained, dict(period_s=round(period, 3), phase_s=round(phase, 3),
                            uncertainty_s=round(margin, 3), gap_s=round(gap, 3),
+                           observations_before=left, observations_after=right, sparse=sparse,
                            classification_basis="schedule_across_gap")
 
 
 def _schedule_flag(recs, i, assessment):
     sustained, detail = assessment
     kind = "schedule_shift" if sustained else "schedule_outlier"
-    outcome = ("The next six records keep the new timing." if sustained else
-               "The next six records resume the original timing.")
+    n = detail["observations_after"]
+    outcome = (f"The next {n} records keep the new timing." if sustained else
+               f"The next {n} records resume the original timing.")
+    if detail["sparse"]:
+        outcome += " This classification is provisional due to limited observations."
     return _an(kind, "notice",
                f"After a gap, this record differs by {abs(detail['phase_s']):g} s from the nearest expected "
                f"point on a {detail['period_s']:g} s cycle. {outcome} A changed schedule or a clock change "
@@ -270,6 +285,7 @@ def _detect_order(conn, inv, start, end, p, names, include_ntp=False):
     sc, sp = _sc(start, end)
     tol = p["order_tolerance_s"]
     gap_seconds = p["gap_minutes"] * 60
+    minimum = 4 if p["sparse_check"] else 6
     # Project the extra fields only for scopes that contain Zeek data.
     columns = (", CASE WHEN source_type='zeek' AND event_type='ntp_response' "
                "THEN json_extract(extra_json, '$.ntp_transmit_s') END, source_ip, destination_ip"
@@ -285,7 +301,7 @@ def _detect_order(conn, inv, start, end, p, names, include_ntp=False):
         st = {"filename": names.get(f, ("", ""))[0], "source": recs[0][2], "events": len(recs), "regressions": 0,
               "steps": 0, "minor": 0, "max_seconds_back": 0.0}
         prev = recs[0]
-        phase_check = p["gap_check"] and p["cadence_check"] and len(recs) >= 13
+        phase_check = p["gap_check"] and p["cadence_check"] and len(recs) >= 2*minimum+1
         if include_ntp:
             responses = defaultdict(list)
             for eid, stamp, _, _, transmit, client, server in recs:
@@ -306,10 +322,10 @@ def _detect_order(conn, inv, start, end, p, names, include_ntp=False):
             if not i or cur[1] != prev[1] or cur[2] != prev[2]:
                 minute = cur[1][:16]
                 minutes_by_source[cur[2]].add(minute)
-                if (phase_check and minute != last_minute and 6 <= i < len(recs)-6
+                if (phase_check and minute != last_minute and minimum <= i < len(recs)-minimum
                         and cur[1] > prev[1] > recs[i-2][1] and recs[i+2][1] > recs[i+1][1]
                         and epoch(cur[1])-epoch(prev[1]) > gap_seconds):
-                    assessment = _gap_phase(recs, i, tol, gap_seconds)
+                    assessment = _gap_phase(recs, i, tol, gap_seconds, minimum)
                     if assessment:
                         found.append(_schedule_flag(recs, i, assessment))
                 last_minute = minute
@@ -319,20 +335,23 @@ def _detect_order(conn, inv, start, end, p, names, include_ntp=False):
             prev_id, prev_t = prev[:2]
             cur_id, cur_t = cur[:2]
             prev = cur
-            back = epoch(prev_t) - epoch(cur_t)
-            cadence = _cadence_shift(recs, i, back, tol) if p["cadence_check"] else None
+            previous_s, current_s = epoch(prev_t), epoch(cur_t)
+            back = previous_s - current_s
+            nxt = recs[i + 1][1] if i + 1 < len(recs) else None
+            following_s = epoch(nxt) if nxt else None
+            phase = (_gap_phase(recs, i, tol, gap_seconds, minimum)
+                     if phase_check and back > tol and nxt and following_s-current_s > gap_seconds else None)
+            cadence = (_cadence_shift(recs, i, back, tol, p["sparse_check"])
+                       if not phase and p["cadence_check"] else None)
             if back <= tol and cadence is None:
                 st["minor"] += 1
                 continue
             st["max_seconds_back"] = max(st["max_seconds_back"], back)
-            nxt = recs[i + 1][1] if i + 1 < len(recs) else None
-            step = nxt is not None and epoch(nxt) < epoch(prev_t) - tol
+            step = nxt is not None and following_s < previous_s - tol
             sev = "warning" if back >= 60 else "notice"
             detail = {"previous_timestamp": prev_t, "timestamp": cur_t, "seconds_earlier": round(back, 3),
                       "file": st["filename"]}
             context = ""
-            phase = (_gap_phase(recs, i, tol, gap_seconds)
-                     if phase_check and nxt and epoch(nxt)-epoch(cur_t) > gap_seconds else None)
             if phase:
                 step, schedule = phase
                 detail.update(schedule)
@@ -340,7 +359,9 @@ def _detect_order(conn, inv, start, end, p, names, include_ntp=False):
                            if step else " After the gap, the earlier recording schedule resumes.")
             elif cadence:
                 step, period, shift = cadence
-                detail.update(period_s=period, schedule_deviation_s=shift)
+                detail.update(period_s=period, schedule_deviation_s=shift,
+                              observations_before=min(6, i), observations_after=min(5, len(recs)-i-1),
+                              sparse=i < 6 or i+5 >= len(recs))
                 context = (f" The surrounding records are spaced about {period:g} s apart. "
                            f"This timestamp is {shift:g} s earlier than that schedule predicts.")
             elif p["irregular_check"] and not step and nxt:
@@ -351,10 +372,12 @@ def _detect_order(conn, inv, start, end, p, names, include_ntp=False):
                     detail.update(following_timestamp=nxt, classification_basis="partial_recovery")
                     context = (" The next record advances or holds steady but is still earlier than the "
                                "pre-jump time. The following record does not reverse again.")
-                elif epoch(nxt) - epoch(prev_t) > back:
+                elif following_s - previous_s > back:
                     detail.update(following_timestamp=nxt, classification_basis="gap_after_reversal")
                     context = (" The gap before the next record could conceal a continuing shift. "
                                "Timing alone cannot distinguish that from an isolated late record.")
+            if detail.get("sparse"):
+                context += " Limited observations make this classification provisional."
             if step:
                 st["steps"] += 1
                 found.append(_an("clock_step", sev,
@@ -573,18 +596,28 @@ def _ntp_gap_changes(fid, responses, p):
     """Compare capture and server clocks within one file and client. Leave UTC untouched."""
     radius = p["anchor_cluster_s"]
     threshold = max(p["cross_tolerance_s"], 2*radius)
+    short = p["sparse_check"]
+    gap = p["gap_minutes"]*60
     for client, trace in responses.items():
-        for i in range(3, len(trace)-3):
+        # The shortest usable series has two baseline points, the candidate
+        # and a distinct subsequent transmission. Never extrapolate at EOF.
+        last_epoch = None
+        last_index = -1
+        for i in range(2 if short else 3, len(trace)-(1 if short else 3)):
             current, previous = trace[i], trace[i-1]
             if (type(current[3]) not in (int, float) or type(previous[3]) not in (int, float)
-                    or current[3]-previous[3] <= p["gap_minutes"]*60):
+                    or current[3]-previous[3] <= gap):
                 continue
             # A stable previous cluster cannot produce a material change
             # if even the adjacent difference is within this lower bound.
-            wall_gap = epoch(current[1])-epoch(previous[1])
+            prev_time = last_epoch if last_index == i-1 else epoch(previous[1])
+            last_index, last_epoch = i, epoch(current[1])
+            wall_gap = last_epoch-prev_time
             if abs(wall_gap - (current[3]-previous[3])) <= threshold-radius:
                 continue
-            window = trace[i-3:i+4]
+            left_count, right_count = min(i, 3), min(len(trace)-i-1, 3)
+            sparse = min(left_count, right_count) < 3
+            window = trace[i-left_count:i+right_count+1]
             if not all(r[2] and type(r[3]) in (float, int) and math.isfinite(r[3]) and r[3] > 0 for r in window):
                 continue
             if any(a[3] >= b[3] for a, b in zip(window, window[1:])):
@@ -592,23 +625,31 @@ def _ntp_gap_changes(fid, responses, p):
             offsets = [epoch(r[1])-r[3] for r in window]
             if any(abs(v) > p["anchor_search_window_s"] for v in offsets):
                 continue
-            before = statistics.median(offsets[:3])
-            after = statistics.median(offsets[4:])
-            if any(abs(v-before) > radius for v in offsets[:3]) or abs(offsets[3]-before) <= threshold:
+            prior, point, following = offsets[:left_count], offsets[left_count], offsets[left_count+1:]
+            before, after = statistics.median(prior), statistics.median(following)
+            # Require tighter agreement on short excerpts. Never discard
+            # available observations just to make an unstable cluster fit.
+            tolerance = min(radius, .25) if sparse else radius
+            if any(abs(v-before) > tolerance for v in prior) or abs(point-before) <= threshold:
                 continue
-            if all(abs(v-before) <= radius for v in offsets[4:]):
-                kind, delta = "ntp_time_outlier", offsets[3]-before
-                context = "The next three responses return to the previous range."
-            elif abs(after-before) > threshold and all(abs(v-after) <= radius for v in offsets[3:]):
+            if all(abs(v-before) <= tolerance for v in following):
+                kind, delta = "ntp_time_outlier", point-before
+                context = "Subsequent timing returns to the previous range."
+            elif abs(after-before) > threshold and all(abs(v-after) <= tolerance for v in offsets[left_count:]):
                 # A switch from one time server to another can mimic a lasting change.
-                left, right = ({r[2] for r in side} for side in (window[:3], window[3:]))
+                left, right = ({r[2] for r in side} for side in (window[:left_count], window[left_count:]))
                 if left.isdisjoint(right) and min(len(left), len(right)) < 2:
                     continue
                 kind, delta = "ntp_offset_shift", after-before
-                context = "The next three responses support the new timing."
+                context = "Subsequent timing supports a change in offset."
             else:
                 continue
+            if sparse:
+                context += (f" Limited evidence ({left_count} earlier, {right_count} later distinct transmissions). "
+                            "Treat this classification as provisional.")
             detail = dict(change_s=round(delta, 3), gap_s=round(current[3]-previous[3], 3),
+                          sparse=sparse, observations_before=left_count, observations_after=right_count,
+                          tolerance_s=tolerance,
                           offsets_s=[round(v, 3) for v in offsets], supporting_ids=[r[0] for r in window],
                           servers=[r[2] for r in window], classification_basis="ntp_transmit_time")
             yield _an(kind, "notice",
@@ -668,7 +709,8 @@ def run_analysis(conn, investigation_id, start=None, end=None, params=None):
                                               include_ntp=p["gap_check"] and "zeek" in stats)
     norm_an, norm = _verify(conn, inv, start, end, p, stats)
     off_an = []
-    offsets = estimate_offsets(conn, inv, start, end, p, off_an)
+    offsets = (estimate_offsets(conn, inv, start, end, p, off_an)
+               if any(rule["source"] in stats for rule in ANCHOR_RULES) else [])
     for o in offsets:
         if o["status"] == "accepted" and o["significant"]:
             ex = o["examples"][0]
@@ -682,8 +724,11 @@ def run_analysis(conn, investigation_id, start=None, end=None, params=None):
                    f"{n} {s} events have no usable timestamp. They are treated as ordering-only: their position is "
                    "bounded by neighbouring records in the same file and is never estimated.",
                    {"events": n}, s, None, None, None, n) for s, n in missing.items()]
+    # A bounded time scope may exclude an earlier VPN assignment. Only
+    # skip the tunnel pass if the full source inventory rules out VPN.
+    tunnels = _check_tunnel(conn, inv, start, end, p) if start or end or "vpn" in stats else []
     allan = (order_an + _detect_gaps(conn, inv, p, minutes) + _detect_timezone(stats) + norm_an + off_an
-             + _check_tunnel(conn, inv, start, end, p) + miss_an)
+             + tunnels + miss_an)
 
     counts = Counter(a["kind"] for a in allan)
     cap, keep, truncated = p["max_stored_per_kind"], [], {}

@@ -2,6 +2,7 @@
 import argparse
 import json
 import random
+from dataclasses import replace
 from collections import defaultdict
 from contextlib import closing
 from datetime import datetime, timedelta, timezone
@@ -45,12 +46,12 @@ def schedules(seed=23041):
         yield trace, kind, 12
 
 
-def ntp(folder, originals=False, full=False):
+def ntp(folder, originals=False, full=False, names=(*DEVICES, "ctu-7-4", "ctu-7-5")):
     # Preserve original time, server and client order. Only alter ts in the
     # controlled experiment. The transmit timestamp stays out of the injection.
     parser = ZeekParser()
     n = 0
-    for name in (*DEVICES, "ctu-7-4", "ctu-7-5"):
+    for name in names:
         clients = defaultdict(list)
         for row in zeek_rows(folder / f"{name}-ntp.log"):
             if row["mode"] != "4":
@@ -98,6 +99,32 @@ def ntp(folder, originals=False, full=False):
                 yield trace, kind, 4
 
 
+def sparse_schedules():
+    """Four samples on each side of the boundary, independent seed."""
+    for events, kind, line in schedules(seed=190247):
+        excerpt = events[line-5:line+4]
+        yield [replace(e, source_line=i+1) for i, e in enumerate(excerpt)], kind, 5
+
+
+def sparse_device(folder):
+    """Additional Somfy recording. One controlled copy per class per eligible gap."""
+    for stream, _, _ in ntp(folder, originals=True, names=("ctu-7-3",)):
+        for i in range(1, len(stream)):
+            if (stream[i].timestamp-stream[i-1].timestamp).total_seconds() <= 1800:
+                continue
+            # Retain all boundary cases even when they have too few distinct observations.
+            start = max(i-3, 0)
+            for kind in ("ntp_offset_shift", "ntp_time_outlier", None):
+                rows = []
+                for j in range(start, min(i+4, len(stream))):
+                    e = stream[j]
+                    shift = ((kind == "ntp_offset_shift" and j >= i) or
+                             (kind == "ntp_time_outlier" and e.extra["ntp_transmit_s"] == stream[i].extra["ntp_transmit_s"]))
+                    delta = (-17 if i%4 else 43) if shift else 0
+                    rows.append(replace(e, source_line=j-start+1, timestamp=e.timestamp+timedelta(seconds=delta)))
+                yield rows, kind, i-start+1
+
+
 def evaluate(traces):
     truth, controls = set(), set()
     with closing(db.connect(":memory:")) as c:
@@ -142,5 +169,6 @@ if __name__ == "__main__":
     parser.add_argument("folder", type=Path)
     args = parser.parse_args()
     for name, traces in [("schedules", schedules()), ("original", ntp(args.folder, True)), ("ntp", ntp(args.folder)),
-                         ("full", ntp(args.folder, full=True))]:
+                         ("full", ntp(args.folder, full=True)), ("sparse_schedule", sparse_schedules()),
+                         ("sparse_device", sparse_device(args.folder))]:
         print(json.dumps(dict(sample=name, **evaluate(traces))))

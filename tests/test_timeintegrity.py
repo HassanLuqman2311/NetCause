@@ -412,7 +412,11 @@ def test_ntp_gap_import_uses_distinct_transmissions_and_retains_evidence(tmp_pat
     assert rows[0]["detail"]["supporting_ids"] == [1, 3, 5, 7, 9, 11, 13]
     assert rows[0]["detail"]["change_s"] == 25
     assert "ntp_offset_shift" not in ti.run_analysis(c, inv, params={"gap_check": 0})["counts"]
-    assert "ntp_offset_shift" not in ti.run_analysis(c, inv, start=(BASE+timedelta(seconds=20)).isoformat())["counts"]
+    start = (BASE+timedelta(seconds=20)).isoformat()
+    assert "ntp_offset_shift" not in ti.run_analysis(c, inv, start=start, params={"sparse_check": 0})["counts"]
+    assert ti.run_analysis(c, inv, start=start)["counts"]["ntp_offset_shift"] == 1
+    late = (BASE+timedelta(seconds=60)).isoformat()
+    assert "ntp_offset_shift" not in ti.run_analysis(c, inv, start=late)["counts"]
     assert original == fingerprint(c, inv)
 
 
@@ -433,3 +437,46 @@ def test_ntp_server_change_and_unstable_context_are_insufficient(tmp_path):
     for kind, expected in [("ntp_offset_shift", 25), ("ntp_time_outlier", 11)]:
         rows, n = ti.fetch_anomalies(c, run["run_id"], kind=kind)
         assert n == 1 and rows[0]["event_id"] == expected
+
+
+def test_sparse_offsets_tighten_agreement_and_respect_boundaries(tmp_path):
+    specs = []
+    for name, values in [
+        ("step", [0, .1, 17, 17.1]), ("isolated", [0, .1, 17, .1]),
+        ("noisy", [0, 1, 17, 17]), ("drift", [0, .1, 17, 17.8]),
+        ("end", [0, 0, 0, 17]), ("early", [0, 17, 17, 17]),
+        ("duplicate", [0, 0, 17, 17]), ("minor", [0, 0, 5, 5])]:
+        for i, delta in enumerate(values):
+            t = i*3600 if name != "duplicate" or i != 3 else 7200
+            specs.append(dict(t=t+delta, source="zeek", etype="ntp_response", ip="client", file=name,
+                              extra={"ntp_transmit_s": BASE.timestamp()+t}))
+    c, inv = make_db(tmp_path, specs)
+    c.execute("UPDATE events SET destination_ip='server'")
+    digest = fingerprint(c, inv)
+    old = ti.run_analysis(c, inv, params={**P0, "sparse_check": 0})
+    result = ti.run_analysis(c, inv, params=P0)
+    for kind, eid in (("ntp_offset_shift", 3), ("ntp_time_outlier", 7)):
+        assert kind not in old["counts"]
+        rows, n = ti.fetch_anomalies(c, result["run_id"], kind=kind)
+        assert n == 1 and rows[0]["event_id"] == eid
+        assert rows[0]["detail"]["sparse"] and "provisional" in rows[0]["explanation"]
+        assert len(rows[0]["detail"]["supporting_ids"]) == 4
+    assert fingerprint(c, inv) == digest
+
+
+def test_sparse_schedule_rejects_jitter_and_short_context(tmp_path):
+    samples = []
+    for name in ("consistent", "noisy", "short", "mixed"):
+        for i in range(9):
+            if i == 0 and name == "short":
+                continue
+            t = i*60 + (3600+23 if i >= 4 else 0) + (2 if i == 2 and name == "noisy" else 0)
+            src = "other" if i == 0 and name == "mixed" else "audit"
+            samples.append(dict(t=t, source=src, file=name))
+    c, inv = make_db(tmp_path, samples)
+    new = ti.run_analysis(c, inv, params=P0)
+    rows, n = ti.fetch_anomalies(c, new["run_id"], kind="schedule_shift")
+    assert n == 1 and rows[0]["event_id"] == 5
+    assert rows[0]["detail"]["observations_after"] == 4 and rows[0]["detail"]["sparse"]
+    for opt in ("gap_check", "sparse_check", "cadence_check"):
+        assert "schedule_shift" not in ti.run_analysis(c, inv, params={**P0, opt: 0})["counts"]
