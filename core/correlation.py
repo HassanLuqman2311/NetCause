@@ -8,6 +8,7 @@ import time
 from core.config import VERSION
 from core.dns_context import DNSContext
 from core.activity import activity_groups
+from core.activity_context import command_pairs
 from core.observations import compatible_request, flow_observation, sensor_pairs, summarize_burst
 import hashlib
 import json
@@ -21,8 +22,11 @@ try:
 except ImportError:  # Existing offline installations can still open cases.
     decode_flow = json.loads
 
-WEIGHTS = {"source_ip": 20, "username": 25, "vpn_tunnel_ip": 40, "flow_tuple": 40, "dns_answer_ip": 30, "web_dns_name": 20, "vpn_peer_ptr": 25, "vpn_dns_web": 15}  # design weights
-FIELD_LABEL = {"vpn_dns_web": "corroborated DNS and web activity",
+WEIGHTS = {"source_ip": 20, "username": 25, "vpn_tunnel_ip": 40, "flow_tuple": 40, "dns_answer_ip": 30, "web_dns_name": 20, "vpn_peer_ptr": 25, "vpn_dns_web": 15,
+           "request_series": 15, "command_context": 35}  # design weights
+FIELD_LABEL = {"request_series": "web request sequence and dual-sensor DNS",
+               "command_context": "matching command, terminal, host and directory",
+               "vpn_dns_web": "corroborated DNS and web activity",
                "web_dns_name": "matching DNS and web host names", "vpn_peer_ptr": "reverse lookup of the VPN peer",
                "source_ip": "shared source IP", "username": "shared account", "vpn_tunnel_ip": "VPN tunnel address assigned earlier",
                "flow_tuple": "same flow (endpoints, ports, protocol)", "dns_answer_ip": "destination named in an earlier DNS answer"}
@@ -35,6 +39,10 @@ ROLE = {"dns": "DNS client address", "apache": "HTTP client address", "suricata"
 CATEGORY_LABELS = {"direct_identifier": "Direct identifier match", "multi_field": "Multi-field correlation",
                    "single_field": "Single-field correlation", "temporal_association": "Temporal association"}
 SUPPORTS = {
+    "Web request series": ("the same client repeated a request pattern ending with the DNS name in a parameter",
+                           "that any particular request caused the lookup or that the same person made every request"),
+    "Command records": ("the authentication and audit records describe a matching command in the same second",
+                        "the operator's identity, intent or result of execution"),
     "DNS and web activity": ("the request is near a group of reverse queries with a VPN peer observed by two sensors",
                              "a common user, session, or cause for the lookups and request"),
     "Web host and DNS name": ("a burst of failed requests and two DNS questions share a client address, host name and timestamp",
@@ -61,6 +69,10 @@ def lane(ev):
 
 
 def basis_label(matched, a_src="", b_src=""):
+    if "command_context" in matched:
+        return "Command records"
+    if "request_series" in matched:
+        return "Web request series"
     if "vpn_dns_web" in matched:
         return "DNS and web activity"
     if "web_dns_name" in matched:
@@ -202,7 +214,7 @@ def score_parts(rec, weights=WEIGHTS, penalty=COMMON_PENALTY):
     score = max(0, sum(v for _, v in parts))
     if "vpn_tunnel_ip" in matched:
         category = "direct_identifier"
-    elif len(matched) >= 2 or "flow_tuple" in matched or "dns_answer_ip" in matched:
+    elif len(matched) >= 2 or "flow_tuple" in matched or "dns_answer_ip" in matched or "command_context" in matched:
         category = "multi_field"
     elif matched:
         category = "single_field"
@@ -236,6 +248,14 @@ def explain_full(rec, parts, score, dt):
                 "together. Does not establish: the same actor, session or activity, or any cause.")
     basis = basis_label(matched, a["source_type"], b["source_type"])
     bits = []
+    if "command_context" in matched:
+        bits.append("the host log tree, terminal, working directory, executable name and arguments agree")
+    if "request_series" in matched:
+        s = rec["series"]
+        bits.append(f"the client, access log, method, path, parameter and agent agree across a short sequence. "
+                    f"Only request #{s['anchor']} names {s['domain']}. Dual-sensor DNS records {s['observations']} "
+                    f"share its timestamp. Reverse lookup #{s['reciprocal']} names the client. "
+                    "Other requests are activity context only")
     if "vpn_dns_web" in matched:
         d = rec["activity"]
         bits.append(f"VPN assignment #{d['assignment']} has peer lookups {d['seeds']}. "
@@ -662,6 +682,7 @@ def correlate(events, window_seconds=300, per_type_cap=1, tunnel_window_seconds=
     peer_lane = None
     mixed_peers = False
     anchors = []
+    commands = []
     for i, ev in enumerate(events):
         if i % 4096 == 0:
             update("Indexing identifiers", 35 + 10 * i / len(events))
@@ -670,6 +691,9 @@ def correlate(events, window_seconds=300, per_type_cap=1, tunnel_window_seconds=
             anchors.append(i)
         if ev["event_type"] == "flow":
             flow_ips.add(ip)
+        elif (ev["event_type"] in ("audit_user_cmd", "sudo_command") and len(commands) <= 4096
+              and (ev["source_type"], ev["event_type"]) in (("audit", "audit_user_cmd"), ("auth", "sudo_command"))):
+            commands.append(ev)
         if ip and ip not in IGNORE_IPS:
             by_ip[ip].append(ev)
         user = (ev["username"] or "").lower()
@@ -802,17 +826,26 @@ def correlate(events, window_seconds=300, per_type_cap=1, tunnel_window_seconds=
         for a, b, domain in names.failed_requests(value, stamp, max(17, tie_limit+1)):
             add(a, b, "web_dns_name", domain)
             add(a, b, "source_ip", value, True)
+    if activity_check and dns_context and check and per_type_cap and weights["command_context"]:
+        for a, b in command_pairs(dns_context, commands, window_seconds):
+            add(a, b, "command_context", "same command context")
     if ptr_candidates:
         seeds = {}
         for a, b, peer in names.reverse_queries(ptr_candidates, min(30, window_seconds, tunnel_window_seconds)):
             add(a, b, "vpn_peer_ptr", peer)
             seeds.setdefault(a["id"], (a, []))[1].append(b)
         if activity_check and weights["vpn_dns_web"] and weights["source_ip"] and weights["web_dns_name"] and respect_disconnect:
-            for detail, group, request in activity_groups(names, seeds, ptr_candidates, by_ip,
+            for detail, group, request, series in activity_groups(names, seeds, ptr_candidates, by_ip,
                                                            window_seconds, tunnel_window_seconds):
                 for e in group:
                     add(e, request, "vpn_dns_web", detail["domain"])
                     pairs[e["id"], request["id"]]["activity"] = detail
+                if weights["request_series"]:
+                    for seq, dns, proof in series:
+                        for e in seq:
+                            a, b = (e, dns) if (e["ts"], e["id"]) < (dns["ts"], dns["id"]) else (dns, e)
+                            add(a, b, "request_series", proof["domain"])
+                            pairs[a["id"], b["id"]]["series"] = proof
                 if stats is not None:
                     stats["activities"].append(detail)
     del by_ip, assignments

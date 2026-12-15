@@ -4,6 +4,7 @@ from collections import defaultdict
 from datetime import datetime
 from ipaddress import ip_address
 
+from core.activity_context import request_series
 from core.dns_context import _ACCESS, _event, _meta, _utc
 
 
@@ -76,7 +77,7 @@ def activity_groups(context, seeds, assignments, by_ip, window, tunnel_window):
             clients[host.strip().casefold()] = q["source_ip"]
         if len(clients) != 2 or len(set(clients.values())) != 2:
             continue
-        rows = list(_dns_rows(context, queries[0]["ts"], stop))
+        rows = [r for r in _dns_rows(context, queries[0]["ts"], stop) if r[0] < stop]
         pointer = ip_address(peer).reverse_pointer
         for host, client in clients.items():
             try:
@@ -93,8 +94,6 @@ def activity_groups(context, seeds, assignments, by_ip, window, tunnel_window):
             local, remote, witnessed = defaultdict(list), defaultdict(list), {}
             forward = defaultdict(list)
             for t, ip, sensor, kind, domain, eid in rows:
-                if t >= stop:
-                    break
                 if sensor == host and ip == client:
                     if kind == "PTR":
                         local[t].append((domain, eid))
@@ -132,5 +131,6 @@ def activity_groups(context, seeds, assignments, by_ip, window, tunnel_window):
                               sweep=next(eid for name, eid in questions if name == own))
                 events = [_event(eid, tick, client) for _, eid in questions]
                 events.extend(_event(eid, t, ip) for t, ip, eid in peers)
-                yield detail, events, request
+                series = request_series(context, rows, host, clients, web, times, request, targets, window)
+                yield detail, events, request, series
                 break
