@@ -11,6 +11,9 @@
 <label>Counterexample <input name="against" placeholder="Optional event type"></label></div>
 <label><input type="checkbox" name="sweep" value="1"> Also compare all source combinations on isolated copies</label>
 <p>Optional comparison period only · 10,000 events and five sources maximum. Each copy uses default 300s correlation and its highest ranked path. The selected run and first event apply only to the main verdict.</p>
+<div class="filters"><label>Optional simulations in sweep <select name="simulate">
+<option value="">Source combinations only</option>{% for s in sources %}<option>{{ s }}</option>{% endfor %}</select></label></div>
+<p>Simulations shift one source by five minutes, hide source addresses or remove half its records with seed 1. Capture trials also compare flows and derived 60s aggregates when available. Derived IDs apply only inside the trial.</p>
 <div class="filters"><input name="start" placeholder="Start UTC"><input name="end" placeholder="End UTC"><button>Evaluate and save</button></div>
 </form>
 {% else %}<p>Run correlation first.</p>{% endif %}
@@ -24,7 +27,7 @@
 {% if h.missing %}<p>Review the <a href="{{ url_for('missing_page',inv=inv,run=h.run) }}">collection recommendations</a> before interpreting missing observations.</p>{% endif %}
 {% if h.sweep %}<h3>Source contribution · {{ h.sweep.start or 'earliest' }} to {{ h.sweep.end or 'latest' }}</h3>
 <table><tr><th>Included</th><th>Index</th><th>Δ vs all</th><th>Coverage %</th><th>Visibility</th><th>Links</th><th>Path</th><th>Verdict</th></tr>
-{% for t in h.sweep.trials %}<tr><td>{{ t.sources|join(', ') or 'None' }}</td><td>{{ t.index }}</td><td>{{ t.delta }}</td><td>{{ t.coverage }}</td><td>{{ t.visibility }}</td><td>{{ t.links }}</td><td>{{ t.path|join(' → ') }}</td><td>{{ t.verdict }}</td></tr>{% endfor %}</table>
+{% for t in h.sweep.trials %}<tr><td>{% if t.scenario %}<b>{{ t.scenario }} · {{ t.source }}</b><br>{% endif %}{{ t.sources|join(', ') or 'None' }}</td><td>{{ t.index }}</td><td>{{ t.delta }}</td><td>{{ t.coverage }}</td><td>{{ t.visibility }}</td><td>{{ t.links }}</td><td>{{ t.path|join(' → ') }}</td><td>{{ t.verdict }}</td></tr>{% endfor %}</table>
 <h3>Smallest observed sets for supported questions</h3>
 {% for key,sets in h.sweep.minimum.items() %}<p>{{ key }} · {% for sources in sets %}{{ sources|join(' + ') }}{{ ' or ' if not loop.last }}{% endfor %}</p>{% endfor %}
 {% endif %}</article>{% endfor %}

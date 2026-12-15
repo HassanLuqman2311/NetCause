@@ -72,16 +72,16 @@ def to_aggregated(wc, inv, bucket_s):
         "json_extract(extra_json, '$.proto') AS pr, COALESCE(json_extract(extra_json, '$.packets'), 0) AS pk, "
         "COALESCE(json_extract(extra_json, '$.bytes'), 0) AS bt FROM events WHERE investigation_id = ? "
         "AND event_type = 'flow' ORDER BY id", (inv,)).fetchall()
-    buckets, file_id = {}, rows[0]["f"] if rows else None
+    buckets = {}
     for r in rows:
         b = int(datetime.fromisoformat(r["timestamp"]).timestamp() // bucket_s * bucket_s)
-        a = buckets.setdefault((b, r["source_ip"], r["destination_ip"], r["dp"], r["pr"]), {"flows": 0, "packets": 0, "bytes": 0})
+        a = buckets.setdefault((b, r["f"], r["source_ip"], r["destination_ip"], r["dp"], r["pr"]), {"flows": 0, "packets": 0, "bytes": 0})
         a["flows"] += 1
         a["packets"] += r["pk"]
         a["bytes"] += r["bt"]
     wc.execute("DELETE FROM events WHERE investigation_id = ?", (inv,))
     out = []
-    for n, ((b, src, dst, dp, pr), a) in enumerate(sorted(buckets.items(), key=lambda kv: kv[0][0]), 1):
+    for n, ((b, file_id, src, dst, dp, pr), a) in enumerate(sorted(buckets.items(), key=lambda kv: kv[0][0]), 1):
         ts = datetime.fromtimestamp(b, timezone.utc).isoformat(timespec="milliseconds")
         extra = {"proto": pr, "dest_port": dp, "flows": a["flows"], "packets": a["packets"], "bytes": a["bytes"],
                  "bucket_seconds": bucket_s}

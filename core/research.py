@@ -39,7 +39,48 @@ def hypothesis(trace, required, against=None):
                 path=[e["id"] for e in rows])
 
 
-def sweep(c, inv, start, end, required, against=None):
+def _trial(wc, inv, required, against, included):
+    result = run_correlation(wc, inv)
+    rid = result["run_id"]
+    answers = answerability(wc, inv, rid)
+    trace = chain(wc, inv, rid)
+    return dict(sources=included, index=answers["index"], coverage=answers["coverage"]["percent"],
+                visibility=visibility_report(wc, inv)["cap_summary"]["index"],
+                links=result["relationships"], path=[e["id"] for e in trace["events"]],
+                ordering=trace["ordering"].get("counts", {}),
+                verdict=hypothesis(trace, required, against)["verdict"]), answers["questions"]
+
+
+def scenarios(base, inv, required, against, sources, source):
+    from core.missing_experiments import apply
+    from core.time_experiments import apply_offset
+    from core.abstraction_experiment import to_aggregated
+    if source not in sources:
+        raise ValueError("Select a source present in the evaluation period")
+    variants = ["Clock +300s", "Hide source IP", "Drop half the records (seed 1)"]
+    if source == "pcap" and base.execute(
+            "SELECT 1 FROM events WHERE source_type='pcap' AND event_type='flow' LIMIT 1").fetchone():
+        variants += ["Capture flows only", "Capture aggregates (60s)"]
+    for variant in variants:
+        with closing(make_working_copy(base, inv)) as wc:
+            if variant == variants[0]:
+                apply_offset(wc, inv, source, None, 300)
+            elif variant == variants[1]:
+                apply(wc, inv, "remove_attribute", source, {"field":"source_ip"})
+            elif variant == variants[2]:
+                apply(wc, inv, "remove_records", source, {"fraction":0.5, "seed":1})
+            else:
+                wc.execute("DELETE FROM events WHERE source_type!='pcap' OR event_type!='flow'")
+                wc.execute("DELETE FROM evidence_files WHERE id NOT IN (SELECT evidence_file_id FROM events)")
+                wc.commit()
+                if variant == variants[4]:
+                    to_aggregated(wc, inv, 60)
+            present = [r[0] for r in wc.execute("SELECT DISTINCT source_type FROM events ORDER BY source_type")]
+            trial, _ = _trial(wc, inv, required, against, present)
+            yield dict(trial, scenario=variant, source=source)
+
+
+def sweep(c, inv, start, end, required, against=None, simulate=None):
     if start and end and start > end:
         raise ValueError("Invalid period")
     if count_events(c, inv, start=start, end=end) > 10000:
@@ -56,21 +97,18 @@ def sweep(c, inv, start, end, required, against=None):
                                ",".join("?" for _ in included) + ")", included)
                     wc.execute("DELETE FROM evidence_files WHERE id NOT IN (SELECT evidence_file_id FROM events)")
                     wc.commit()
-                    result = run_correlation(wc, inv)
-                    rid = result["run_id"]
-                    answers = answerability(wc, inv, rid)
-                    for q in answers["questions"]:
+                    trial, questions = _trial(wc, inv, required, against, included)
+                    trials.append(trial)
+                    for q in questions:
                         if q["status"] == "Supported":
                             sets = minimum.setdefault(q["id"], [])
                             if not sets or len(sets[0]) == size:
                                 sets.append(included)
-                    trace = chain(wc, inv, rid)
-                    trials.append(dict(sources=included, index=answers["index"], coverage=answers["coverage"]["percent"],
-                                       visibility=visibility_report(wc, inv)["cap_summary"]["index"],
-                                       links=result["relationships"], path=[e["id"] for e in trace["events"]],
-                                       verdict=hypothesis(trace, required, against)["verdict"]))
+        reference = trials[-1]["index"]
+        if simulate:
+            trials.extend(scenarios(base, inv, required, against, sources, simulate))
         for trial in trials:
-            trial["delta"] = round(trial["index"] - trials[-1]["index"], 2)
+            trial["delta"] = round(trial["index"] - reference, 2)
         return dict(minimum=minimum, trials=trials, start=start, end=end, window=300)
 
 

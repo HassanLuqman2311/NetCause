@@ -24,7 +24,7 @@ def register(app):
                 result.update(title=request.form.get("title", ""), stamp=evidence_stamp(c, inv))
                 if request.form.get("sweep"):
                     a, b = (to_bound(request.form.get(k)) for k in ("start", "end"))
-                    result["sweep"] = sweep(c, inv, a, b, required, against)
+                    result["sweep"] = sweep(c, inv, a, b, required, against, request.form.get("simulate") or None)
             except (ValueError, OverflowError) as exc:
                 abort(400, str(exc))
             if result["stamp"] != evidence_stamp(c, inv):
@@ -34,4 +34,6 @@ def register(app):
             return redirect(url_for("research", inv=g.inv_name), code=303)
         history = [dict(json.loads(r[1]), created=r[0]) for r in c.execute(
             "SELECT created,result FROM hypotheses WHERE investigation_id=? ORDER BY id DESC LIMIT 20", (inv,))]
-        return render_template("research.html", runs=runs, history=history, conflicts=conflicts(c, inv))
+        return render_template("research.html", runs=runs, history=history, conflicts=conflicts(c, inv),
+                               sources=[r[0] for r in c.execute("SELECT DISTINCT source_type FROM evidence_files "
+                                                                "WHERE investigation_id=?", (inv,))])

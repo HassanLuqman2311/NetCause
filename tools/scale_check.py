@@ -10,6 +10,27 @@ from core.timeline import count_events
 from database import db, search
 
 
+def peak_working_set():
+    """Process peak across all sizes so far, in bytes on Windows."""
+    import sys
+    if sys.platform != "win32":
+        return None
+    import ctypes as ct
+    from ctypes import wintypes as wt
+
+    class Counters(ct.Structure):
+        _fields_ = [("size", wt.DWORD), ("faults", wt.DWORD), ("peak", ct.c_size_t),
+                    ("remaining", ct.c_size_t * 7)]
+
+    current = ct.windll.kernel32.GetCurrentProcess
+    current.restype = wt.HANDLE
+    info = Counters()
+    info.size = ct.sizeof(info)
+    if not ct.windll.psapi.GetProcessMemoryInfo(wt.HANDLE(current()), ct.byref(info), info.size):
+        raise ct.WinError()
+    return info.peak
+
+
 def measure(path, size):
     with closing(db.connect(path)) as conn:
         db.init_db(conn)
@@ -41,6 +62,7 @@ def measure(path, size):
         result["links"] = fresh["relationships"]
         conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
         result["bytes"] = path.stat().st_size
+        result["process_peak_bytes"] = peak_working_set()
         return result
 
 
