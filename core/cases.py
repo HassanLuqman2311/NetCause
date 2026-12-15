@@ -4,6 +4,7 @@ from pathlib import Path
 
 from core.config import VERSION
 from core.integrity import sha256_file
+from core.missing_context import _resolve_path, _relocated
 
 
 def ensure(c):
@@ -38,19 +39,26 @@ def verify(c, inv, progress=lambda *args: None):
     results = []
     for i, f in enumerate(files):
         progress("Verifying " + f["filename"], 5 + 90*i/len(files))
+        resolved = None
         try:
-            digest = sha256_file(f["path"])
+            resolved = _resolve_path(f["path"])
+            if resolved is None:
+                raise FileNotFoundError()
+            digest = sha256_file(resolved)
             state = "verified" if digest == f["sha256"] else "mismatch"
+            if _relocated(f["path"], resolved):
+                state = "verified relocated copy" if state == "verified" else "candidate mismatch"
         except FileNotFoundError:
             digest, state = None, "missing"
         except OSError:
             digest, state = None, "unreadable"
-        results.append(dict(file=f["id"], expected=f["sha256"], observed=digest, state=state))
+        results.append(dict(file=f["id"], expected=f["sha256"], observed=digest, state=state,
+                            checked_path=str(resolved) if resolved else None))
     progress("Recording checks", 99)
     with c:
         for item in results:
             record(c, inv, "verification", **item)
-    return f"{sum(r['state']=='verified' for r in results)} of {len(files)} verified. See custody history."
+    return f"{sum(r['state'].startswith('verified') for r in results)} of {len(files)} verified. See custody history."
 
 
 def relocate(c, inv, file_id, destination):

@@ -127,7 +127,12 @@ def test_relocated_evidence_requires_matching_hash(system, tmp_path, monkeypatch
     assert not mismatches and files[0]["verified_path"] == str(local) and files[0]["path"] == str(old)
     check = missing_context.analyze(conn, inv, verify_hashes=True)["hash_check"]
     assert check["matched"] == 1 and len(check["relocated_matches"]) == 1
+    from core import cases
+    assert "1 of 1" in cases.verify(conn, inv)
+    assert "verified relocated copy" in conn.execute("SELECT detail FROM custody").fetchone()[0]
     local.write_bytes(b"different")
+    assert "0 of 1" in cases.verify(conn, inv)
+    assert "candidate mismatch" in conn.execute("SELECT detail FROM custody ORDER BY id DESC").fetchone()[0]
     files, mismatches = _inventory(conn, inv, True)
     assert not mismatches and "verified_path" not in files[0]
     check = missing_context.analyze(conn, inv, verify_hashes=True)["hash_check"]

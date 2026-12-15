@@ -43,10 +43,14 @@ def export(source, inv, folder):
                 dst.execute(f"INSERT INTO main.{table} SELECT * FROM src.{table} WHERE {where}", (inv,))
             for f in cases.inventory(dst, inv):
                 relative = Path("evidence") / str(f["id"])
-                shutil.copyfile(f["path"], folder / relative)
+                candidate = cases._resolve_path(f["path"])
+                if not candidate:
+                    raise ValueError(f"Evidence file {f['id']} is unavailable")
+                shutil.copyfile(candidate, folder / relative)
                 if sha256_file(folder / relative) != f["sha256"]:
                     raise ValueError("Evidence failed verification")
-                cases.record(dst, inv, "package copy", file=f["id"], original=f["path"], sha256=f["sha256"])
+                cases.record(dst, inv, "package copy", file=f["id"], original=f["path"],
+                             verified_path=str(candidate), sha256=f["sha256"])
                 dst.execute("UPDATE evidence_files SET path=? WHERE id=?", (relative.as_posix(), f["id"]))
             (folder / "case.json").write_text(json.dumps(dict(id=inv, profile=cases.details(dst, inv))), encoding="utf8")
         dst.execute("DETACH DATABASE src")
