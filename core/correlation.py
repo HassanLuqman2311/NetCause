@@ -129,10 +129,12 @@ def load_scope(conn, investigation_id, start=None, end=None, sources=None, ips=N
                 x = {}
             pr = str(x.get("proto", "")).upper()
             sp, dp = x.get("src_port"), x.get("dst_port", x.get("dest_port"))
-            if (pr in ("TCP", "UDP") and ip and dst and
-                    all(type(port) is int and 0 < port <= 65535 for port in (sp, dp))):
-                ep = sorted(((ip, sp), (dst, dp)))
-                ev["key"] = (pr, ep[0], ep[1])
+            if ip and dst and type(sp) is int and type(dp) is int and 0 < sp <= 65535 and 0 < dp <= 65535:
+                if pr in ("TCP", "UDP", "", "-", "NONE"):
+                    ev["ports"] = (sp, dp)
+                if pr in ("TCP", "UDP"):
+                    ep = sorted(((ip, sp), (dst, dp)))
+                    ev["key"] = (pr, ep[0], ep[1])
             if source == "pcap" and kind == "dns_response":
                 ev["answers"] = x.get("answers")
         out.append(ev)
@@ -202,7 +204,10 @@ def explain_full(rec, parts, score, dt):
     sup, notsup = SUPPORTS[basis]
     text = f"[{basis}] Linked because " + "; ".join(bits) + f". Time difference: {dt:.0f} seconds.{calc}"
     if rec.get("peer") and "flow_tuple" not in matched:
-        text += " The destination address also agrees. Transport identity remains unconfirmed."
+        text += " The destination address also agrees."
+        if rec.get("port_match"):
+            text += " Both port numbers agree, but a complete protocol match is unavailable."
+        text += " Transport identity remains unconfirmed."
     if rec.get("tied"):
         text += f" {rec['tied']} address matches share the nearest timestamp. Their order is uncertain."
     if rec.get("common"):
@@ -213,13 +218,17 @@ def explain_full(rec, parts, score, dt):
 def correlate(events, window_seconds=300, per_type_cap=1, tunnel_window_seconds=3600, anchor_types=("vpn_connect",),
               anchor_window=60, anchor_cap=5, fan_in_cap=3, common_min_events=50, stats=None,
               pcap_host_window=10, dns_answer_window=60, progress=None, weights=WEIGHTS, penalty=COMMON_PENALTY, min_score=0,
-              tie_limit=16, respect_disconnect=1, precision_filter=1, context_check=1):
+              tie_limit=16, respect_disconnect=1, precision_filter=1, context_check=1, transport_check=1):
     """events sorted by (time, id). Host-address-only links between two record types of the same capture use the shorter
     pcap_host_window. fan_in_cap limits address-only or account-only links into one event (0 disables)."""
     pairs = {}
     processed = suppressed = filtered = 0
     check = precision_filter and context_check
+    transport = check and transport_check
     crowded = set()
+    paired_times = {}
+    first_pair = {}
+    tuple_only = {}
 
     def update(stage, percent):
         if progress:
@@ -247,26 +256,41 @@ def correlate(events, window_seconds=300, per_type_cap=1, tunnel_window_seconds=
                 peers[ev["dst"]].append(ev)
         limit = min(window_seconds, pcap_host_window)
         for seq in peers.values():
-            for i in range(1, len(seq)):
-                a, b = seq[i-1], seq[i]
-                gap = b["ts"] - a["ts"]
-                if gap > limit or lane(a) == lane(b) or (a.get("key") and b.get("key")):
+            # A missing protocol cannot establish a flow. Ports can still
+            # disambiguate competing observations of the same address pair.
+            if transport and len(seq) > 1 and seq[0].get("ports") and all(e.get("ports") for e in seq):
+                if all(e.get("key") for e in seq):
                     continue
-                if value in flow_ips and (
-                        a["event_type"] == "flow" and b["event_type"] in ("dns_query", "http_request")
-                        or b["event_type"] == "flow" and a["event_type"] in ("dns_query", "http_request")):
-                    continue
-                if i > 1:
-                    prev = seq[i-2]
-                    if prev["ts"] == a["ts"] or (lane(prev) != lane(a) and a["ts"]-prev["ts"] <= gap):
-                        continue
-                if i+1 < len(seq):
-                    nxt = seq[i+1]
-                    if nxt["ts"] == b["ts"] or (lane(nxt) != lane(b) and nxt["ts"]-b["ts"] <= gap):
-                        continue
-                add(a, b, "source_ip", value, common)
-                pairs[a["id"], b["id"]]["peer"] = True
+                groups = defaultdict(list)
+                for e in seq:
+                    groups[e["ports"]].append(e)
+                for group in groups.values():
+                    if len(group) > 1:
+                        match_neighbors(group, value, common, limit)
+            else:
+                match_neighbors(seq, value, common, limit)
         return sum(map(len, peers.values()))
+
+    def match_neighbors(seq, value, common, limit):
+        for i in range(1, len(seq)):
+            a, b = seq[i-1], seq[i]
+            gap = b["ts"] - a["ts"]
+            if gap > limit or lane(a) == lane(b) or (a.get("key") and b.get("key")):
+                continue
+            if value in flow_ips and (
+                    a["event_type"] == "flow" and b["event_type"] in ("dns_query", "http_request")
+                    or b["event_type"] == "flow" and a["event_type"] in ("dns_query", "http_request")):
+                continue
+            if i > 1:
+                prev = seq[i-2]
+                if prev["ts"] == a["ts"] or (lane(prev) != lane(a) and a["ts"]-prev["ts"] <= gap):
+                    continue
+            if i+1 < len(seq):
+                nxt = seq[i+1]
+                if nxt["ts"] == b["ts"] or (lane(nxt) != lane(b) and nxt["ts"]-b["ts"] <= gap):
+                    continue
+            add(a, b, "source_ip", value, common)
+            pairs[a["id"], b["id"]]["peer"] = True
 
     def link(members, field, value, common=False):
         nonlocal processed, suppressed
@@ -301,11 +325,13 @@ def correlate(events, window_seconds=300, per_type_cap=1, tunnel_window_seconds=
                                      and roles.setdefault(lane(record), role) == role and not record.get("key"))
                 if not peer:
                     continue
+                ports = record.get("ports") if transport else None
                 if record["event_type"] == "flow":
-                    old = latest.get(peer)
-                    latest[peer] = (record, bool(old and old[0]["ts"] == record["ts"]) or bool(record.get("folded")))
+                    for identifier in (peer, (peer, ports)) if ports else (peer,):
+                        old = latest.get(identifier)
+                        latest[identifier] = (record, bool(old and old[0]["ts"] == record["ts"]) or bool(record.get("folded")))
                 elif record["event_type"] in ("dns_query", "http_request") and peer in latest:
-                    start, ambiguous = latest[peer]
+                    start, ambiguous = latest.get((peer, ports), latest[peer]) if ports else latest[peer]
                     if ambiguous or lane(start) == lane(record) or (start.get("key") and record.get("key")):
                         continue  # complete tuples are handled by the independent flow rule
                     if record["ts"] - start["ts"] > min(window_seconds, pcap_host_window):
@@ -321,7 +347,9 @@ def correlate(events, window_seconds=300, per_type_cap=1, tunnel_window_seconds=
         check_peers = check and field == "source_ip" and value in peer_ips
         if check_peers:
             covered = match_endpoints(members, value, common)
-            if covered == len(members) and value not in keyed_ips:
+            if covered == len(members) and (value not in keyed_ips or (transport and weights["flow_tuple"])):
+                if value in keyed_ips:
+                    tuple_only[value] = common
                 processed += len(members)
                 return
         if check and common and field == "source_ip" and fan_in_cap and tie_limit:
@@ -422,6 +450,26 @@ def correlate(events, window_seconds=300, per_type_cap=1, tunnel_window_seconds=
     for v, m in by_user.items():
         link(m, "username", v, len(m) >= common_min_events)
     for key, m in by_key.items():
+        if len(m) < 2:
+            processed += len(m)
+            continue
+        if transport and len(m) >= 4:
+            # Two independent co-timed pairs with the same tuple are
+            # stronger evidence than a link bridging their timestamps.
+            for i in range(1, len(m)):
+                if m[i-1]["ts"] == m[i]["ts"]:
+                    left, right = lane(m[i-1]), lane(m[i])
+                    if left != right:
+                        ts = m[i]["ts"]
+                        paired_times.setdefault((key, ts), set()).update((left, right))
+                        first_pair.setdefault((key, left), ts)
+                        first_pair.setdefault((key, right), ts)
+        if transport and len(m) == 2:
+            a, b = m
+            if lane(a) != lane(b) and b["ts"] - a["ts"] <= window_seconds and per_type_cap:
+                add(a, b, "flow_tuple", f"{key[0]} {key[1][0]}:{key[1][1]} <-> {key[2][0]}:{key[2][1]}")
+            processed += 2
+            continue
         link(m, "flow_tuple", f"{key[0]} {key[1][0]}:{key[1][1]} <-> {key[2][0]}:{key[2][1]}")
 
     del by_user, by_key
@@ -539,16 +587,34 @@ def correlate(events, window_seconds=300, per_type_cap=1, tunnel_window_seconds=
     for i, ((a_id, b_id), rec) in enumerate(pairs.items()):
         if i % 4096 == 0:
             update("Scoring relationships", 77 + 10 * i / len(pairs))
+        if transport and "flow_tuple" in rec["matched"]:
+            a, b = rec["a"], rec["b"]
+            if paired_times and a["ts"] != b["ts"] and set(rec["matched"]) <= {"flow_tuple", "source_ip"}:
+                # An intervening observation can belong to the older session.
+                # Do not bridge it into a later simultaneous pair on a reused tuple.
+                key = a["key"]
+                later = paired_times.get((key, b["ts"]), ())
+                earlier = first_pair.get((key, lane(a)))
+                if (earlier is not None and earlier <= a["ts"] and lane(b) in paired_times[key, earlier]
+                        and lane(a) in later and lane(b) in later):
+                    filtered += 1
+                    continue
+            ip = a["source_ip"]
+            if ip == b["source_ip"] and ip in tuple_only:
+                add(a, b, "source_ip", ip, tuple_only[ip])
         if check and len(rec["matched"]) == 1 and "source_ip" in rec["matched"]:
             a, b = rec["a"], rec["b"]
             ua, ub = a["username"], b["username"]
             conflict = (ua and ub and ua.lower() != ub.lower()
                         and ua.lower() not in IGNORE_USERS and ub.lower() not in IGNORE_USERS)
-            if (conflict or (a.get("key") and b.get("key") and a["key"] != b["key"])
+            if (conflict or (transport and a.get("ports") and b.get("ports") and a["ports"] != b["ports"])
+                    or (a.get("key") and b.get("key") and a["key"] != b["key"])
                     or rec.get("superseded") or (crowded and not rec.get("peer") and
                     any((e["source_ip"], lane(e), e["ts"]) in crowded for e in (a, b)))):
                 filtered += 1
                 continue
+            if transport and rec.get("peer") and a.get("ports") and a["ports"] == b.get("ports"):
+                rec["port_match"] = True
         if (precision_filter and fan_in_cap and rec["common"] == ["source_ip"]
                 and len(rec["matched"]) == 1 and not rec.get("peer")):
             a, b = rec["a"], rec["b"]
@@ -608,7 +674,7 @@ def run_correlation(conn, investigation_id, window_seconds=300, start=None, end=
             signature TEXT PRIMARY KEY, run_id INTEGER NOT NULL REFERENCES correlation_runs(id) ON DELETE CASCADE,
             result TEXT NOT NULL)""")
         # Bump the version whenever a rule, score or explanation changes.
-        config = [5, rules, investigation_id, stamp, window_seconds, start, end, sorted(set(sources or [])),
+        config = [6, rules, investigation_id, stamp, window_seconds, start, end, sorted(set(sources or [])),
                   per_type_cap, max_relationships, sorted(set(ips or [])), fan_in_cap, common_min_events]
         signature = hashlib.sha256(json.dumps(config, sort_keys=True).encode()).hexdigest()
         if not fresh:
@@ -703,7 +769,7 @@ def latest_run_id(conn, investigation_id):
 
 DEFAULT_RULES = dict(anchor_types=["vpn_connect"], weights=WEIGHTS, penalty=COMMON_PENALTY, min_score=0, dns_answer_window=60,
                      tunnel_window_seconds=3600, pcap_host_window=10, anchor_window=60, anchor_cap=5,
-                     tie_limit=16, respect_disconnect=1, precision_filter=1, context_check=1)
+                     tie_limit=16, respect_disconnect=1, precision_filter=1, context_check=1, transport_check=1)
 
 
 def validate_rules(overrides):
@@ -722,7 +788,7 @@ def validate_rules(overrides):
         if name == "weights":
             continue
         limit = 86400 if "window" in name else 100
-        if name in ("respect_disconnect", "precision_filter", "context_check"):
+        if name in ("respect_disconnect", "precision_filter", "context_check", "transport_check"):
             limit = 1
         if type(value) is not int or not 0 <= value <= limit:
             raise ValueError(f"{name} must be an integer between 0 and {limit}")

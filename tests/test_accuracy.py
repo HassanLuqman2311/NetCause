@@ -187,3 +187,33 @@ def test_generic_peer_match_skips_wrong_destination_and_abstains_on_ties():
     assert not correlate([a, c, dict(c, id=4)])
     assert not correlate([a, dict(c, ts=12)])
     assert not correlate([a, c], weights={**WEIGHTS, "source_ip": 0})
+
+
+def test_partial_ports_separate_competing_peers_and_do_not_establish_protocol(build_db):
+    c, inv = build_db([(T+timedelta(seconds=i), src, "record", "x", None,
+                        dict(src_port=port, dest_port=443))
+                       for i, (src, port) in enumerate([("a", 100), ("a", 200), ("b", 100)])])
+    c.execute("UPDATE events SET destination_ip='server'")
+    events = load_scope(c, inv, compact=True)
+    assert correlate(events, transport_check=0)[0]["a_id"] == 2
+    rows = correlate(events)
+    assert [(r["a_id"], r["b_id"]) for r in rows] == [(1, 3)]
+    assert "flow_tuple" not in rows[0]["matched"] and "Both port numbers agree" in rows[0]["reason"]
+    events[0]["event_type"] = events[1]["event_type"] = "flow"
+    events[2]["event_type"] = "http_request"
+    assert correlate(events)[0]["a_id"] == 1
+    assert not correlate(events[1:])
+
+
+def test_reused_transport_tuple_does_not_bridge_cotimed_observations():
+    key = ("UDP", ("a", 12345), ("b", 53))
+    events = [dict(id=i+1, ts=(i//2)*60, source_type=src, event_type="observation",
+                   source_ip="a", dst="b", username=None, key=key)
+              for i, src in enumerate(["one", "two", "one", "two"])]
+    assert len(correlate(events, transport_check=0)) == 3
+    assert [(r["a_id"], r["b_id"]) for r in correlate(events)] == [(1, 2), (3, 4)]
+    assert len(correlate(events[:3])) == 2
+    extended = events[:2] + [dict(events[1], id=5, ts=33)] + events[2:]
+    assert [(r["a_id"], r["b_id"]) for r in correlate(extended)] == [(1, 2), (3, 4)]
+    events[1]["username"] = events[2]["username"] = "analyst"
+    assert any("username" in r["matched"] for r in correlate(events))

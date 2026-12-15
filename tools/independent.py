@@ -1,4 +1,4 @@
-"""Offline RC4 comparison. Withhold transport ports and Windows reference times from inference."""
+"""Offline RC5 comparison. Withhold transport ports and Windows reference times from inference."""
 import argparse
 import csv
 import gzip
@@ -33,7 +33,7 @@ def paired(modules, run, expected, repeats=6):
             else:
                 results[i] = pairs
     return {name: dict(metrics(len(results[i] & expected), len(results[i]), len(expected)),
-                       seconds=median(times[i])) for i, name in enumerate(("rc4","candidate"))}
+                       seconds=median(times[i])) for i, name in enumerate(("rc5","candidate"))}
 
 
 def zeek_rows(path):
@@ -130,7 +130,7 @@ def perturbations(records):
                 WHERE a.run_id=? AND a.kind IN ('clock_step','order_regression')""", (rid,))))
 
         comparison = paired([frozen("timeintegrity"),timeintegrity],run,expected)
-        for version, module in (("rc4",frozen("timeintegrity")), ("candidate",timeintegrity)):
+        for version, module in (("rc5",frozen("timeintegrity")), ("candidate",timeintegrity)):
             locations = {(fid,line) for fid,line,_ in run(module)}
             comparison[version]["visible_hits"] = len(visible & locations)
             comparison[version]["unexpected_locations"] = len(locations-{(f,i) for f,i,_ in expected})
