@@ -4,6 +4,16 @@ from core.reconstruction import chain, compare_events, describe
 
 
 def register(app):
+    @app.get("/sessions")
+    def session_view():
+        from core.sessions import sessions
+        if g.inv_id is None:
+            return redirect(url_for("import_page"))
+        items, truncated = sessions(g.conn, g.inv_id)
+        page = max(1, request.args.get("page", 1, type=int))
+        return render_template("sessions.html", items=items[(page-1)*100:page*100],
+                               page=page, total=len(items), truncated=truncated)
+
     @app.get("/reconstruct")
     def reconstruct():
         if g.inv_id is None:

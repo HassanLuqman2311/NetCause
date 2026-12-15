@@ -476,14 +476,17 @@ def _base_evaluate_investigation(conn, investigation_id, run_id=None, start=None
     if not ctx._cache and questions:
         _prime_field_stats(ctx, [r for q in questions for r in q["requirements"]])
     # Expand only core sensor requirements when this scope actually includes Zeek.
-    if catalog is None and "zeek" in ctx.source_stats(None, None):
+    supplied = set(ctx.source_stats(None, None))
+    if catalog is None and supplied & {"audit", "evtx", "zeek"}:
         from copy import deepcopy
         questions = deepcopy(questions)
 
         def include_sensor(requirement):
             sources = requirement.get("sources", [])
-            if "pcap" in sources and "zeek" not in sources:
+            if "zeek" in supplied and "pcap" in sources and "zeek" not in sources:
                 requirement["sources"] = [*sources, "zeek"]
+            if "auth" in sources and requirement.get("field") == "username":
+                requirement["sources"] = [*sources, *sorted(supplied & {"evtx", "audit"})]
             for option in requirement.get("options", []):
                 include_sensor(option)
 

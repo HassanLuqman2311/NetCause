@@ -46,6 +46,8 @@ CAT_NOTES = {
 }
 
 FORMAT_HELP = {
+    "evtx": "Windows EVTX binary. Records contain rendered XML and original event record IDs.",
+    "audit": "Linux audit records with type and msg=audit(epoch:serial).",
     "zeek": "Zeek JSON Lines for connection, DNS and HTTP logs.",
     "apache": "Apache or Nginx access log, common or combined format, optional virtual-host prefix.",
     "auth": "Linux auth.log (sshd, sudo, su and session records). Logstash JSON wrappers are accepted.",

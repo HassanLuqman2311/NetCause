@@ -154,3 +154,22 @@ def test_bounded_headers_and_hello(tmp_path):
             seq += len(chunk)
     req = next(e for e in PcapParser().parse_file(path) if e.event_type=="http_request")
     assert req.extra["first_packet"]==1 and req.extra["packet"]==3 and req.extra["url"]=="/demo"
+
+
+def test_sequence_windows():
+    from parsers.stream_headers import Headers
+    h = Headers()
+    a, b = b"GET /", b" HTTP/1.1\r\n\r\n"
+    assert not h.messages("a", 2, b, 1, 1)
+    assert not h.messages("a", 2, b, 2, 2)
+    assert h.messages("a", 2**32-3, a, 3, 3) == [([3, 1], a+b)]
+    assert not h.messages("a", 2**32-3, a+b, 4, 4)
+    assert not h.messages("b", 1, a, 1, 1)
+    assert not h.messages("b", 4, b"xx"+b, 2, 2)
+    assert h.conflicts == 1 and not h.messages("b", 6, b, 3, 3)
+    body = b"POST / HTTP/1.1\r\nContent-Length: 5\r\n\r\n"
+    assert h.messages("c", 0, body, 1, 1) == [([1], body)]
+    assert h.messages("c", len(body), a+a+b+a+b, 2, 2) == [([2], a+b)]*2
+    record = b"\x16\x03\x01\x00\x04test"
+    assert not h.messages("d", 10, record[:3], 1, 1)
+    assert h.messages("d", 13, record[3:], 2, 2) == [([1, 2], record)]

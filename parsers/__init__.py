@@ -8,9 +8,12 @@ from parsers.pcap_parser import PcapParser, is_pcap
 from parsers.suricata_parser import SuricataParser
 from parsers.vpn_parser import VpnParser
 
+from parsers.host_logs import AuditParser, EvtxParser
 from parsers.zeek_parser import ZeekParser
 
 PARSERS = {
+    "evtx": EvtxParser,
+    "audit": AuditParser,
     "zeek": ZeekParser,
     "apache": ApacheParser,
     "auth": AuthParser,
@@ -24,11 +27,14 @@ PARSERS = {
 
 def detect_source_type(path, year=DEFAULT_SYSLOG_YEAR, sample_lines=2000):
     """Packet captures are recognised by their magic bytes. Text logs: try every parser on the first lines."""
+    with open(path, "rb") as source:
+        if source.read(8) == b"ElfFile\x00":
+            return "evtx"
     if is_pcap(path):
         return "pcap"
     best_name, best_hits = None, 0
     for name, parser_cls in PARSERS.items():
-        if name == "pcap":
+        if name in ("pcap","evtx"):
             continue
         parser = parser_cls(year=year)
         hits = 0

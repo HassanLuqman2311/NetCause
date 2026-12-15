@@ -10,7 +10,7 @@ DEFAULT_DATA_DIR = PROJECT_ROOT / "data" / "fox"
 # (Step 1.7) and change it to the year seen in the Apache logs.
 DEFAULT_SYSLOG_YEAR = 2022
 
-SUPPORTED_SOURCES = ["apache", "auth", "dns", "vpn", "firewall", "pcap", "suricata", "zeek"]
+SUPPORTED_SOURCES = ["apache", "auth", "dns", "vpn", "firewall", "pcap", "suricata", "zeek", "audit", "evtx"]
 
 
 def database_path():
@@ -20,4 +20,4 @@ def database_path():
 SCOPE_LIMIT = max(1, int(os.getenv("NETCAUSE_SCOPE_LIMIT", "400000")))
 UPLOAD_MB = max(1, int(os.getenv("NETCAUSE_UPLOAD_MB", "1024")))
 CACHE_KB = max(1024, int(os.getenv("NETCAUSE_CACHE_KB", "65536")))
-VERSION = "0.12.0-rc1"
+VERSION = "0.12.0-rc2"

@@ -1,7 +1,7 @@
 """Packet capture parser (pcap and pcapng) built on dpkt.
 
 Emits flow, DNS and HTTP events, not one event per packet.
-Limits: bounded in-order HTTP headers and complete single-record TLS hellos only.
+Limits: bounded sequence-aware HTTP headers and complete single-record TLS hellos only.
 DNS over UDP only; IP fragments after the first are not decoded; encrypted payloads are unreadable.
 """
 import socket
@@ -169,42 +169,50 @@ class PcapParser(BaseParser):
                         headers.partial.pop(direction, None)
                     if not tp.data:
                         continue
-                    tls = hello(tp.data)
-                    if tls:
-                        self.stats["parsed"] += 1
-                        yield self._event(ts, "tls_handshake", "TLS " + tls["kind"], src, dst, packet,
-                                          3, head, tls, source_file)
-                        continue
-                    collected = headers.feed(direction, tp.seq, tp.data, packet, ts)
-                    if not collected:
-                        continue
-                    first_packet, payload = collected
-                    if payload.startswith((b"HTTP/1.0 ", b"HTTP/1.1 ")):
-                        first = payload.split(b"\r\n", 1)[0].split()
-                        if len(first) >= 2 and len(first[1]) == 3 and first[1].isdigit():
-                            status = int(first[1])
+                    messages = headers.messages(direction, tp.seq + bool(tp.flags & dpkt.tcp.TH_SYN),
+                                                tp.data, packet, ts)
+                    if tp.flags & (dpkt.tcp.TH_FIN | dpkt.tcp.TH_RST):
+                        headers.partial.pop(direction, None)
+                    for index, (packets, payload) in enumerate(messages):
+                        first_packet = packets[0]
+                        trace = {"segment_packets": packets, "first_packet": first_packet}
+                        slot = 3 + index if index else SLOT_HTTP
+                        tls = hello(payload)
+                        if tls:
                             self.stats["parsed"] += 1
-                            yield self._event(ts, "http_response", f"HTTP response status {status}", src, dst, packet,
-                                              SLOT_HTTP, head, {"status": status, "first_packet": first_packet, "transfer_complete": None}, source_file)
-                    elif payload[:8].startswith(HTTP_METHODS):
-                        method = url = host = agent = None
-                        try:
-                            req = dpkt.http.Request(payload)
-                            method, url = req.method, req.uri
-                            host, agent = req.headers.get("host"), req.headers.get("user-agent")
-                        except Exception:
-                            first = payload.split(b"\r\n", 1)[0].decode("latin-1", "replace").split(" ")
-                            if len(first) >= 2:
-                                method, url = first[0], first[1]
-                        if method:
-                            self.stats["parsed"] += 1
-                            yield self._event(ts, "http_request", f"HTTP {method} {url} to {host or dst}", src, dst, packet,
-                                              SLOT_HTTP, head, {"method": method, "url": url, "host": host,
-                                                                "user_agent": agent, "dest_port": dport, "first_packet": first_packet}, source_file)
+                            yield self._event(ts, "tls_handshake", "TLS " + tls["kind"], src, dst, packet,
+                                              slot if index else 3, head, {**trace, **tls}, source_file)
+                            continue
+                        if payload.startswith((b"HTTP/1.0 ", b"HTTP/1.1 ")):
+                            first = payload.split(b"\r\n", 1)[0].split()
+                            if len(first) >= 2 and len(first[1]) == 3 and first[1].isdigit():
+                                status = int(first[1])
+                                self.stats["parsed"] += 1
+                                yield self._event(ts, "http_response", f"HTTP response status {status}", src, dst, packet,
+                                                  slot, head, {**trace, "status": status, "first_packet": first_packet, "transfer_complete": None}, source_file)
+                        elif payload[:8].startswith(HTTP_METHODS):
+                            method = url = host = agent = None
+                            try:
+                                req = dpkt.http.Request(payload)
+                                method, url = req.method, req.uri
+                                host, agent = req.headers.get("host"), req.headers.get("user-agent")
+                            except Exception:
+                                first = payload.split(b"\r\n", 1)[0].decode("latin-1", "replace").split(" ")
+                                if len(first) >= 2:
+                                    method, url = first[0], first[1]
+                            if method:
+                                self.stats["parsed"] += 1
+                                yield self._event(ts, "http_request", f"HTTP {method} {url} to {host or dst}", src, dst, packet,
+                                                  slot, head, {**trace, "method": method, "url": url, "host": host,
+                                                                    "user_agent": agent, "dest_port": dport, "first_packet": first_packet}, source_file)
             except Exception as exc:                  # truncated or damaged capture: keep what was read
                 if len(self.unrecognized_samples) < 5:
                     self.unrecognized_samples.append(f"capture ended early after packet {packet}: {type(exc).__name__}: {exc}")
 
+        self.stats.update(tcp_conflicts=headers.conflicts, tcp_limits=headers.evictions)
+        if headers.conflicts or headers.evictions:
+            self.unrecognized_samples.append(
+                f"TCP reconstruction conflicts {headers.conflicts}, limits reached {headers.evictions}")
         for fl in flows.values():
             dur = fl["last"] - fl["first"]
             extra = {"proto": fl["proto"], "src_port": fl["sport"], "dst_port": fl["dport"], "dest_port": fl["dport"],

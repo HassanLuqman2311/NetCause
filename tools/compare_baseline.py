@@ -46,10 +46,11 @@ def baseline_projection(questions, gaps):
             edits += 1
     additions = 0
     for gap in gaps:
-        resolver = dict(source="zeek", imported=False, note="can record this attribute")
-        if resolver in gap["resolvers"]:
-            gap["resolvers"].remove(resolver)
-            additions += 1
+        for source in ("zeek", "audit", "evtx"):
+            resolver = dict(source=source, imported=False, note="can record this attribute")
+            if resolver in gap["resolvers"]:
+                gap["resolvers"].remove(resolver)
+                additions += 1
     return dict(questions=digest(questions), gaps=digest(gaps), limitations=edits, recommendations=additions)
 
 

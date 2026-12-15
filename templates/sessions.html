@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block body %}
+<h1>VPN and host sessions</h1>
+<p><a href="{{ url_for('reconstruct',inv=inv) }}">Back to reconstruction</a></p>
+<p class="sub">Candidate boundaries in timestamp order. Grouped by source, host (or file), account and public IP for VPN or session ID for host logs. A match cannot establish identity or continuous access.</p>
+{% if truncated %}<p class="note">Showing the first 20,000 lifecycle records only. Later boundaries may be missing.</p>{% endif %}
+<p>{{ total }} groups · Page {{ page }}
+{% if page>1 %}<a href="{{ url_for('session_view',inv=inv,page=page-1) }}">Previous</a>{% endif %}
+{% if page*100<total %}<a href="{{ url_for('session_view',inv=inv,page=page+1) }}">Next</a>{% endif %}</p>
+<table><tr><th>Source / host</th><th>Account</th><th>Public IP or ID</th><th>Tunnel address</th><th>Boundary</th><th>Evidence</th></tr>
+{% for s in items %}<tr><td>{{ s.source }} · {{ s.host or 'file scope' }}</td><td>{{ s.user or 'Unknown' }}</td>
+<td>{{ s.identifier or 'Unknown' }}</td><td>{{ s.address or '—' }}</td><td>{{ s.state }}</td>
+<td>{% for e in s.events %}<a href="{{ url_for('event_detail', inv=inv, event_id=e.id) }}">#{{ e.id }} {{ e.kind }}</a> · {{ e.time }}<br>{% endfor %}</td></tr>
+{% else %}<tr><td colspan="6">No lifecycle records on this page.</td></tr>{% endfor %}</table>
+{% endblock %}
