@@ -91,3 +91,60 @@ def test_background_cancel_and_isolation(build_db, monkeypatch):
         time.sleep(0.01)
     assert jobs.status(token, inv)["state"] == "cancelled"
     assert conn.execute("SELECT COUNT(*) FROM correlation_runs").fetchone()[0] == 0
+
+
+def test_restart_recovers_once(build_db, monkeypatch):
+    c, inv = build_db(SAMPLE)
+    path = c.execute("PRAGMA database_list").fetchone()[2]
+    manager = CorrelationJobs(path, 100)
+    monkeypatch.setattr(manager, "_launch", lambda job: None)
+    token = manager.start(inv, dict(start=None, end=None, sources=None, fresh=True))
+    resumed = CorrelationJobs(path, 100)
+    deadline = time.monotonic() + 5
+    while resumed.status(token, inv)["state"] == "running" and time.monotonic() < deadline:
+        time.sleep(.01)
+    assert resumed.status(token, inv)["state"] == "done"
+    assert not resumed.status(token, inv+1)
+    assert not c.execute("SELECT 1 FROM pending_jobs").fetchone()
+    assert not CorrelationJobs(path, 100).active(inv)
+    assert c.execute("SELECT COUNT(*) FROM correlation_runs").fetchone()[0] == 1
+
+
+@pytest.mark.parametrize("reason", ["cancel", "second restart", "scope", "outside uploads"])
+def test_unsafe_retry_stops(build_db, monkeypatch, reason):
+    c, inv = build_db(SAMPLE)
+    path = c.execute("PRAGMA database_list").fetchone()[2]
+    manager = CorrelationJobs(path, 100)
+    monkeypatch.setattr(manager, "_launch", lambda job: manager.jobs.update({job["token"]:job}))
+    if reason == "outside uploads":
+        token = manager.start(inv, {"path":"sample_data/demo-access.txt","upload_digest":"test"}, "import")
+    else:
+        token = manager.start(inv, {}, "verify")
+    if reason == "cancel":
+        manager.status(token, inv, cancel=True)
+    elif reason == "second restart":
+        c.execute("UPDATE pending_jobs SET retries=1")
+    elif reason == "scope":
+        c.execute("UPDATE evidence_files SET events_parsed=123")
+    c.commit()
+    assert not CorrelationJobs(path, 100).jobs
+    assert c.execute("SELECT state FROM job_history").fetchone()[0] == "interrupted"
+
+
+def test_commit_marker_survives_loss_of_worker(build_db, monkeypatch):
+    c, inv = build_db(SAMPLE)
+    path = c.execute("PRAGMA database_list").fetchone()[2]
+    manager = CorrelationJobs(path, 100)
+    monkeypatch.setattr(manager, "_launch", lambda job: manager.jobs.update({job["token"]:job}))
+    token = manager.start(inv, dict(start=None, end=None, sources=None, fresh=True))
+
+    def interrupted(*args, **kwargs):
+        run_correlation(*args, **kwargs)
+        raise SystemExit()
+
+    monkeypatch.setattr(correlation_jobs, "run_correlation", interrupted)
+    with pytest.raises(SystemExit):
+        manager._work(manager.jobs[token])
+    assert not CorrelationJobs(path, 100).jobs
+    assert c.execute("SELECT state FROM job_history").fetchone()[0] == "done"
+    assert c.execute("SELECT COUNT(*) FROM correlation_runs").fetchone()[0] == 1

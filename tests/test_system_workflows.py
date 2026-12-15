@@ -266,3 +266,9 @@ def test_local_lane_graph(system):
     assert b"2 linked events" in body and b"raw_evidence" not in body
     assert b"No surviving links" in client.get("/graph?inv=T&view=lanes&focus=999").data
     assert client.get(f"/graph?inv=other&view=lanes&run={run}").status_code == 404
+
+
+def test_session_navigation(system):
+    client, c, inv, run = system
+    assert b"/sessions" in client.get("/reconstruct?inv=T").data
+    assert b"No lifecycle records" in client.get("/sessions?inv=T").data

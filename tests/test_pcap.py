@@ -26,9 +26,9 @@ def make_pcap(path):
     arp = bytes(dpkt.ethernet.Ethernet(type=dpkt.ethernet.ETH_TYPE_ARP, data=b"\x00" * 28))
     with open(path, "wb") as fh:
         w = dpkt.pcap.Writer(fh)
-        w.writepkt(frame("10.0.0.5", "10.0.0.9", dpkt.tcp.TCP(sport=40000, dport=80, flags=dpkt.tcp.TH_SYN)), ts=1665568000.0)
+        w.writepkt(frame("10.0.0.5", "10.0.0.9", dpkt.tcp.TCP(sport=40000, dport=80, seq=0, flags=dpkt.tcp.TH_SYN)), ts=1665568000.0)
         w.writepkt(frame("10.0.0.5", "10.0.0.9", dpkt.tcp.TCP(sport=40000, dport=80, flags=dpkt.tcp.TH_PUSH | dpkt.tcp.TH_ACK,
-                                                              data=http)), ts=1665568001.5)
+                                                              seq=1, data=http)), ts=1665568001.5)
         w.writepkt(frame("10.0.0.5", "10.0.0.2", udp(51000, 53, dns)), ts=1665568002.0)
         w.writepkt(arp, ts=1665568003.0)
 
@@ -173,3 +173,19 @@ def test_sequence_windows():
     record = b"\x16\x03\x01\x00\x04test"
     assert not h.messages("d", 10, record[:3], 1, 1)
     assert h.messages("d", 13, record[3:], 2, 2) == [([1, 2], record)]
+
+
+def test_syn_gap_and_pipelined_post(tmp_path):
+    path = tmp_path / "multiple.pcap"
+    a = b"POST /one HTTP/1.1\r\nHost: test\r\nContent-Length: 3\r\n\r\nabc"
+    b = b"GET /two HTTP/1.1\r\n\r\n"
+    with path.open("wb") as fh:
+        w = dpkt.pcap.Writer(fh)
+        for i, (seq, data) in enumerate([(99,b""), (100+len(a),b), (100,a)]):
+            w.writepkt(frame("192.0.2.1","192.0.2.2",dpkt.tcp.TCP(
+                sport=1988,dport=80,seq=seq,flags=dpkt.tcp.TH_ACK if i else dpkt.tcp.TH_SYN,data=data)), ts=123+i)
+    events = [e for e in PcapParser().parse_file(path) if e.event_type == "http_request"]
+    assert [e.extra["url"] for e in events] == ["/one","/two"]
+    assert events[0].extra["host"] == "test"
+    assert events[1].extra["segment_packets"] == [2]
+    assert len({e.source_line for e in events}) == 2

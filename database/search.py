@@ -13,6 +13,8 @@ def build(conn):
             conn.execute(f"CREATE TRIGGER IF NOT EXISTS search_{action} AFTER {action} ON events BEGIN {body} END")
         conn.execute("INSERT INTO event_search(event_search) VALUES('rebuild')")
         conn.execute("INSERT INTO event_search(event_search,rank) VALUES('integrity-check',1)")
+        from database.db import checkpoint
+        checkpoint(conn)
 
 
 def indexed(conn, text):

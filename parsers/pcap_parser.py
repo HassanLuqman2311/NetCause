@@ -5,6 +5,7 @@ Limits: bounded sequence-aware HTTP headers and complete single-record TLS hello
 DNS over UDP only; IP fragments after the first are not decoded; encrypted payloads are unreadable.
 """
 import socket
+from io import BytesIO
 from parsers.stream_headers import Headers, hello
 from datetime import datetime, timezone
 
@@ -163,7 +164,10 @@ class PcapParser(BaseParser):
                         continue
                     direction = (src, sport, dst, dport)
                     if tp.flags & dpkt.tcp.TH_SYN:
-                        headers.partial.pop(direction, None)
+                        if not tp.flags & dpkt.tcp.TH_ACK:
+                            headers.partial.pop((dst, dport, src, sport), None)
+                        headers.begin(direction, tp.seq, ts)
+                    if tp.flags & dpkt.tcp.TH_RST:
                         headers.partial.pop((dst, dport, src, sport), None)
                     if tp.flags & (dpkt.tcp.TH_FIN | dpkt.tcp.TH_RST) and not tp.data:
                         headers.partial.pop(direction, None)
@@ -189,22 +193,23 @@ class PcapParser(BaseParser):
                                 status = int(first[1])
                                 self.stats["parsed"] += 1
                                 yield self._event(ts, "http_response", f"HTTP response status {status}", src, dst, packet,
-                                                  slot, head, {**trace, "status": status, "first_packet": first_packet, "transfer_complete": None}, source_file)
+                                                  slot, head, {**trace, "status": status, "transfer_complete": None}, source_file)
                         elif payload[:8].startswith(HTTP_METHODS):
-                            method = url = host = agent = None
+                            line, _, fields = payload.partition(b"\r\n")
+                            first = line.decode("latin-1", "replace").split()
+                            if len(first) < 2:
+                                continue
+                            method, url = first[:2]
                             try:
-                                req = dpkt.http.Request(payload)
-                                method, url = req.method, req.uri
-                                host, agent = req.headers.get("host"), req.headers.get("user-agent")
-                            except Exception:
-                                first = payload.split(b"\r\n", 1)[0].decode("latin-1", "replace").split(" ")
-                                if len(first) >= 2:
-                                    method, url = first[0], first[1]
+                                parsed = dpkt.http.parse_headers(BytesIO(fields))
+                                host, agent = parsed.get("host"), parsed.get("user-agent")
+                            except (dpkt.Error, ValueError, UnicodeError):
+                                host = agent = None
                             if method:
                                 self.stats["parsed"] += 1
                                 yield self._event(ts, "http_request", f"HTTP {method} {url} to {host or dst}", src, dst, packet,
                                                   slot, head, {**trace, "method": method, "url": url, "host": host,
-                                                                    "user_agent": agent, "dest_port": dport, "first_packet": first_packet}, source_file)
+                                                                    "user_agent": agent, "dest_port": dport}, source_file)
             except Exception as exc:                  # truncated or damaged capture: keep what was read
                 if len(self.unrecognized_samples) < 5:
                     self.unrecognized_samples.append(f"capture ended early after packet {packet}: {type(exc).__name__}: {exc}")

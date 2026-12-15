@@ -34,6 +34,8 @@ def execute(c, inv, task, opts, progress):
         with c:
             record(c, inv, "background report generated", format="pdf", run=run,
                    sha256=hashlib.sha256(out.getbuffer()).hexdigest())
+            from database.db import checkpoint
+            checkpoint(c)
         return out.getvalue()
     if task == "verify":
         from core.cases import verify
@@ -49,7 +51,7 @@ def execute(c, inv, task, opts, progress):
         missing_experiments.run_experiment(c, inv, "remove_source", opts["source"])
         return "Saved in Missing evidence"
     if task == "import":
-        result = import_evidence_file(c, inv, opts["path"], opts.get("source"))
+        result = import_evidence_file(c, inv, opts["path"], opts.get("source"), expected_sha=opts.get("upload_digest"))
         if result["status"] != "imported":
             raise ValueError("Import status " + result["status"])
         return f"Imported {result['events']} events"

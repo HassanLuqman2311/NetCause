@@ -8,7 +8,7 @@ from parsers import PARSERS, detect_source_type
 
 
 def import_evidence_file(conn, investigation_id, path, source_type=None,
-                         year=DEFAULT_SYSLOG_YEAR, batch_size=5000):
+                         year=DEFAULT_SYSLOG_YEAR, batch_size=5000, expected_sha=None):
     """Returns a dict whose 'status' is one of:
     imported, skipped_duplicate, unsupported, empty, error."""
     path = Path(path)
@@ -19,6 +19,8 @@ def import_evidence_file(conn, investigation_id, path, source_type=None,
         return result
 
     sha = sha256_file(path)
+    if expected_sha and sha != expected_sha:
+        raise ValueError("Upload changed since submission. Review before importing.")
     result["sha256"] = sha
     if db.file_already_imported(conn, investigation_id, sha):
         result["status"] = "skipped_duplicate"
@@ -47,7 +49,10 @@ def import_evidence_file(conn, investigation_id, path, source_type=None,
             raise ValueError("File changed during import")
         record(conn, investigation_id, "import", file=file_id, filename=path.name,
                size=path.stat().st_size, sha256=sha, source=source_type, parser=type(parser).__name__,
-               year=year, events=parser.stats["parsed"])
+               year=year, events=parser.stats["parsed"],
+               **{key: value for key, value in parser.stats.items() if key.startswith("tcp_")})
+        from database.db import checkpoint
+        checkpoint(conn)
         conn.commit()
     except Exception as exc:
         conn.rollback()

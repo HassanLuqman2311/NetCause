@@ -444,6 +444,8 @@ def run_analysis(conn, investigation_id, start=None, end=None, params=None):
         [(run_id, o["rule"], o["source_type"], o["host"], o["reference_host"], o["offset_seconds"], o["candidates"],
           o["pairs"], o["spread_seconds"], o["status"], int(o["significant"]), o["reason"], json.dumps(o["examples"]))
          for o in offsets])
+    from database.db import checkpoint
+    checkpoint(conn)
     conn.commit()
     return dict(summary, run_id=run_id)
 

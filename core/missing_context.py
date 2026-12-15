@@ -45,9 +45,12 @@ PARSER_NOTES = {
     "auth": "Only sshd, sudo, su, login and session records are kept. Other syslog lines are skipped.",
     "dns": "Query lines only (dnsmasq and BIND). Reply records are skipped.",
     "vpn": "Connect, address assignment, disconnect and authentication-failure events only.",
-    "suricata": "Alert records only. Flow, DNS and statistics records are skipped.",
+    "suricata": "Alerts and flow summaries at EVE record time. DNS and statistics records are skipped.",
     "firewall": "iptables or UFW lines containing SRC= and DST= only.",
-    "pcap": "Decoded flow, DNS and plaintext HTTP events only. No raw packets, stream reassembly or TLS details.",
+    "pcap": "Flows, UDP DNS, bounded TCP reconstruction for plaintext HTTP headers and TLS hello metadata. No decryption.",
+    "evtx": "Rendered Windows events. Selected Security provider fields have normalized meanings.",
+    "audit": "Individual Linux audit records. Serial numbers are retained without merging multi-record operations.",
+    "zeek": "Connection, DNS and HTTP JSON Lines only.",
 }
 
 

@@ -36,7 +36,7 @@ def main():
                 page.set_default_timeout(6000)
                 errors = []
                 page.on("pageerror", lambda e: errors.append(str(e)))
-                for route in ("", "case","jobs","workspace","reconstruct","research","report",
+                for route in ("", "case","jobs","workspace","reconstruct","sessions","research","report",
                               "events","timeline","sufficiency","missing","settings","health"):
                     response = page.goto(origin+"/"+route)
                     assert response.ok and page.locator("main h1").first.is_visible(), route

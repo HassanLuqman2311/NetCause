@@ -58,6 +58,8 @@ def verify(c, inv, progress=lambda *args: None):
     with c:
         for item in results:
             record(c, inv, "verification", **item)
+        from database.db import checkpoint
+        checkpoint(c)
     return f"{sum(r['state'].startswith('verified') for r in results)} of {len(files)} verified. See custody history."
 
 

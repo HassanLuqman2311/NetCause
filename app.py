@@ -36,7 +36,7 @@ app.config["MAX_CONTENT_LENGTH"] = UPLOAD_MB * 1024 * 1024
 _c = db.connect(DB_PATH)
 db.init_db(_c)
 _c.close()
-correlations = CorrelationJobs(DB_PATH, MAX_SCOPE_WITHOUT_DATES)
+correlations = CorrelationJobs(DB_PATH, MAX_SCOPE_WITHOUT_DATES, recover=False)
 
 CAT_NOTES = {
     "direct_identifier": "A shared identifier, such as a VPN tunnel address, links the records.",
@@ -46,6 +46,7 @@ CAT_NOTES = {
 }
 
 FORMAT_HELP = {
+    "pcap": "PCAP or PCAPNG. Flow, UDP DNS, plaintext HTTP headers and TLS hello metadata.",
     "evtx": "Windows EVTX binary. Records contain rendered XML and original event record IDs.",
     "audit": "Linux audit records with type and msg=audit(epoch:serial).",
     "zeek": "Zeek JSON Lines for connection, DNS and HTTP logs.",
@@ -53,7 +54,7 @@ FORMAT_HELP = {
     "auth": "Linux auth.log (sshd, sudo, su and session records). Logstash JSON wrappers are accepted.",
     "dns": "dnsmasq and BIND query logs.",
     "vpn": "OpenVPN server logs.",
-    "suricata": "Suricata EVE JSON. Alert records only. Choose this source manually, because the first lines are usually statistics.",
+    "suricata": "Suricata EVE JSON. Alerts and flow summaries. Choose this source manually, because the first lines are usually statistics.",
     "firewall": "iptables or UFW kernel log lines that contain SRC= and DST=.",
 }
 
@@ -489,4 +490,5 @@ register_workspace(app)
 perf.install(app, DB_PATH)
 
 if __name__ == "__main__":
+    correlations.recover()
     app.run(host="127.0.0.1", port=5000, debug=False, threaded=True)

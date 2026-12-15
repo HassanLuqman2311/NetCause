@@ -8,8 +8,19 @@ from core.config import CACHE_KB, DEFAULT_DB_PATH
 SCHEMA_PATH = Path(__file__).with_name("schema.sql")
 
 
-def connect(db_path=DEFAULT_DB_PATH):
-    conn = sqlite3.connect(str(db_path), timeout=30, check_same_thread=False)
+class WorkerConnection(sqlite3.Connection):
+    """A worker may register a final write inside the same result transaction."""
+    before_commit = None
+
+
+def checkpoint(conn):
+    callback = getattr(conn, "before_commit", None)
+    if callback:
+        callback(conn)
+
+
+def connect(db_path=DEFAULT_DB_PATH, *, factory=sqlite3.Connection):
+    conn = sqlite3.connect(str(db_path), timeout=30, check_same_thread=False, factory=factory)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
     if str(db_path) != ":memory:":

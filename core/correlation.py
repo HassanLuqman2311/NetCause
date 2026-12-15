@@ -462,6 +462,8 @@ def run_correlation(conn, investigation_id, window_seconds=300, start=None, end=
         conn.execute("INSERT INTO run_provenance VALUES(?,?,?,?,?)",
                      (run_id, stamp, json.dumps(options), json.dumps(result), time.perf_counter() - started))
         update("Committing run", 99)
+        from database.db import checkpoint
+        checkpoint(conn)
         conn.commit()
         return result
     except Exception:

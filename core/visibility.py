@@ -48,7 +48,7 @@ SUPPORT = {
     "dns": {"source_ip", "domain", "hostname", "timestamp", "record_reference"},
     "vpn": {"source_ip", "source_port", "username", "hostname", "timestamp", "record_reference"},
     "suricata": {"source_ip", "destination_ip", "source_port", "destination_port", "protocol", "session_id",
-                 "application_detail", "alert_signature", "hostname", "timestamp", "timestamp_zone", "record_reference"},
+                 "traffic_volume", "application_detail", "alert_signature", "hostname", "timestamp", "timestamp_zone", "record_reference"},
     "firewall": {"source_ip", "destination_ip", "source_port", "destination_port", "protocol", "hostname",
                  "timestamp", "record_reference"},
     "pcap": {"source_ip", "destination_ip", "source_port", "destination_port", "protocol", "traffic_volume",
@@ -63,7 +63,7 @@ REPS = [
     {"id": "dns", "label": "DNS logs", "sources": ["dns"]},
     {"id": "vpn", "label": "VPN logs", "sources": ["vpn"]},
     {"id": "auth", "label": "Authentication logs", "sources": ["auth"]},
-    {"id": "suricata", "label": "IDS/IPS logs (Suricata alerts)", "sources": ["suricata"]},
+    {"id": "suricata", "label": "Suricata alerts and flow summaries", "sources": ["suricata"]},
     {"id": "firewall", "label": "Firewall logs", "sources": ["firewall"]},
     {"id": "pcap", "label": "Packet capture, decoded events", "sources": ["pcap"]},
     {"id": "pcap_flow", "label": "Network flow records (from packet capture)", "sources": ["pcap"],
@@ -249,7 +249,6 @@ def visibility_report(conn, inv, start=None, end=None, selected="all"):
             "threshold": THRESHOLD}
 NOT_EXTRACTED = {  # present in the raw evidence, not stored by NetCause's parser (declared assumption, see docs)
     "pcap": {"file_transfer": "Packet coverage is unknown. Individual status lines cannot establish completion without stream reconstruction"},
-    "suricata": {"session_id": "EVE records carry a flow_id, but the parser does not store it"},
 }
 
 

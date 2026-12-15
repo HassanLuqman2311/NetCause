@@ -37,7 +37,8 @@ def register(app, manager):
                     folder.mkdir(parents=True)
                     path = folder / (secure_filename(upload.filename) or "evidence")
                     upload.save(path)
-                    opts.update(path=str(path), source=source)
+                    from core.integrity import sha256_file
+                    opts.update(path=str(path), source=source, upload_digest=sha256_file(path))
                 try:
                     manager.start(g.inv_id, opts, action)
                 except ValueError:

@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block body %}
 <h1>Background jobs</h1>
-<p class="sub">One task runs at a time. Analyses use the whole investigation and latest run. Search indexing covers the database.</p>
+<p class="sub">One task runs at a time. Analyses use the whole investigation and latest run. Search indexing covers the database. Eligible unfinished tasks restart once at server startup. Review interrupted tasks manually.</p>
 {% if request.args.busy %}<p class="note">Another job is running. Retry after it finishes.</p>{% endif %}
 {% if running %}<script>setTimeout(() => location.reload(), 2000)</script>
 {% else %}

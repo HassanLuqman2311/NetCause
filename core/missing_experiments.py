@@ -150,6 +150,8 @@ def run_experiment(conn, inv, kind, source, params=None, start=None, end=None, w
     if save:
         conn.execute("INSERT INTO missing_experiments (investigation_id, kind, source_type, params_json, result_json, fingerprint_json) VALUES (?,?,?,?,?,?)",
                      (inv, kind, source, json.dumps(result["params"]), json.dumps(result), json.dumps({"before": before_fp, "after": after_fp})))
+        from database.db import checkpoint
+        checkpoint(conn)
         conn.commit()
     return result
 

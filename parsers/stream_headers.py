@@ -12,6 +12,13 @@ class Headers:
         self.partial = OrderedDict()
         self.conflicts = self.evictions = 0
 
+    def begin(self, direction, seq, ts):
+        self.partial.pop(direction, None)
+        if len(self.partial) >= 512:
+            self.partial.popitem(last=False)
+            self.evictions += 1
+        self.partial[direction] = (ts, (seq+1) % 2**32, 0, [])
+
     def feed(self, *args):
         messages = self.messages(*args)
         if messages:

@@ -475,7 +475,7 @@ def _base_evaluate_investigation(conn, investigation_id, run_id=None, start=None
     ctx = context or Ctx(conn, investigation_id, run_id, start, end)
     if not ctx._cache and questions:
         _prime_field_stats(ctx, [r for q in questions for r in q["requirements"]])
-    # Expand only core sensor requirements when this scope actually includes Zeek.
+    # Expand only core sensor requirements for formats present in this scope.
     supplied = set(ctx.source_stats(None, None))
     if catalog is None and supplied & {"audit", "evtx", "zeek"}:
         from copy import deepcopy

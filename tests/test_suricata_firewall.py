@@ -26,3 +26,14 @@ def test_firewall_drop_line():
     assert ev.source_ip == "203.0.113.9" and ev.destination_ip == "10.0.0.5"
     assert ev.extra["dst_port"] == 22
     assert FirewallParser(year=2026).parse_line("not a firewall line", "fw.log", 4) is None
+
+
+def test_eve_flow():
+    import json
+    data = json.loads(ALERT)
+    del data["alert"]
+    data.update(event_type="flow", flow={"bytes_toserver": 10, "bytes_toclient": 5, "pkts_toserver": 2})
+    event = SuricataParser().parse_line(json.dumps(data), "eve.json", 1)
+    assert event.event_type == "flow" and event.extra["bytes"] == 15
+    assert event.extra["flow_id"] == 1 and event.extra["src_port"] == 40000
+    assert "packets" not in event.extra and "signature" not in event.extra
