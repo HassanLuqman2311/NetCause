@@ -1,4 +1,4 @@
-"""Alternate candidate and frozen RC10 analysis on one disposable standalone copy."""
+"""Alternate candidate and frozen RC11 analysis on one disposable standalone copy."""
 import argparse
 import json
 import shutil
@@ -16,18 +16,24 @@ from database import db
 from database.migrations import migrate
 from tools.compare_baseline import START, END
 
-RC10 = "6571e2fa98bb2eb5741f0a91f7bd7db88800fd61"
+RC11 = "5feb7a7b087287fe547bc103d23ae6f869a7f465"
 
 
 def frozen(name):
     # Freeze the parser and sensor helpers too. Both engines use the same database helpers.
     path = "core/" + name + ".py"
-    source = subprocess.check_output(["git", "show", RC10 + ":" + path])
-    module = ModuleType("rc10_" + name)
+    source = subprocess.check_output(["git", "show", RC11 + ":" + path])
+    module = ModuleType("rc11_" + name)
     exec(compile(source, path, "exec"), module.__dict__)
     if name == "correlation":
         module.DNSContext = frozen("dns_context").DNSContext
-        module.VERSION = "0.12.0-rc10"
+        activity = frozen("activity")
+        context = frozen("activity_context")
+        activity.request_series = context.request_series
+        module.command_pairs = context.command_pairs
+        module.activity_groups = activity.activity_groups
+        module.batch_indexes = frozen("batch_gc").batch_indexes
+        module.VERSION = "0.12.0-rc11"
         observations = frozen("observations")
         module.flow_observation = observations.flow_observation
         module.compatible_request = observations.compatible_request
@@ -78,7 +84,7 @@ def measure(c, inv, task, repeats):
                 outputs[i] = result
     medians = [{key: median(r[key] for r in group) for key in group[0]} for group in timings]
     before, after = outputs
-    return dict(rc10=medians[0], candidate=medians[1], common=len(before & after),
+    return dict(rc11=medians[0], candidate=medians[1], common=len(before & after),
                 added=len(after-before), removed=len(before-after), samples=timings)
 
 

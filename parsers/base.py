@@ -53,6 +53,8 @@ class BaseParser:
                 except (ValueError, KeyError, IndexError):
                     event = None
                 if event is None:
+                    if getattr(self, "supplement", None):
+                        self.supplement(line_no, line)
                     self.stats["unrecognized"] += 1
                     if len(self.unrecognized_samples) < 5:
                         self.unrecognized_samples.append(line[:200])

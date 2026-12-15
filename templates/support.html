@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block body %}
+<h1>Supporting evidence</h1>
+<p>{{ inv }} · {{ "{:,}".format(files|sum(attribute="total")) }} additional observations from {{ files|length }} indexed files</p>
+<p>These records retain their original file and line numbers. They are separate from primary events and timeline counts. A DNS reply alone cannot identify the requesting client. The address column shows the DNS answer, forwarding server or network destination.</p>
+{% if not files %}<p class="note">No indexed files in this investigation. New DNS and Suricata imports include these records. See the README for indexing existing evidence.</p>{% else %}
+<table><tr><th>File</th><th>Source</th><th>Records</th><th>Observations by type</th></tr>
+{% for f in files %}<tr><td><a href="{{ url_for('support_page', inv=inv, file=f.file_id) }}">#{{ f.file_id }} {{ f.filename }}</a></td>
+<td>{{ f.source_type }}</td><td>{{ "{:,}".format(f.total) }}</td><td>{% for k,v in f.counts.items() %}{{ k }} {{ "{:,}".format(v) }}{% if not loop.last %} · {% endif %}{% endfor %}</td></tr>{% endfor %}</table>
+{% endif %}
+{% if selected %}
+<h2>File #{{ selected.file_id }} · {{ selected.filename }}</h2>
+<form method="get"><input type="hidden" name="inv" value="{{ inv }}"><input type="hidden" name="file" value="{{ selected.file_id }}">
+<label>Record type <select name="kind"><option value="">All</option>{% for k in selected.counts %}<option {% if k==kind %}selected{% endif %}>{{ k }}</option>{% endfor %}</select></label>
+<label>Exact hostname <input name="name" value="{{ name }}"></label> <button class="btn">Filter</button></form>
+<div style="overflow:auto"><table><tr><th>Line</th><th>UTC</th><th>Type</th><th>Hostname</th><th>Source</th><th>Address</th><th>Details</th></tr>
+{% for r in rows %}<tr><td>{{ r.line }}</td><td>{{ r.time }}</td><td>{{ r.kind }}</td><td>{{ r.name or '—' }}</td><td>{{ r.src or '—' }}</td><td>{{ r.dst or '—' }}</td><td>{{ r.detail }}</td></tr>
+{% else %}<tr><td colspan="7">No matching observations.</td></tr>{% endfor %}</table></div>
+{% if more %}<a class="btn" href="{{ url_for('support_page', inv=inv, file=selected.file_id, ms=rows[-1].ms, line=rows[-1].line, kind=kind, name=name) }}">Next 100</a>{% endif %}
+{% endif %}
+{% endblock %}

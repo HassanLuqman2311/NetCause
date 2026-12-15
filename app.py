@@ -202,6 +202,39 @@ def make_report(sel):
 
 # ---------------------------------------------------------------- routes
 
+@app.route("/support")
+def support_page():
+    from core.support import display_time, inventory
+    if (r := need_inv()):
+        return r
+    files = inventory(g.conn, g.inv_id)
+    for f in files:
+        f["counts"] = json.loads(f["counts"])
+        f["total"] = sum(f["counts"].values())
+    fid = request.args.get("file", type=int)
+    selected = next((f for f in files if f["file_id"] == fid), None)
+    if fid is not None and not selected:
+        abort(404)
+    rows = []
+    kind = request.args.get("kind", "")
+    name = request.args.get("name", "").strip().lower().rstrip(".")
+    if selected:
+        sql = """SELECT * FROM support_records WHERE file_id=? AND (ms,line)>(?,?)"""
+        params = [fid, request.args.get("ms", -62135596800000, type=int), request.args.get("line", 0, type=int)]
+        if any(abs(x) >= 2**63 for x in params):
+            abort(400)
+        if kind:
+            sql += " AND kind=?"
+            params.append(kind)
+        if name:
+            sql += " AND name=?"
+            params.append(name)
+        rows = [dict(row, time=display_time(row["ms"])) for row in g.conn.execute(
+            sql + " ORDER BY ms,line LIMIT 101", params)]
+    return render_template("support.html", files=files, selected=selected, rows=rows[:100],
+                           more=len(rows)>100, kind=kind, name=name, inv=g.inv_name)
+
+
 @app.route("/")
 def overview():
     if (r := need_inv()):
