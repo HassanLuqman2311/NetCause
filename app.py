@@ -435,6 +435,8 @@ register_missing(app, DB_PATH)
 register_health(app, DB_PATH)
 from ui.jobs import register as register_jobs
 register_jobs(app, correlations)
+from ui.case_page import register as register_case
+register_case(app)
 perf.install(app, DB_PATH)
 
 if __name__ == "__main__":

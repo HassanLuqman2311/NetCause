@@ -36,6 +36,9 @@ def remove_file(conn, inv, filename=None, source=None, apply=False, reason=""):
         return result
     conn.execute(LOG_SQL)
     for f in files:
+        from core.cases import record
+        record(conn, inv, "removal", file=f["id"], filename=f["filename"], sha256=f["sha256"],
+               reason=reason, authorized_by=__import__("getpass").getuser(), events=n_ev, relationships=n_rel)
         cnt = conn.execute("SELECT COUNT(*) FROM events WHERE evidence_file_id = ?", (f["id"],)).fetchone()[0]
         conn.execute("INSERT INTO evidence_removals (investigation_id, filename, path, sha256, source_type, events_removed, "
                      "relationships_removed, reason) VALUES (?,?,?,?,?,?,?,?)",

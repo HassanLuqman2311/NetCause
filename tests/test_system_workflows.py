@@ -182,3 +182,12 @@ def test_restart_marks_interrupted_jobs(system):
     c.commit()
     CorrelationJobs(c.execute("PRAGMA database_list").fetchone()[2], 100)
     assert c.execute("SELECT state FROM job_history").fetchone()[0] == "interrupted"
+
+
+def test_case_history(system):
+    client, c, inv, run = system
+    assert client.post("/case?inv=T", data={"action":"profile","investigator":"Reviewer"}).status_code == 303
+    assert b"Reviewer" in client.get("/case?inv=T").data
+    assert b"Reviewer" not in client.get("/case?inv=other").data
+    assert client.post("/case?inv=T", data={"action":"acquisition","file":999,"source":"log"}).status_code == 400
+    assert client.post("/case?inv=T", data={"action":"manifest"}).get_json()["case"] == "T"

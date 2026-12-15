@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block body %}
+<h1>{{ profile.title or inv }}</h1>
+<p class="sub">Case {{ inv_id }} · Created {{ created }} · Investigator names and acquisition details are self-reported.</p>
+<form class="card" method="post">
+<div class="filters">
+{% for key in ['title','investigator','start','end'] %}
+<label>{{ key|capitalize }} <input name="{{ key }}" value="{{ profile.get(key,'') }}" {% if key in ['start','end'] %}placeholder="YYYY-MM-DD HH:MM UTC"{% endif %}></label>
+{% endfor %}
+<select name="status" aria-label="Case status">{% for s in ['Open','In review','Closed'] %}<option {{ 'selected' if s == profile.status }}>{{ s }}</option>{% endfor %}</select>
+</div>
+{% for key in ['description','objectives','notes'] %}
+<label>{{ key|capitalize }}<textarea name="{{ key }}" rows="2" style="display:block;width:100%;margin-bottom:12px">{{ profile.get(key,'') }}</textarea></label>
+{% endfor %}
+<button name="action" value="profile">Save case</button></form>
+<h2>Evidence inventory</h2>
+<p>Recorded hashes describe original files. Event counts refer to derived records. Run verification to check the files again.</p>
+<div class="links"><form method="post"><button name="action" value="manifest">Download manifest</button></form>
+<form method="post" action="{{ url_for('jobs',inv=inv) }}"><button name="task" value="verify">Verify all files</button></form></div>
+<table><tr><th>ID</th><th>Original</th><th>Parser source</th><th>Derived events</th><th>Recorded SHA-256</th></tr>
+{% for f in files %}<tr><td>{{ f.id }}</td><td>{{ f.filename }}</td><td>{{ f.source_type }}</td><td>{{ f.events_parsed }}</td><td style="overflow-wrap:anywhere">{{ f.sha256 }}</td></tr>{% endfor %}</table>
+<h2>Record acquisition</h2>
+<form method="post" class="filters"><select name="file" required aria-label="File">{% for f in files %}<option value="{{ f.id }}">{{ f.id }} · {{ f.filename }}</option>{% endfor %}</select>
+<input name="source" placeholder="Acquired from" required><input type="date" name="date" aria-label="Acquisition date"><button name="action" value="acquisition">Record</button></form>
+<h2>Custody history</h2>
+<p>History begins when logging was enabled. Earlier actions are unknown.</p>
+{% for row in history %}<details class="card"><summary>{{ row.created }} UTC · {{ row.actor }} · {{ row.activity }}</summary><p style="overflow-wrap:anywhere">{{ row.detail }}</p></details>{% endfor %}
+{% endblock %}

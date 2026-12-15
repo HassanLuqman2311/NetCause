@@ -20,6 +20,7 @@
 <nav>
 <div class="nav-group">Investigation</div>
 <a class="nav-item {{ 'active' if request.endpoint == 'overview' }}" href="{{ url_for('overview', inv=inv) }}">{{ icon('home') }}Overview</a>
+<a class="nav-item {{ 'active' if request.endpoint == 'case_page' }}" href="{{ url_for('case_page', inv=inv) }}">{{ icon('file') }}Case &amp; custody</a>
 <div class="nav-group">Evidence</div>
 <a class="nav-item {{ 'active' if request.endpoint in ('events', 'event_detail') }}" href="{{ url_for('events', inv=inv) }}">{{ icon('list') }}Events</a>
 <a class="nav-item {{ 'active' if request.endpoint == 'timeline' }}" href="{{ url_for('timeline', inv=inv) }}">{{ icon('clock') }}Timeline</a>

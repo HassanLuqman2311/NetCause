@@ -42,6 +42,12 @@ def import_evidence_file(conn, investigation_id, path, source_type=None,
         if batch:
             db.insert_events(conn, investigation_id, file_id, batch)
         db.update_file_stats(conn, file_id, parser.stats)
+        from core.cases import record
+        if sha256_file(path) != sha:
+            raise ValueError("File changed during import")
+        record(conn, investigation_id, "import", file=file_id, filename=path.name,
+               size=path.stat().st_size, sha256=sha, source=source_type, parser=type(parser).__name__,
+               year=year, events=parser.stats["parsed"])
         conn.commit()
     except Exception as exc:
         conn.rollback()
