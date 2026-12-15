@@ -25,8 +25,9 @@ except ImportError:  # Existing offline installations can still open cases.
     decode_flow = json.loads
 
 WEIGHTS = {"source_ip": 20, "username": 25, "vpn_tunnel_ip": 40, "flow_tuple": 40, "dns_answer_ip": 30, "web_dns_name": 20, "vpn_peer_ptr": 25, "vpn_dns_web": 15,
-           "request_series": 15, "command_context": 35, "resolved_series": 15}  # design weights
-FIELD_LABEL = {"resolved_series": "request sequence with DNS replies and TLS corroboration",
+           "request_series": 15, "command_context": 35, "resolved_series": 15, "confirmed_client": 15}  # design weights
+FIELD_LABEL = {"confirmed_client": "forward-confirmed client lookup",
+               "resolved_series": "request sequence with DNS replies and TLS corroboration",
                "request_series": "web request sequence and dual-sensor DNS",
                "command_context": "matching command, terminal, host and directory",
                "vpn_dns_web": "corroborated DNS and web activity",
@@ -42,6 +43,8 @@ ROLE = {"dns": "DNS client address", "apache": "HTTP client address", "suricata"
 CATEGORY_LABELS = {"direct_identifier": "Direct identifier match", "multi_field": "Multi-field correlation",
                    "single_field": "Single-field correlation", "temporal_association": "Temporal association"}
 SUPPORTS = {
+    "Confirmed client address": ("reverse and forward lookups agree on the client of a named request group",
+                                 "that a particular tied request or user triggered a lookup"),
     "Resolved web activity": ("the request sequence includes a name resolved and contacted by the web server",
                               "a shared session, operator or cause for the individual requests"),
     "Web request series": ("the same client repeated a request pattern ending with the DNS name in a parameter",
@@ -74,6 +77,8 @@ def lane(ev):
 
 
 def basis_label(matched, a_src="", b_src=""):
+    if "confirmed_client" in matched:
+        return "Confirmed client address"
     if "resolved_series" in matched:
         return "Resolved web activity"
     if "command_context" in matched:
@@ -255,6 +260,13 @@ def explain_full(rec, parts, score, dt):
                 "together. Does not establish: the same actor, session or activity, or any cause.")
     basis = basis_label(matched, a["source_type"], b["source_type"])
     bits = []
+    if "confirmed_client" in matched:
+        bits.append(f"reverse lookups and forward answers agree on client {matched['confirmed_client']}")
+        if rec.get("client_proof"):
+            d = rec["client_proof"]
+            bits.append(f"file #{d['file']} lines {d['start']}-{d['end']} support a group near the "
+                        f"{d['domain']} lookup #{d['lookup']}. Request #{d['representative']} represents "
+                        "the tied group only. Its ID does not establish ordering")
     if "resolved_series" in matched:
         bits.append(f"a request parameter names {matched['resolved_series']}, corroborated by DNS and TLS")
         if rec.get("resolution"):
@@ -929,7 +941,7 @@ def correlate(events, window_seconds=300, per_type_cap=1, tunnel_window_seconds=
             add(a, b, "command_context", "same command context")
     if ptr_candidates:
         if activity_check and weights["vpn_dns_web"] and weights["source_ip"] and weights["web_dns_name"] and respect_disconnect:
-            for detail, group, request, series, verified in activity_groups(
+            for detail, group, request, series, verified, confirmed in activity_groups(
                     names, seeds, ptr_candidates, by_ip, window_seconds, tunnel_window_seconds):
                 for e in group:
                     add(e, request, "vpn_dns_web", detail["domain"])
@@ -949,6 +961,16 @@ def correlate(events, window_seconds=300, per_type_cap=1, tunnel_window_seconds=
                             continue
                         add(a, b, "resolved_series", proof["domain"])
                         pairs[key]["resolution"] = proof
+                if resolution_check and weights["confirmed_client"]:
+                    for a, b, proof in confirmed:
+                        anchor = tuple(sorted((b["id"], proof["lookup"])))
+                        if pairs.get(anchor, {}).get("matched", {}).get("web_dns_name") != proof["domain"]:
+                            continue
+                        key = a["id"], b["id"]
+                        if key in pairs:
+                            continue
+                        add(a, b, "confirmed_client", proof["client"])
+                        pairs[key]["client_proof"] = proof
                 if stats is not None:
                     stats["activities"].append(detail)
     del by_ip, assignments

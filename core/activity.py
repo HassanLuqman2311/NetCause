@@ -6,6 +6,7 @@ from ipaddress import ip_address
 
 from core.activity_context import request_series
 from core.resolution import resolution_links
+from core.confirmed_dns import client_lookups
 from core.dns_context import _ACCESS, _event, _meta, _utc
 
 
@@ -134,5 +135,6 @@ def activity_groups(context, seeds, assignments, by_ip, window, tunnel_window):
                 events.extend(_event(eid, t, ip) for t, ip, eid in peers)
                 series = request_series(context, rows, host, clients, web, times, request, targets, window)
                 verified = resolution_links(context, detail, request, rows, clients, host, web, times, stop, window)
-                yield detail, events, request, series, verified
+                confirmed = client_lookups(context, detail, host, rows, events, web, times, window, stop)
+                yield detail, events, request, series, verified, confirmed
                 break
