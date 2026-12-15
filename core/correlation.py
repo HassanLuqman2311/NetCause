@@ -7,6 +7,7 @@ shared connection, and a destination address is never matched against a source a
 import time
 from core.config import VERSION
 from core.dns_context import DNSContext
+from core.activity import activity_groups
 from core.observations import compatible_request, flow_observation, sensor_pairs, summarize_burst
 import hashlib
 import json
@@ -20,8 +21,9 @@ try:
 except ImportError:  # Existing offline installations can still open cases.
     decode_flow = json.loads
 
-WEIGHTS = {"source_ip": 20, "username": 25, "vpn_tunnel_ip": 40, "flow_tuple": 40, "dns_answer_ip": 30, "web_dns_name": 20, "vpn_peer_ptr": 25}  # design weights
-FIELD_LABEL = {"web_dns_name": "matching DNS and web host names", "vpn_peer_ptr": "reverse lookup of the VPN peer",
+WEIGHTS = {"source_ip": 20, "username": 25, "vpn_tunnel_ip": 40, "flow_tuple": 40, "dns_answer_ip": 30, "web_dns_name": 20, "vpn_peer_ptr": 25, "vpn_dns_web": 15}  # design weights
+FIELD_LABEL = {"vpn_dns_web": "corroborated DNS and web activity",
+               "web_dns_name": "matching DNS and web host names", "vpn_peer_ptr": "reverse lookup of the VPN peer",
                "source_ip": "shared source IP", "username": "shared account", "vpn_tunnel_ip": "VPN tunnel address assigned earlier",
                "flow_tuple": "same flow (endpoints, ports, protocol)", "dns_answer_ip": "destination named in an earlier DNS answer"}
 COMMON_PENALTY = 10
@@ -33,6 +35,8 @@ ROLE = {"dns": "DNS client address", "apache": "HTTP client address", "suricata"
 CATEGORY_LABELS = {"direct_identifier": "Direct identifier match", "multi_field": "Multi-field correlation",
                    "single_field": "Single-field correlation", "temporal_association": "Temporal association"}
 SUPPORTS = {
+    "DNS and web activity": ("the request is near a group of reverse queries with a VPN peer observed by two sensors",
+                             "a common user, session, or cause for the lookups and request"),
     "Web host and DNS name": ("a burst of failed requests and two DNS questions share a client address, host name and timestamp",
                               "that either DNS query served this request or that the client represents a single user"),
     "VPN peer reverse lookup": ("multiple DNS sensors recorded a reverse lookup naming the VPN peer",
@@ -57,6 +61,8 @@ def lane(ev):
 
 
 def basis_label(matched, a_src="", b_src=""):
+    if "vpn_dns_web" in matched:
+        return "DNS and web activity"
     if "web_dns_name" in matched:
         return "Web host and DNS name"
     if "vpn_peer_ptr" in matched:
@@ -230,6 +236,12 @@ def explain_full(rec, parts, score, dt):
                 "together. Does not establish: the same actor, session or activity, or any cause.")
     basis = basis_label(matched, a["source_type"], b["source_type"])
     bits = []
+    if "vpn_dns_web" in matched:
+        d = rec["activity"]
+        bits.append(f"VPN assignment #{d['assignment']} has peer lookups {d['seeds']}. "
+                    f"Client {d['client']} queried its own address (#{d['sweep']}) during a reverse lookup group "
+                    f"with a second sensor observing the peer (#{d['witness']}). The first request names "
+                    f"{d['domain']}, also seen in address queries {d['lookups']}")
     if "web_dns_name" in matched:
         bits.append(f"the web virtual host and simultaneous A and AAAA queries name {matched['web_dns_name']}. "
                     "The first DNS row represents both queries. Equal timestamps do not establish order")
@@ -271,7 +283,7 @@ def explain_full(rec, parts, score, dt):
 def correlate(events, window_seconds=300, per_type_cap=1, tunnel_window_seconds=3600, anchor_types=("vpn_connect",),
               anchor_window=60, anchor_cap=5, fan_in_cap=3, common_min_events=50, stats=None,
               pcap_host_window=10, dns_answer_window=60, progress=None, weights=WEIGHTS, penalty=COMMON_PENALTY, min_score=0,
-              tie_limit=16, respect_disconnect=1, precision_filter=1, context_check=1, transport_check=1, repeat_cap=16, sensor_check=1, flow_check=1, name_check=1,
+              tie_limit=16, respect_disconnect=1, precision_filter=1, context_check=1, transport_check=1, repeat_cap=16, sensor_check=1, flow_check=1, name_check=1, activity_check=1,
               dns_context=None):
     """events sorted by (time, id). Host-address-only links between two record types of the same capture use the shorter
     pcap_host_window. fan_in_cap limits address-only or account-only links into one event (0 disables)."""
@@ -286,7 +298,7 @@ def correlate(events, window_seconds=300, per_type_cap=1, tunnel_window_seconds=
     ptr_candidates = []
     web_candidates = []
     if stats is not None:
-        stats.update(bursts=[], burst_events=0, burst_count=0)
+        stats.update(activities=[], bursts=[], burst_events=0, burst_count=0)
     repeated_keys = set()
     crowded = set()
     paired_times = {}
@@ -791,8 +803,18 @@ def correlate(events, window_seconds=300, per_type_cap=1, tunnel_window_seconds=
             add(a, b, "web_dns_name", domain)
             add(a, b, "source_ip", value, True)
     if ptr_candidates:
+        seeds = {}
         for a, b, peer in names.reverse_queries(ptr_candidates, min(30, window_seconds, tunnel_window_seconds)):
             add(a, b, "vpn_peer_ptr", peer)
+            seeds.setdefault(a["id"], (a, []))[1].append(b)
+        if activity_check and weights["vpn_dns_web"] and weights["source_ip"] and weights["web_dns_name"] and respect_disconnect:
+            for detail, group, request in activity_groups(names, seeds, ptr_candidates, by_ip,
+                                                           window_seconds, tunnel_window_seconds):
+                for e in group:
+                    add(e, request, "vpn_dns_web", detail["domain"])
+                    pairs[e["id"], request["id"]]["activity"] = detail
+                if stats is not None:
+                    stats["activities"].append(detail)
     del by_ip, assignments
     update("Checking timing", 70)
     if anchors and anchor_cap:
@@ -986,7 +1008,7 @@ def run_correlation(conn, investigation_id, window_seconds=300, start=None, end=
             signature TEXT PRIMARY KEY, run_id INTEGER NOT NULL REFERENCES correlation_runs(id) ON DELETE CASCADE,
             result TEXT NOT NULL)""")
         # Bump the version whenever a rule, score or explanation changes.
-        config = [10, rules, investigation_id, stamp, window_seconds, start, end, sorted(set(sources or [])),
+        config = [11, rules, investigation_id, stamp, window_seconds, start, end, sorted(set(sources or [])),
                   per_type_cap, max_relationships, sorted(set(ips or [])), fan_in_cap, common_min_events]
         signature = hashlib.sha256(json.dumps(config, sort_keys=True).encode()).hexdigest()
         if not fresh:
@@ -1043,7 +1065,7 @@ def run_correlation(conn, investigation_id, window_seconds=300, start=None, end=
                               for r in rels[pos:pos + 1000]))
         result = {"run_id": run_id, "events_in_scope": n, "relationships": len(rels), "truncated": truncated,
                   "precision_filtered": stats["precision_filtered"],
-                  "bursts": stats["bursts"], "burst_count": stats["burst_count"], "burst_events": stats["burst_events"],
+                  "activities": stats["activities"], "bursts": stats["bursts"], "burst_count": stats["burst_count"], "burst_events": stats["burst_events"],
                   "suppressed_fan_in": stats["suppressed_fan_in"], "common_identifier_links": stats["common_identifier_links"]}
         if reuse:
             conn.execute("INSERT OR REPLACE INTO correlation_cache VALUES (?,?,?)",
@@ -1082,7 +1104,7 @@ def latest_run_id(conn, investigation_id):
 
 DEFAULT_RULES = dict(anchor_types=["vpn_connect"], weights=WEIGHTS, penalty=COMMON_PENALTY, min_score=0, dns_answer_window=60,
                      tunnel_window_seconds=3600, pcap_host_window=10, anchor_window=60, anchor_cap=5,
-                     tie_limit=16, respect_disconnect=1, precision_filter=1, context_check=1, transport_check=1, repeat_cap=16, sensor_check=1, flow_check=1, name_check=1)
+                     tie_limit=16, respect_disconnect=1, precision_filter=1, context_check=1, transport_check=1, repeat_cap=16, sensor_check=1, flow_check=1, name_check=1, activity_check=1)
 
 
 def validate_rules(overrides):
@@ -1101,7 +1123,7 @@ def validate_rules(overrides):
         if name == "weights":
             continue
         limit = 86400 if "window" in name else 100
-        if name in ("respect_disconnect", "precision_filter", "context_check", "transport_check", "sensor_check", "flow_check", "name_check"):
+        if name in ("respect_disconnect", "precision_filter", "context_check", "transport_check", "sensor_check", "flow_check", "name_check", "activity_check"):
             limit = 1
         if type(value) is not int or not 0 <= value <= limit:
             raise ValueError(f"{name} must be an integer between 0 and {limit}")

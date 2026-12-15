@@ -42,7 +42,7 @@ def observations(c, inv, window):
 
 
 def compare(c, inv, jump=30):
-    engines = {"rc9": frozen("timeintegrity"), "candidate": ti}
+    engines = {"rc10": frozen("timeintegrity"), "candidate": ti}
     p = ti.clean_params()
     stats = {name: Counter() for name in engines}
     gaps = []
@@ -67,9 +67,8 @@ def compare(c, inv, jump=30):
                     if abs(d) <= p["anchor_search_window_s"]:
                         sample.append((d, *r[1:]))
             for name, module in engines.items():
-                candidates = [r[:7] for r in sample] if name == "rc9" else sample
                 found = {(r["event_id"], r["event2_id"], r["kind"]) for r in
-                         module._relative_changes({"source": "dns"}, "a", "b", candidates, p)}
+                         module._relative_changes({"source": "dns"}, "a", "b", sample, p)}
                 if kind:
                     hit = (rows[idx][1], rows[idx][2], kind) in found
                     stats[name][kind] += int(hit)

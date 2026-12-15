@@ -16,6 +16,12 @@
 {% for r in [trace.run,comparison] if r %}<tr><td>{{ r.id }}</td><td>{{ r.window_seconds }}s</td><td>{{ r.remaining }} / {{ r.relationships }}</td>
 <td>{% for key,n in r.categories.items() %}{{ key|replace('_',' ') }} · {{ n }}<br>{% endfor %}</td>
 <td>{{ r.summary.suppressed_fan_in if r.summary else 'Unknown' }}</td><td>{{ r.summary.get('precision_filtered','Unknown') if r.summary else 'Unknown' }}</td><td>{{ r.seconds|string ~ 's' if r.options else 'Unknown' }}</td></tr>{% endfor %}</table>
+{% for r in [trace.run,comparison] if r and r.summary and r.summary.get('activities') %}
+<details><summary>Run {{ r.id }} · DNS and web activity</summary>
+<p>These observations support a possible activity sequence. They cannot establish a shared session or causation. Score filters apply to individual relationships.</p>
+<table><tr><th>Client and web host</th><th>VPN assignment</th><th>Initial peer lookups</th><th>Client lookup and second sensor</th><th>Web request</th><th>A and AAAA records</th></tr>
+{% for g in r.summary.activities %}<tr><td>{{ g.client }} · {{ g.domain }}</td><td>{{ g.assignment }}</td><td>{{ g.seeds|join(', ') }}</td><td>{{ g.sweep }} / {{ g.witness }}</td><td>{{ g.request }}</td><td>{{ g.lookups|join(', ') }}</td></tr>{% endfor %}</table></details>
+{% endfor %}
 {% for r in [trace.run,comparison] if r and r.summary and r.summary.get('burst_count') %}
 <details><summary>Run {{ r.id }} · {{ r.summary.burst_count }} crowded web groups · {{ r.summary.burst_events }} requests</summary>
 <p>Same address within ±{{ r.window_seconds }} seconds. These groups provide context only. Multiple requests may be unrelated to any nearby DNS record. Showing up to 50 groups.</p>
