@@ -93,3 +93,17 @@ def test_incremental_summary(tmp_path):
     c.commit()
     assert perf.summary(c, inv)["total"] == 2
     c.close()
+
+
+def test_cold_rollup_uses_file_index(tmp_path):
+    c, inv = mk(tmp_path)
+    add_file(c, inv, "a", "dns", 2)
+    add_file(c, inv, "b", "apache", 3)
+    c.execute("CREATE INDEX idx_events_inv_src_type ON events(investigation_id,source_type,event_type)")
+    queries = []
+    c.set_trace_callback(queries.append)
+    assert perf.summary(c, inv)["total"] == 5
+    c.set_trace_callback(None)
+    sql = next(q for q in queries if "GROUP BY s,t,h" in q)
+    assert any("evidence_file_id=?" in r[3] for r in c.execute("EXPLAIN QUERY PLAN " + sql))
+    c.close()

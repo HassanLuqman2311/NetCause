@@ -142,10 +142,12 @@ def summary(conn, inv):
             if cached_file:
                 rows = json.loads(cached_file[0])
             else:
+                # Unary + excludes the case-wide index from SQLite planning. The file ID
+                # leads the unique file/line index, while ownership is still checked.
                 rows = [dict(r) for r in conn.execute("""
                     SELECT source_type AS s,event_type AS t,substr(timestamp,1,13) AS h,
                            COUNT(*) AS n,MIN(timestamp) AS a,MAX(timestamp) AS b,SUM(tz_assumed) AS tz
-                    FROM events WHERE evidence_file_id=? AND investigation_id=? GROUP BY s,t,h""", (fid, inv))]
+                    FROM events WHERE evidence_file_id=? AND +investigation_id=? GROUP BY s,t,h""", (fid, inv))]
                 if persistent:
                     with conn:
                         conn.execute("""INSERT OR REPLACE INTO file_rollups
