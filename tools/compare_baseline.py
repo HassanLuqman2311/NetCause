@@ -139,6 +139,16 @@ def measure(snapshot, work, repeats, migrate_count=None):
                     ["git", "rev-parse", "HEAD"], text=True).strip())
 
 
+def projected(measurement):
+    """Apply the same secondary comparison to both sides for post-baseline releases."""
+    if not measurement.get("baseline_projection"):
+        return measurement
+    rows = {name: dict(row) for name, row in measurement["results"].items()}
+    for name, fields in measurement["baseline_projection"].items():
+        rows[name].update(questions=fields["questions"], gaps=fields["gaps"])
+    return dict(measurement, results=rows)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("snapshot", type=Path)
@@ -155,10 +165,7 @@ def main():
     if args.reference:
         reference = json.loads(args.reference.read_text(encoding="utf-8"))
         result["comparison"] = compare(reference, result)
-        projected = {name: dict(row) for name, row in result["results"].items()}
-        for name, fields in result["baseline_projection"].items():
-            projected[name].update(questions=fields["questions"], gaps=fields["gaps"])
-        result["remaining_after_known_changes"] = compare(reference, dict(result, results=projected))["changed_results"]
+        result["remaining_after_known_changes"] = compare(projected(reference), projected(result))["changed_results"]
         print("Differences beyond catalog wording and new source recommendations:",
               result["remaining_after_known_changes"])
     with args.output.open("x", encoding="utf-8") as stream:

@@ -43,6 +43,13 @@ def main():
                     print(route or "dashboard", page.locator("main h1").first.inner_text())
                 page.get_by_role("button",name="Run database check").click()
                 page.get_by_text("Active checks passed").wait_for()
+                page.goto(origin+"/integrity")
+                mode = page.locator('select[name="cadence_check"]')
+                assert mode.input_value() == "1"
+                for value, message in (("0", "Only larger reversals"), ("1", "expected schedule")):
+                    mode.select_option(value)
+                    page.locator('form[action*="integrity/run"] button').click()
+                    page.get_by_text(message).first.wait_for()
                 page.goto(origin+"/graph?view=lanes")
                 circles = page.locator("#chart circle")
                 circles.first.wait_for()

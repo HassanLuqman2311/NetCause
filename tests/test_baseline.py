@@ -21,3 +21,13 @@ def test_projection_preserves_unexpected_findings_and_raw_data():
     assert projected["recommendations"] == 1 and gaps[0]["resolvers"] == [zeek]
     assert projected["gaps"] == digest([dict(title="Unexpected change", resolvers=[])])
     assert projected["gaps"] != digest([dict(title="Expected", resolvers=[])])
+
+
+def test_secondary_comparison_between_candidates():
+    from tools.compare_baseline import projected
+    reference = dict(protocol=1, snapshot="s", scope=[], seconds={},
+                     results={"case":{"questions":"new","gaps":"new"}},
+                     baseline_projection={"case":{"questions":"old","gaps":"old"}})
+    assert not compare(projected(reference), projected(reference))["changed_results"]
+    assert reference["results"]["case"]["questions"] == "new"
+    assert projected(dict(results={})) == dict(results={})
