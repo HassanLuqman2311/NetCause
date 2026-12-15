@@ -1,10 +1,11 @@
 """Packet capture parser (pcap and pcapng) built on dpkt.
 
 Emits flow, DNS and HTTP events, not one event per packet.
-Limits: no TCP stream reassembly, so only HTTP requests that fit in one packet are seen; no TLS details;
+Limits: bounded in-order HTTP headers and complete single-record TLS hellos only.
 DNS over UDP only; IP fragments after the first are not decoded; encrypted payloads are unreadable.
 """
 import socket
+from parsers.stream_headers import Headers, hello
 from datetime import datetime, timezone
 
 import dpkt
@@ -69,6 +70,7 @@ class PcapParser(BaseParser):
         source_file = str(path)
         flows, skipped_flows = {}, 0
         pending = {}
+        headers = Headers()
         packet = 0
         with open(path, "rb") as fh:
             magic = fh.read(4)
@@ -157,28 +159,48 @@ class PcapParser(BaseParser):
                                                   {"domain": name, "qtype": qtype, "answers": answers, "rcode": dns.rcode,
                                                    "dns_id": dns.id, "candidate_query_packet": query[0] if paired else None},
                                                   source_file)
-                    elif proto == "TCP" and tp.data.startswith((b"HTTP/1.0 ", b"HTTP/1.1 ")):
-                        first = tp.data.split(b"\r\n", 1)[0].split()
+                    if proto != "TCP":
+                        continue
+                    direction = (src, sport, dst, dport)
+                    if tp.flags & dpkt.tcp.TH_SYN:
+                        headers.partial.pop(direction, None)
+                        headers.partial.pop((dst, dport, src, sport), None)
+                    if tp.flags & (dpkt.tcp.TH_FIN | dpkt.tcp.TH_RST) and not tp.data:
+                        headers.partial.pop(direction, None)
+                    if not tp.data:
+                        continue
+                    tls = hello(tp.data)
+                    if tls:
+                        self.stats["parsed"] += 1
+                        yield self._event(ts, "tls_handshake", "TLS " + tls["kind"], src, dst, packet,
+                                          3, head, tls, source_file)
+                        continue
+                    collected = headers.feed(direction, tp.seq, tp.data, packet, ts)
+                    if not collected:
+                        continue
+                    first_packet, payload = collected
+                    if payload.startswith((b"HTTP/1.0 ", b"HTTP/1.1 ")):
+                        first = payload.split(b"\r\n", 1)[0].split()
                         if len(first) >= 2 and len(first[1]) == 3 and first[1].isdigit():
                             status = int(first[1])
                             self.stats["parsed"] += 1
                             yield self._event(ts, "http_response", f"HTTP response status {status}", src, dst, packet,
-                                              SLOT_HTTP, head, {"status": status, "transfer_complete": None}, source_file)
-                    elif proto == "TCP" and tp.data[:8].startswith(HTTP_METHODS):
+                                              SLOT_HTTP, head, {"status": status, "first_packet": first_packet, "transfer_complete": None}, source_file)
+                    elif payload[:8].startswith(HTTP_METHODS):
                         method = url = host = agent = None
                         try:
-                            req = dpkt.http.Request(tp.data)
+                            req = dpkt.http.Request(payload)
                             method, url = req.method, req.uri
                             host, agent = req.headers.get("host"), req.headers.get("user-agent")
                         except Exception:
-                            first = tp.data.split(b"\r\n", 1)[0].decode("latin-1", "replace").split(" ")
+                            first = payload.split(b"\r\n", 1)[0].decode("latin-1", "replace").split(" ")
                             if len(first) >= 2:
                                 method, url = first[0], first[1]
                         if method:
                             self.stats["parsed"] += 1
                             yield self._event(ts, "http_request", f"HTTP {method} {url} to {host or dst}", src, dst, packet,
                                               SLOT_HTTP, head, {"method": method, "url": url, "host": host,
-                                                                "user_agent": agent, "dest_port": dport}, source_file)
+                                                                "user_agent": agent, "dest_port": dport, "first_packet": first_packet}, source_file)
             except Exception as exc:                  # truncated or damaged capture: keep what was read
                 if len(self.unrecognized_samples) < 5:
                     self.unrecognized_samples.append(f"capture ended early after packet {packet}: {type(exc).__name__}: {exc}")

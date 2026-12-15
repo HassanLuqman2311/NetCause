@@ -130,3 +130,27 @@ def test_zeek_analysis(tmp_path):
     assert timestamp_stats(c, inv)["inherent_utc"] == 1
     assert visibility_report(c, inv)["profiles"]["zeek"]["events"] == 1
     c.close()
+
+
+def test_bounded_headers_and_hello(tmp_path):
+    from parsers.stream_headers import Headers, hello
+    h = Headers()
+    assert not h.feed("a",1,b"GET /",1,1)
+    assert not h.feed("a",99,b" HTTP/1.1\r\n\r\n",2,2)
+    assert not h.feed("a",1,b"GET /",3,3)
+    assert not h.feed("b",6,b" HTTP/1.1\r\n\r\n",4,4)
+    assert not h.feed("a",6,b" HTTP/1.1\r\n\r\n",5,60)
+    data = b"\x03\x03"+bytes(32)+b"\x00\x00\x02\x00\x2f\x01\x00"
+    record = b"\x01"+len(data).to_bytes(3,"big")+data
+    tls = b"\x16\x03\x01"+len(record).to_bytes(2,"big")+record
+    assert hello(tls)["kind"]=="ClientHello" and hello(tls[:-1]) is None
+    path = tmp_path / "stream.pcap"
+    with path.open("wb") as fh:
+        w = dpkt.pcap.Writer(fh)
+        seq = 40
+        for i, chunk in enumerate([b"GET /demo", b" HTTP/1.1\r\nHost: test.example\r\n",b"\r\n"]):
+            w.writepkt(frame("192.0.2.1","192.0.2.2",dpkt.tcp.TCP(
+                sport=1988,dport=80,seq=seq,flags=dpkt.tcp.TH_ACK,data=chunk)), ts=123+i)
+            seq += len(chunk)
+    req = next(e for e in PcapParser().parse_file(path) if e.event_type=="http_request")
+    assert req.extra["first_packet"]==1 and req.extra["packet"]==3 and req.extra["url"]=="/demo"
