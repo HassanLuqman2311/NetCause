@@ -16,6 +16,8 @@ def score(rows, predictions, window):
     # source. For overlapping labels keep the earliest successor per source.
     nearest = {}
     hits = [0] * len(predictions)
+    targets = set()
+    reached = [set() for _ in predictions]
     total = labelled = 0
     for eid, stamp, source, labels in rows:
         labelled += 1
@@ -30,9 +32,14 @@ def score(rows, predictions, window):
             by_source[source] = (ts, eid)
         total += len(best)
         for _, successor in best.values():
+            targets.add(successor)
             for i, pairs in enumerate(predictions):
-                hits[i] += (eid, successor) in pairs
-    return dict(labelled=labelled, scores=[metrics(h, len(p), total) for h, p in zip(hits, predictions)])
+                if (eid, successor) in pairs:
+                    hits[i] += 1
+                    reached[i].add(successor)
+    return dict(labelled=labelled, reference_targets=len(targets),
+                scores=[dict(metrics(h, len(p), total), targets_reached=len(found))
+                        for h, p, found in zip(hits, predictions, reached)])
 
 
 def compare_full(c, inv):

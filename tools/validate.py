@@ -10,6 +10,7 @@ from pathlib import Path
 
 from core.config import DEFAULT_DB_PATH
 from core.correlation import correlate, load_scope
+from core.dns_context import DNSContext
 from core.groundtruth import evaluate, load_labels, pct, share_label, truth_pairs
 from core.timeutil import to_bound
 from database import db
@@ -40,7 +41,8 @@ def main():
     truth = truth_pairs(events, labels, args.window)
 
     t0 = time.perf_counter()
-    rels = correlate(events, args.window, anchor_types=tuple(a for a in args.anchors.split(",") if a))
+    context = DNSContext(conn, inv, to_bound(args.end), None, None)
+    rels = correlate(events, args.window, anchor_types=tuple(a for a in args.anchors.split(",") if a), dns_context=context)
     seconds = time.perf_counter() - t0
     m = evaluate(rels, labels, truth, events)
 

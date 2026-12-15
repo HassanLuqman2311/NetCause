@@ -1,4 +1,4 @@
-"""Alternate candidate and frozen RC8 analysis on one disposable standalone copy."""
+"""Alternate candidate and frozen RC9 analysis on one disposable standalone copy."""
 import argparse
 import json
 import shutil
@@ -16,15 +16,21 @@ from database import db
 from database.migrations import migrate
 from tools.compare_baseline import START, END
 
-RC8 = "aa8eddebddc959affea1ca8c0cdbfce82f8af5ee"
+RC9 = "e67acdc4edfc916caf74738d6f29a5dcbde73a2d"
 
 
 def frozen(name):
-    # Only these two implementations vary. Both use the current shared DB helpers.
+    # Freeze the parser and sensor helpers too. Both engines use the same database helpers.
     path = "core/" + name + ".py"
-    source = subprocess.check_output(["git", "show", RC8 + ":" + path])
-    module = ModuleType("rc8_" + name)
+    source = subprocess.check_output(["git", "show", RC9 + ":" + path])
+    module = ModuleType("rc9_" + name)
     exec(compile(source, path, "exec"), module.__dict__)
+    if name == "correlation":
+        observations = frozen("observations")
+        module.flow_observation = observations.flow_observation
+        module.compatible_request = observations.compatible_request
+        module.sensor_pairs = observations.sensor_pairs
+        module.summarize_burst = observations.summarize_burst
     if name == "timeintegrity":
         parser = frozen("timeparse")
         module.verify_stored = parser.verify_stored
@@ -70,7 +76,7 @@ def measure(c, inv, task, repeats):
                 outputs[i] = result
     medians = [{key: median(r[key] for r in group) for key in group[0]} for group in timings]
     before, after = outputs
-    return dict(rc8=medians[0], candidate=medians[1], common=len(before & after),
+    return dict(rc9=medians[0], candidate=medians[1], common=len(before & after),
                 added=len(after-before), removed=len(before-after), samples=timings)
 
 

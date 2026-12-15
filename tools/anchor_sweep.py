@@ -7,6 +7,7 @@ import argparse
 
 from core.config import DEFAULT_DB_PATH
 from core.correlation import correlate, load_scope
+from core.dns_context import DNSContext
 from core.groundtruth import evaluate, load_labels, pct, share_label, truth_pairs
 from core.timeutil import to_bound
 from database import db
@@ -22,6 +23,7 @@ a = ap.parse_args()
 conn = db.connect(a.db)
 inv = conn.execute("SELECT id FROM investigations WHERE name = ?", (a.investigation,)).fetchone()["id"]
 events = load_scope(conn, inv, to_bound(a.start), to_bound(a.end))
+context = DNSContext(conn, inv, to_bound(a.end), None, None)
 labels = load_labels(conn, [e["id"] for e in events])
 truth = truth_pairs(events, labels, 1800)
 
@@ -37,13 +39,13 @@ for x, y in sorted(truth):
 
 anchors = ("vpn_connect", "vpn_address_assigned")
 print("\nWhat the VPN anchors link to with cap=1:")
-for r in correlate(events, a.window, anchor_types=anchors, anchor_cap=1):
+for r in correlate(events, a.window, dns_context=context, anchor_types=anchors, anchor_cap=1):
     if not r["matched"]:
         print(f"  {desc(r['a_id'])}  ->  {desc(r['b_id'])}   labelled={share_label(labels, r['a_id'], r['b_id'])}")
 
 print(f"\n{'cap':>4} {'links':>6} {'timing':>6} {'timing TP':>9} {'TP':>4} {'FN':>3} {'agreement':>9} {'recall':>7}")
 for cap in (1, 5, 10, 20, 50):
-    rels = correlate(events, a.window, anchor_types=anchors, anchor_cap=cap)
+    rels = correlate(events, a.window, dns_context=context, anchor_types=anchors, anchor_cap=cap)
     m = evaluate(rels, labels, truth, events)
     timing = [r for r in rels if not r["matched"]]
     ttp = sum(1 for r in timing if share_label(labels, r["a_id"], r["b_id"]))
