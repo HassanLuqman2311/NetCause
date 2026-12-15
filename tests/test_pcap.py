@@ -81,3 +81,34 @@ def test_import_pipeline_stores_pcap_events(tmp_path):
     assert r["status"] == "imported" and r["source_type"] == "pcap" and r["events"] == 4
     assert import_evidence_file(conn, inv, p)["status"] == "skipped_duplicate"
     assert {x["source_type"] for x in db.fetch_events(conn, inv)} == {"pcap"}
+
+
+def test_response_and_bidirectional_counts(tmp_path):
+    path = tmp_path / "response.pcap"
+    q = dpkt.dns.DNS.Q(name="example.test")
+    a, b = "192.0.2.1", "192.0.2.2"
+    with path.open("wb") as fh:
+        w = dpkt.pcap.Writer(fh)
+        w.writepkt(frame(a,b,udp(1234,53,bytes(dpkt.dns.DNS(id=9,qd=[q])))), ts=100)
+        w.writepkt(frame(b,a,udp(53,1234,bytes(dpkt.dns.DNS(id=9,qr=1,qd=[q])))), ts=101)
+        w.writepkt(frame(b,a,dpkt.tcp.TCP(sport=80,dport=1234,data=b"HTTP/1.1 200 OK\r\n\r\n")),ts=102)
+    events = list(PcapParser().parse_file(path))
+    by = {e.event_type:e.extra for e in events}
+    assert by["dns_response"]["candidate_query_packet"] == 1
+    assert by["http_response"]["status"] == 200 and by["http_response"]["transfer_complete"] is None
+    flow = next(e.extra for e in events if e.event_type=="flow" and e.extra["proto"]=="UDP")
+    assert flow["reverse_packets"] == 1 and flow["bytes"] == flow["forward_bytes"] + flow["reverse_bytes"]
+
+
+def test_zeek_json(tmp_path):
+    import json
+    from parsers.zeek_parser import ZeekParser
+    base = {"ts":1234567890.125, "uid":"C1","id.orig_h":"192.0.2.1","id.resp_h":"192.0.2.2"}
+    path = tmp_path / "zeek.log"
+    path.write_text("\n".join(json.dumps(dict(base,**d)) for d in [
+        dict(method="GET",uri="/test"), dict(query="example.test",qtype=1),dict(proto="tcp",conn_state="SF")])
+        + "\n{}\ninvalid")
+    assert detect_source_type(path) == "zeek"
+    parser = ZeekParser()
+    assert [e.event_type for e in parser.parse_file(path)] == ["http_request","dns_query","flow"]
+    assert parser.stats["unrecognized"] == 2

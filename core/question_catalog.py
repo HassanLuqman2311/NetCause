@@ -334,8 +334,8 @@ _OVERRIDES = {
             dict(_attr("extra.status", ["apache"], ["http_request"]), label="Server response observed (status code)"),
             dict(_attr("extra.bytes", ["apache"], ["http_request"]), label="Transfer completion established (bytes sent)"),
             dict(_src(["ftp", "smb", "file_transfer"]), label="Exact file identity established (file-transfer record or content capture)")],
-        "limitations": ["A recorded GET does not prove the file was delivered. A packet capture contains the HTTP responses, but NetCause's "
-                        "parser does not decode them, so response and transfer details are present in the raw capture and not extracted."]},
+        "limitations": ["A recorded GET or HTTP status alone cannot establish file delivery. Capture coverage may be incomplete. "
+                        "This rule uses server logs for response evidence and does not reconstruct TCP streams."]},
 }
 CORE_QUESTIONS[:] = [_OVERRIDES.get(q["id"], q) for q in CORE_QUESTIONS]
 

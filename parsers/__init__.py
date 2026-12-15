@@ -8,7 +8,10 @@ from parsers.pcap_parser import PcapParser, is_pcap
 from parsers.suricata_parser import SuricataParser
 from parsers.vpn_parser import VpnParser
 
+from parsers.zeek_parser import ZeekParser
+
 PARSERS = {
+    "zeek": ZeekParser,
     "apache": ApacheParser,
     "auth": AuthParser,
     "dns": DnsParser,

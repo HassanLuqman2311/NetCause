@@ -68,6 +68,7 @@ class PcapParser(BaseParser):
         self.path_host = guess_host_from_path(path)
         source_file = str(path)
         flows, skipped_flows = {}, 0
+        pending = {}
         packet = 0
         with open(path, "rb") as fh:
             magic = fh.read(4)
@@ -111,11 +112,14 @@ class PcapParser(BaseParser):
                             syn_first = proto == "TCP" and bool(tp.flags & dpkt.tcp.TH_SYN) and not tp.flags & dpkt.tcp.TH_ACK
                             fl = flows[key] = {"first": ts, "last": ts, "packet": packet, "src": src, "sport": sport,
                                                "dst": dst, "dport": dport, "proto": proto, "n": 0, "bytes": 0,
-                                               "flags": set(), "certain": syn_first}
+                                               "flags": set(), "certain": syn_first, "forward": 0, "forward_bytes": 0}
                     if fl is not None:
                         fl["n"] += 1
                         fl["bytes"] += length
                         fl["last"] = ts
+                        if (src, sport) == (fl["src"], fl["sport"]):
+                            fl["forward"] += 1
+                            fl["forward_bytes"] += length
                         if proto == "TCP":
                             for bit, name in ((dpkt.tcp.TH_SYN, "SYN"), (dpkt.tcp.TH_FIN, "FIN"), (dpkt.tcp.TH_RST, "RST")):
                                 if tp.flags & bit:
@@ -130,11 +134,17 @@ class PcapParser(BaseParser):
                             q = dns.qd[0]
                             name = q.name.lower().rstrip(".")
                             qtype = QTYPES.get(q.type, str(q.type))
+                            pair = (key, dns.id, name, qtype)
                             if dns.qr == dpkt.dns.DNS_Q:
+                                if len(pending) >= 50000:
+                                    pending.pop(next(iter(pending)))
+                                pending[pair] = (packet, src, sport, ts)
                                 self.stats["parsed"] += 1
                                 yield self._event(ts, "dns_query", f"DNS {qtype} query for {name}", src, dst, packet,
-                                                  SLOT_DNS, head, {"domain": name, "qtype": qtype}, source_file)
+                                                  SLOT_DNS, head, {"domain": name, "qtype": qtype, "dns_id": dns.id}, source_file)
                             else:
+                                query = pending.pop(pair, None)
+                                paired = query and query[1:3] == (dst, dport) and 0 <= ts-query[3] <= 60
                                 answers = []
                                 for rr in dns.an:
                                     if rr.type == 1 and hasattr(rr, "ip"):
@@ -144,8 +154,16 @@ class PcapParser(BaseParser):
                                 self.stats["parsed"] += 1
                                 yield self._event(ts, "dns_response", f"DNS {qtype} response for {name}: "
                                                   f"{', '.join(answers) or 'no address'}", src, dst, packet, SLOT_DNS, head,
-                                                  {"domain": name, "qtype": qtype, "answers": answers, "rcode": dns.rcode},
+                                                  {"domain": name, "qtype": qtype, "answers": answers, "rcode": dns.rcode,
+                                                   "dns_id": dns.id, "candidate_query_packet": query[0] if paired else None},
                                                   source_file)
+                    elif proto == "TCP" and tp.data.startswith((b"HTTP/1.0 ", b"HTTP/1.1 ")):
+                        first = tp.data.split(b"\r\n", 1)[0].split()
+                        if len(first) >= 2 and len(first[1]) == 3 and first[1].isdigit():
+                            status = int(first[1])
+                            self.stats["parsed"] += 1
+                            yield self._event(ts, "http_response", f"HTTP response status {status}", src, dst, packet,
+                                              SLOT_HTTP, head, {"status": status, "transfer_complete": None}, source_file)
                     elif proto == "TCP" and tp.data[:8].startswith(HTTP_METHODS):
                         method = url = host = agent = None
                         try:
@@ -169,7 +187,9 @@ class PcapParser(BaseParser):
             dur = fl["last"] - fl["first"]
             extra = {"proto": fl["proto"], "src_port": fl["sport"], "dst_port": fl["dport"], "dest_port": fl["dport"],
                      "packets": fl["n"], "bytes": fl["bytes"], "duration_s": round(dur, 6), "tcp_flags": sorted(fl["flags"]),
-                     "initiator_certain": fl["certain"]}
+                     "initiator_certain": fl["certain"], "forward_packets": fl["forward"],
+                     "reverse_packets": fl["n"] - fl["forward"], "forward_bytes": fl["forward_bytes"],
+                     "reverse_bytes": fl["bytes"] - fl["forward_bytes"]}
             raw = (f"pcap flow, first packet #{fl['packet']} {_iso(fl['first'])} {fl['proto']} "
                    f"{fl['src']}:{fl['sport']} > {fl['dst']}:{fl['dport']} packets={fl['n']} bytes={fl['bytes']}")
             self.stats["parsed"] += 1

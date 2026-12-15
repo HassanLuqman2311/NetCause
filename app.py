@@ -46,6 +46,7 @@ CAT_NOTES = {
 }
 
 FORMAT_HELP = {
+    "zeek": "Zeek JSON Lines for connection, DNS and HTTP logs.",
     "apache": "Apache or Nginx access log, common or combined format, optional virtual-host prefix.",
     "auth": "Linux auth.log (sshd, sudo, su and session records). Logstash JSON wrappers are accepted.",
     "dns": "dnsmasq and BIND query logs.",

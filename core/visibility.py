@@ -241,7 +241,7 @@ def visibility_report(conn, inv, start=None, end=None, selected="all"):
             "attr_counts": attribute_counts(profiles[selected]), "cap_grid": grid, "grid_reps": list(caps), "notes": notes,
             "threshold": THRESHOLD}
 NOT_EXTRACTED = {  # present in the raw evidence, not stored by NetCause's parser (declared assumption, see docs)
-    "pcap": {"file_transfer": "HTTP responses and TCP payloads are in the capture, but NetCause does not reassemble streams or decode responses"},
+    "pcap": {"file_transfer": "Packet coverage is unknown. Individual status lines cannot establish completion without stream reconstruction"},
     "suricata": {"session_id": "EVE records carry a flow_id, but the parser does not store it"},
 }
 
