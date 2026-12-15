@@ -1,4 +1,4 @@
-"""Alternate candidate and frozen RC7 analysis on one disposable standalone copy."""
+"""Alternate candidate and frozen RC8 analysis on one disposable standalone copy."""
 import argparse
 import json
 import shutil
@@ -16,15 +16,19 @@ from database import db
 from database.migrations import migrate
 from tools.compare_baseline import START, END
 
-RC7 = "41bcbbcecc29dd1c6bb9854c7d712c8fbeb70e92"
+RC8 = "aa8eddebddc959affea1ca8c0cdbfce82f8af5ee"
 
 
 def frozen(name):
     # Only these two implementations vary. Both use the current shared DB helpers.
     path = "core/" + name + ".py"
-    source = subprocess.check_output(["git", "show", RC7 + ":" + path])
-    module = ModuleType("rc7_" + name)
+    source = subprocess.check_output(["git", "show", RC8 + ":" + path])
+    module = ModuleType("rc8_" + name)
     exec(compile(source, path, "exec"), module.__dict__)
+    if name == "timeintegrity":
+        parser = frozen("timeparse")
+        module.verify_stored = parser.verify_stored
+        module.original_timestamp_text = parser.original_timestamp_text
     return module
 
 
@@ -66,7 +70,7 @@ def measure(c, inv, task, repeats):
                 outputs[i] = result
     medians = [{key: median(r[key] for r in group) for key in group[0]} for group in timings]
     before, after = outputs
-    return dict(rc7=medians[0], candidate=medians[1], common=len(before & after),
+    return dict(rc8=medians[0], candidate=medians[1], common=len(before & after),
                 added=len(after-before), removed=len(before-after), samples=timings)
 
 

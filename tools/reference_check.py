@@ -21,7 +21,8 @@ def compare(c, inv, start, end, window, anchors):
     count, hit = len(links), m["truth_found"]
     return dict(start=start, end=end, seconds=window, anchors=anchors, events=len(events),
                 labelled=len(labels), links=count, same_label=m["tp"], reference_pairs=len(truth), hits=hit,
-                precision=hit/count if count else None, recall=hit/len(truth) if truth else None,
+                both_labelled=m["both_labelled"], unverified=m["unverified"], label_agreement=m["label_agreement"],
+                exact_link_fraction=hit/count if count else None, recall=hit/len(truth) if truth else None,
                 f1=2*hit/(count+len(truth)) if count+len(truth) else None)
 
 
