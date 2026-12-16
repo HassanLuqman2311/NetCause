@@ -1,3 +1,5 @@
+import json
+
 from flask import g, request, render_template, abort, redirect, url_for
 from core.correlation import list_runs
 from core.reconstruction import chain, compare_events, describe
@@ -39,5 +41,13 @@ def register(app):
                 WHERE investigation_id=? AND run_id=? AND json_valid(matched_json)
                 AND json_type(matched_json,'$.request_lookup')='text' ORDER BY id LIMIT 101""",
                                 (inv, run)).fetchall()
+        transfers = None
+        if request.args.get("transfers") == "1":
+            rows = c.execute("""SELECT json_extract(r.matched_json,'$.dns_transfer'),e.timestamp
+                FROM relationships r JOIN events e ON e.id=r.event_a_id AND e.investigation_id=r.investigation_id
+                WHERE r.investigation_id=? AND r.run_id=? AND json_valid(r.matched_json)
+                AND json_type(r.matched_json,'$.dns_transfer')='object' ORDER BY r.id LIMIT 101""",
+                             (inv, run))
+            transfers = [(json.loads(raw), at) for raw, at in rows]
         return render_template("reconstruct.html", trace=trace, runs=runs, comparison=comparison, notes=notes,
-                               lookups=lookups)
+                               lookups=lookups, transfers=transfers)

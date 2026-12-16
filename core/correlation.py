@@ -12,6 +12,7 @@ from core.batch_gc import batch_indexes
 from core.dns_context import DNSContext
 from core.request_lookup import request_lookups
 from core.service_actions import service_pairs
+from core.transfers import index as transfer_index
 from core.activity import activity_groups
 from core.activity_context import command_pairs
 from core.command_sessions import command_sessions
@@ -28,9 +29,10 @@ try:
 except ImportError:  # Existing offline installations can still open cases.
     decode_flow = json.loads
 
-WEIGHTS = {"service_action": 25, "request_lookup": 15, "source_ip": 20, "username": 25, "vpn_tunnel_ip": 40, "flow_tuple": 40, "dns_answer_ip": 30, "web_dns_name": 20, "vpn_peer_ptr": 25, "vpn_dns_web": 15,
+WEIGHTS = {"dns_transfer": 15, "service_action": 25, "request_lookup": 15, "source_ip": 20, "username": 25, "vpn_tunnel_ip": 40, "flow_tuple": 40, "dns_answer_ip": 30, "web_dns_name": 20, "vpn_peer_ptr": 25, "vpn_dns_web": 15,
            "request_series": 15, "command_context": 35, "resolved_series": 15, "confirmed_client": 15, "activity_chain": 15, "command_session": 20, "transport_session": 40}  # design weights
-FIELD_LABEL = {"service_action": "account, project and service operation",
+FIELD_LABEL = {"dns_transfer": "sustained DNS activity and host service boundary",
+               "service_action": "account, project and service operation",
                "request_lookup": "named request and witnessed resolver exchange",
                "activity_chain": "corroborated web and DNS activity",
                "command_session": "corroborated terminal session",
@@ -52,6 +54,8 @@ ROLE = {"dns": "DNS client address", "apache": "HTTP client address", "suricata"
 CATEGORY_LABELS = {"direct_identifier": "Direct identifier match", "multi_field": "Multi-field correlation",
                    "single_field": "Single-field correlation", "temporal_association": "Temporal association"}
 SUPPORTS = {
+    "DNS transfer context": ("a persistent pattern of long DNS queries near a service boundary on the inventoried host",
+                             "payload contents, actual data transfer, process identity or causation"),
     "Service lifecycle": ("an accepted API operation and a compatible worker sequence for the same account and project",
                           "transaction identity or the person using the account"),
     "Request lookup": ("a parameter and two simultaneous resolver observations naming the same domain",
@@ -96,6 +100,8 @@ def lane(ev):
 
 
 def basis_label(matched, a_src="", b_src=""):
+    if "dns_transfer" in matched:
+        return "DNS transfer context"
     if "service_action" in matched:
         return "Service lifecycle"
     if "request_lookup" in matched:
@@ -219,7 +225,7 @@ def load_scope(conn, investigation_id, start=None, end=None, sources=None, ips=N
               "event_type": kind, "source_ip": ip, "dst": dst, "username": user}
         if ips and kind == "vpn_address_assigned" and source == "vpn":
             ev["peer_stops"] = boundaries.get((user, ip), ())
-        if not compact or kind == "vpn_address_assigned" or (service_data and source in ("nova-api", "nova-compute")):
+        if not compact or kind == "vpn_address_assigned" or (raw and source in ("nova-api", "nova-compute")):
             ev["extra_json"] = raw
         if not compact or source == "pcap":
             ev["key"] = ev["answers"] = None
@@ -337,6 +343,13 @@ def explain_full(rec, parts, score, dt):
             bits.append(f"request #{d['anchor']} names the domain. DNS questions {d['questions']} and supporting "
                         f"evidence (file, line) for the server {d['server']}, answer {d['answer']} and TLS "
                         f"observations {d['tls']} agree. Adjacent requests are activity context only")
+    if "dns_transfer" in matched:
+        proof = matched["dns_transfer"]
+        bits.append(f"{proof['count']} DNS queries from event #{proof['first']} to #{proof['last']} "
+                    f"over {proof['duration']} seconds. Forwarding observed in file #{proof['file']} "
+                    f"line {proof['line']}. Inventory dated {proof['snapshot']} associates this client with "
+                    f"the host recording service events #{proof['service']} and #{proof['stop']}. "
+                    f"Service time minus final query time was {proof['offset']} seconds")
     if "service_action" in matched:
         bits.append(f"a {matched['service_action']} operation has one compatible worker start within 30 seconds. "
                     "Additional worker observations share its instance and phase")
@@ -654,7 +667,8 @@ def correlate(events, window_seconds=300, per_type_cap=1, tunnel_window_seconds=
             return
         by_type = defaultdict(list)
         for ev in members:
-            by_type[lane(ev)].append(ev)
+            source = ev["source_type"]
+            by_type[lane(ev) if source == "pcap" else source].append(ev)
         if len(by_type) < 2:
             processed += len(members)
             return
@@ -770,21 +784,31 @@ def correlate(events, window_seconds=300, per_type_cap=1, tunnel_window_seconds=
             processed += len(members)
             return
         nearest = {}
+        # Reuse opposite streams in insertion order instead of scanning the
+        # current lane and rebuilding the capture window on every observation.
+        # Bound setup for small groups and custom streams with many lanes.
+        targets = {}
+        if len(members) >= 64 and len(by_type) <= 16:
+            targets = {src: [(t, rows) for t, rows in by_type.items() if src != t] for src in by_type}
+        capture_lanes = {t for t in by_type if t.startswith("pcap:")} if field == "source_ip" else set()
+        capture_window = min(window_seconds, pcap_host_window)
         check_export = observations and field == "source_ip" and value in flow_ips
         for ev in members:
-            la = lane(ev)
+            la = ev["source_type"]
+            if la == "pcap":
+                la = lane(ev)
             positions[la] += 1
             processed += 1
             if processed % 4096 == 0:
                 update("Matching identifiers", 45 + 20 * processed / membership_count)
-            for t, lst in by_type.items():
-                if t == la:
+            for t, lst in (targets[la] if targets else by_type.items()):
+                if not targets and t == la:
                     continue
                 pos = positions[t]
-                if pos == len(lst) or lst[pos]["ts"] - ev["ts"] > window_seconds:
+                if pos == len(lst):
                     continue
-                w = min(window_seconds, pcap_host_window) if (field == "source_ip" and t.startswith("pcap:") and la.startswith("pcap:")) else window_seconds
-                for cand in lst[pos:pos + per_type_cap]:
+                w = capture_window if capture_lanes and t in capture_lanes and la in capture_lanes else window_seconds
+                for cand in ((lst[pos],) if per_type_cap == 1 else lst[pos:pos + per_type_cap]):
                     if cand["ts"] - ev["ts"] > w:
                         break
                     if check_export and not (ev["username"] and cand["username"]):
@@ -836,6 +860,7 @@ def correlate(events, window_seconds=300, per_type_cap=1, tunnel_window_seconds=
     mixed_peers = False
     anchors = []
     commands = []
+    cloud_users = set()
     for i, ev in enumerate(events):
         if i % 4096 == 0:
             update("Indexing identifiers", 35 + 10 * i / len(events))
@@ -860,6 +885,8 @@ def correlate(events, window_seconds=300, per_type_cap=1, tunnel_window_seconds=
             user = ev["username"].lower()
             if user not in IGNORE_USERS:
                 by_user[user].append(ev)
+                if ev["source_type"] in ("nova-api", "nova-compute") and ev.get("extra_json"):
+                    cloud_users.add(user)
         if ev.get("key"):
             keyed_ips.add(ip)
             # Allocate a group only when there is a second observation.
@@ -901,7 +928,7 @@ def correlate(events, window_seconds=300, per_type_cap=1, tunnel_window_seconds=
             link(m, "source_ip", v, count >= common_min_events)
     for v, m in by_user.items():
         if (check and activity_check and per_type_cap and weights["username"] and weights.get("service_action")
-                and any(e["source_type"] in ("nova-api", "nova-compute") and e.get("extra_json") for e in m)):
+                and v in cloud_users):
             # An API read is not a worker lifecycle operation. Keep other log sources
             # separate so that a cloud account cannot absorb unrelated local activity.
             cloud, other = [], []
@@ -1234,14 +1261,19 @@ def evidence_stamp(conn, inv):
         "SELECT id, sha256, source_type, events_parsed FROM evidence_files WHERE investigation_id=? ORDER BY id", (inv,))]
     # Find the maximum case ID in a bounded rowid range when possible. Unary
     # plus keeps SQLite on the rowid range rather than an unordered case index.
-    # Count the whole case in the same snapshot. Older cases use the full aggregate.
+    # Two index seeks allow SQLite's fast whole-table count on single-case
+    # databases. Check ownership and count in one snapshot. Older cases
+    # outside the rowid range still use the exact scoped aggregate.
     latest = conn.execute("""
         WITH recent AS (
             SELECT id FROM events WHERE id > (SELECT MAX(id) FROM events)-1024
               AND +investigation_id=? ORDER BY id DESC LIMIT 1
         )
-        SELECT (SELECT COUNT(*) FROM events WHERE investigation_id=?), id FROM recent
-    """, (inv, inv)).fetchone()
+        SELECT CASE WHEN EXISTS (SELECT 1 FROM events WHERE investigation_id < ?)
+                          OR EXISTS (SELECT 1 FROM events WHERE investigation_id > ?)
+                    THEN (SELECT COUNT(*) FROM events WHERE investigation_id=?)
+                    ELSE (SELECT COUNT(*) FROM events) END, id FROM recent
+    """, (inv, inv, inv, inv)).fetchone()
     if latest is None:
         latest = conn.execute("SELECT COUNT(*), MAX(id) FROM events WHERE investigation_id=?", (inv,)).fetchone()
     counts = tuple(latest)
@@ -1271,16 +1303,22 @@ def run_correlation(conn, investigation_id, window_seconds=300, start=None, end=
         raise ValueError("Invalid correlation date range")
     update("Checking previous runs", 2)
     stamp = evidence_stamp(conn, investigation_id)
+    use_index = (window_seconds == 300 and not (start or end or ips or sources) and per_type_cap
+                 and rules["activity_check"] and rules["precision_filter"] and rules["context_check"]
+                 and rules["weights"]["dns_transfer"])
+    transfer = transfer_index(conn, investigation_id, stamp) if use_index else None
     options = dict(version=VERSION, window_seconds=window_seconds, start=start, end=end, sources=sources,
                    ips=ips, per_type_cap=per_type_cap, fan_in_cap=fan_in_cap, max_relationships=max_relationships,
                    common_min_events=common_min_events, **rules)
+    if transfer:
+        options["inventory_sha256"] = transfer[0]
     reuse = reuse and bool(conn.execute("PRAGMA database_list").fetchone()[2])
     if reuse:
         conn.execute("""CREATE TABLE IF NOT EXISTS correlation_cache (
             signature TEXT PRIMARY KEY, run_id INTEGER NOT NULL REFERENCES correlation_runs(id) ON DELETE CASCADE,
             result TEXT NOT NULL)""")
         # Bump the version whenever a rule, score or explanation changes.
-        config = [17, rules, investigation_id, stamp, window_seconds, start, end, sorted(set(sources or [])),
+        config = [17, transfer, rules, investigation_id, stamp, window_seconds, start, end, sorted(set(sources or [])),
                   per_type_cap, max_relationships, sorted(set(ips or [])), fan_in_cap, common_min_events]
         signature = hashlib.sha256(json.dumps(config, sort_keys=True).encode()).hexdigest()
         if not fresh:
@@ -1321,11 +1359,32 @@ def run_correlation(conn, investigation_id, window_seconds=300, start=None, end=
         rels = correlate(events, window_seconds, per_type_cap, fan_in_cap=fan_in_cap, common_min_events=common_min_events,
                          stats=stats, progress=progress, dns_context=DNSContext(conn, investigation_id, end, sources, ips, start), **rules)
         del events
+    if transfer:
+        proofs = json.loads(transfer[1])
+        pending = {p["query"] for p in proofs}
+        existing = {(r["a_id"], r["b_id"]) for r in rels
+                    if r["a_id"] in pending or r["b_id"] in pending}
+        for proof in proofs:
+            endpoints = [dict(id=i, ts=datetime.fromisoformat(t).timestamp(), source_type=s)
+                         for i, t, s in conn.execute("""SELECT id,timestamp,source_type FROM events
+                         WHERE investigation_id=? AND id IN (?,?) ORDER BY timestamp,id""",
+                         (investigation_id, proof["query"], proof["service"]))]
+            if len(endpoints) != 2:
+                raise ValueError("Missing indexed DNS activity evidence")
+            a, b = endpoints
+            if (a["id"], b["id"]) in existing:
+                continue
+            rec = dict(a=a, b=b, common=[], matched={"dns_transfer": proof})
+            score, category, dt, parts = score_parts(rec, rules["weights"], rules["penalty"])
+            if score >= rules["min_score"] and dt <= 30:
+                rels.append(dict(a_id=a["id"], b_id=b["id"], category=category, score=score,
+                                 time_diff_seconds=dt, matched=rec["matched"], common=[],
+                                 reason=explain_full(rec, parts, score, dt)))
     update("Preparing relationships", 87)
     truncated = len(rels) > max_relationships
     if truncated:
         # Preserve the RC15 selection when the output cap is already full.
-        rels.sort(key=lambda r: ("request_lookup" in r["matched"], -r["score"], r["a_id"]))
+        rels.sort(key=lambda r: ("dns_transfer" in r["matched"], "request_lookup" in r["matched"], -r["score"], r["a_id"]))
         del rels[max_relationships:]
     update("Saving relationships", 88)
     try:
@@ -1333,6 +1392,8 @@ def run_correlation(conn, investigation_id, window_seconds=300, start=None, end=
                            "events_in_scope, relationships) VALUES (?,?,?,?,?,?)",
                            (investigation_id, window_seconds, start, end, n, len(rels)))
         run_id = cur.lastrowid
+        if use_index and transfer != transfer_index(conn, investigation_id, stamp):
+            raise ValueError("DNS activity inventory changed during correlation")
         if stamp != evidence_stamp(conn, investigation_id):
             raise ValueError("Evidence changed during correlation. Run again with the updated evidence.")
         for pos in range(0, len(rels), 1000):

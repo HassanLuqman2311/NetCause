@@ -145,7 +145,7 @@ def compare(c, inv, root, repeats):
         before = {r[:2]: r[2:] for r in c.execute(sql, (ids["rc16"],))}
         for row in c.execute(sql, (ids["candidate"],)):
             old = before.pop(row[:2], None)
-            if old is None and set(json.loads(row[5])) == {"request_lookup"}:
+            if old is None and set(json.loads(row[5])) == {"dns_transfer"}:
                 continue
             if old != row[2:]:
                 raise ValueError("Relationship output changed")
@@ -169,7 +169,7 @@ def compare(c, inv, root, repeats):
     return result
 
 
-def study(root, repeats, include_eve=False, *, audit_only=False, bare_schema=False):
+def study(root, repeats, include_eve=False, *, audit_only=False, bare_schema=False, inventory=None):
     if repeats < 2:
         raise ValueError("At least two alternating trials required")
     with tempfile.TemporaryDirectory() as tmp, closing(db.connect(Path(tmp)/"evaluation.db")) as c:
@@ -184,7 +184,13 @@ def study(root, repeats, include_eve=False, *, audit_only=False, bare_schema=Fal
         if not bare_schema:
             ensure_indexes(Path(tmp)/"evaluation.db")
         setup = perf_counter()-start if not bare_schema else 0
-        return dict(inputs=inputs, desktop_indexes=not bare_schema, index_seconds=setup,
+        activity = None
+        if inventory:
+            from core.transfers import build
+            start = perf_counter()
+            activity = build(c, inv, inventory)
+            activity["seconds"] = perf_counter()-start
+        return dict(inputs=inputs, desktop_indexes=not bare_schema, index_seconds=setup, transfers=activity,
                     **compare(c, inv, root, repeats))
 
 
@@ -197,8 +203,10 @@ if __name__ == "__main__":
                         help="Audit label overlap on a separate import without making predictions")
     parser.add_argument("--bare-schema", action="store_true",
                         help="Skip desktop indexes to reproduce the initial RC15 trials")
+    parser.add_argument("--inventory-root", type=Path, help="Optional root holding <case>/gather/<host>/facts.json")
     args = parser.parse_args()
     for folder in args.cases:
         report = study(folder.resolve(), args.repeats, args.include_eve, audit_only=args.audit_only,
-                       bare_schema=args.bare_schema)
+                       bare_schema=args.bare_schema,
+                       inventory=args.inventory_root/folder.name if args.inventory_root else None)
         print(json.dumps({folder.name: report}), flush=True)

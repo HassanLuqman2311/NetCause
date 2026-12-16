@@ -16,6 +16,23 @@
 {% for r in [trace.run,comparison] if r %}<tr><td>{{ r.id }}</td><td>{{ r.window_seconds }}s</td><td>{{ r.remaining }} / {{ r.relationships }}</td>
 <td>{% for key,n in r.categories.items() %}{{ key|replace('_',' ') }} · {{ n }}<br>{% endfor %}</td>
 <td>{{ r.summary.suppressed_fan_in if r.summary else 'Unknown' }}</td><td>{{ r.summary.get('precision_filtered','Unknown') if r.summary else 'Unknown' }}</td><td>{{ r.seconds|string ~ 's' if r.options else 'Unknown' }}</td></tr>{% endfor %}</table>
+{% if transfers is none %}
+<p><a href="{{ url_for('reconstruct', inv=inv, run=trace.run.id, transfers=1) }}">Review possible DNS transfers</a></p>
+{% else %}
+<h2>Possible DNS transfers</h2>
+<p class="sub">Run {{ trace.run.id }} before trace filters. The inventory associates a client address with a host on the snapshot date. It cannot establish continuous ownership, payload delivery or which process issued a query.</p>
+{% if transfers|length > 100 %}<p>Showing the first 100 matches.</p>{% endif %}
+{% for proof, at in transfers[:100] %}
+<div class="card">
+<strong>{{ proof.count }} DNS queries over {{ proof.duration }} seconds</strong>
+<p>Earlier linked event at {{ at }} · Inventory dated {{ proof.snapshot }} · Service time minus final query time {{ proof.offset }}s</p>
+{% for label, key in [('First query','first'),('Last query','last'),('Nearest query','query'),('Service start','service'),('Service stop','stop')] %}
+<a href="{{ url_for('event_detail', inv=inv, run=trace.run.id, event_id=proof[key]) }}">{{ label }} #{{ proof[key] }}</a>{{ ' · ' if not loop.last }}
+{% endfor %}
+<p>Forwarding observed in file #{{ proof.file }} line {{ proof.line }}.</p>
+</div>
+{% else %}<p>No matches saved. This check requires an indexed host inventory and a full five-minute run.</p>{% endfor %}
+{% endif %}
 {% if lookups is none %}
 <p><a href="{{ url_for('reconstruct', inv=inv, run=trace.run.id, lookups=1) }}">Review requests with corroborated DNS lookups</a></p>
 {% else %}

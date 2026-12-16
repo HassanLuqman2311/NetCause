@@ -30,6 +30,22 @@ def system(build_db, monkeypatch, tmp_path):
     conn.close()
 
 
+def test_transfer_review_is_scoped_and_on_demand(system):
+    import json
+    client, conn, inv, run = system
+    proof = dict(first=1, last=2, query=1, service=2, stop=3, count=90, duration=800, offset=-3,
+                 file=1, line=12, snapshot="<sample>")
+    conn.execute("UPDATE relationships SET matched_json=? WHERE run_id=?",
+                 (json.dumps({"dns_transfer": proof}), run))
+    conn.commit()
+    page = client.get("/reconstruct?inv=T")
+    assert b"Review possible DNS transfers" in page.data and b"90 DNS queries" not in page.data
+    report = client.get(f"/reconstruct?inv=T&run={run}&transfers=1")
+    assert b"90 DNS queries" in report.data and b"Service stop #3" in report.data
+    assert b"&lt;sample&gt;" in report.data
+    assert client.get(f"/reconstruct?inv=other&run={run}&transfers=1").status_code == 404
+
+
 def test_lookup_review_is_scoped_and_on_demand(system):
     client, conn, inv, run = system
     conn.execute("UPDATE relationships SET matched_json=?,reason=? WHERE run_id=?",
