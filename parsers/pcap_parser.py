@@ -65,7 +65,7 @@ class PcapParser(BaseParser):
             description=desc[:200], raw_evidence=raw, source_file=source_file, source_line=packet * 10 + slot,
             source_ip=src, destination_ip=dst, host=self.path_host, tz_assumed=False, extra=extra)
 
-    def parse_file(self, path):
+    def parse_file(self, path, *, packet_limit=None):
         self.reset_stats()
         self.path_host = guess_host_from_path(path)
         source_file = str(path)
@@ -79,6 +79,9 @@ class PcapParser(BaseParser):
             reader = dpkt.pcapng.Reader(fh) if magic == b"\x0a\x0d\x0d\x0a" else dpkt.pcap.Reader(fh)
             link = reader.datalink() if hasattr(reader, "datalink") else 1
             try:
+                if packet_limit is not None:
+                    from itertools import islice
+                    reader = islice(reader, packet_limit)
                 for ts, buf in reader:
                     packet += 1
                     self.stats["lines"] += 1

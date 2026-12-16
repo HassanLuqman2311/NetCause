@@ -2,6 +2,7 @@
 {% block body %}
 <h1>Incident reconstruction</h1>
 <p><a href="{{ url_for('session_view', inv=inv) }}">Review VPN and host sessions</a></p>
+<p><a href="{{ url_for('packet_dns', inv=inv) }}">Review DNS traffic in packet captures</a></p>
 {% if not runs %}<p>Run correlation on the overview first.</p>{% else %}
 <p class="sub">Follow the highest ranked outgoing link at each step. Equal scores favor the shorter interval. No link establishes causation or identity.</p>
 <form class="filters">

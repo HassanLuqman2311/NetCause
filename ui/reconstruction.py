@@ -16,6 +16,20 @@ def register(app):
         return render_template("sessions.html", items=items[(page-1)*100:page*100],
                                page=page, total=len(items), truncated=truncated)
 
+    @app.get("/packet-dns")
+    def packet_dns():
+        from core.packet_series import stored
+        if g.inv_id is None:
+            return redirect(url_for("import_page"))
+        files = g.conn.execute("""SELECT id FROM evidence_files WHERE investigation_id=?
+                                AND source_type='pcap' ORDER BY id""", (g.inv_id,)).fetchall()
+        fid = request.args.get("file", type=int)
+        try:
+            result = stored(g.conn, g.inv_id, fid) if fid is not None else None
+        except ValueError:
+            abort(404)
+        return render_template("packet_dns.html", files=files, fid=fid, result=result)
+
     @app.get("/reconstruct")
     def reconstruct():
         if g.inv_id is None:

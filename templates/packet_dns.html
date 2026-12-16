@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block body %}
+<h1>DNS traffic in packet captures</h1>
+<p class="sub">Review the first 100,000 packets of one recording for sustained sequences of long, varied queries with matching responses. A pattern may be benign. This check cannot identify a process or confirm data delivery. It adds no relationships.</p>
+{% if files %}
+<form class="filters">
+<input type="hidden" name="inv" value="{{ inv }}">
+<label>Capture <select name="file">{% for row in files %}<option value="{{ row.id }}" {% if fid==row.id %}selected{% endif %}>File #{{ row.id }}</option>{% endfor %}</select></label>
+<button>Review capture</button>
+</form>
+{% else %}<p>Import a packet capture to review DNS traffic.</p>{% endif %}
+{% if result %}
+<p>{{ result.questions }} parsed questions · {{ result.paired }} eligible questions with matching responses · {{ result.candidates|length }} candidate sequences</p>
+{% if result.candidates %}
+<table><thead><tr><th>First query</th><th>Last query</th><th>Duration</th><th>Queries</th><th>Matched replies</th></tr></thead>
+<tbody>{% for row in result.candidates %}<tr>
+{% for eid in (row.first,row.last) %}<td><a href="{{ url_for('event_detail', inv=inv, event_id=eid) }}">Event #{{ eid }}</a></td>{% endfor %}
+<td>{{ row.seconds }}s</td><td>{{ row.queries }}</td><td>{{ row.replies }}</td></tr>{% endfor %}</tbody></table>
+{% else %}<p>No qualifying sequences were found. Encrypted DNS, unsupported packet formats and incomplete recordings can hide activity.</p>{% endif %}
+{% endif %}
+{% endblock %}
