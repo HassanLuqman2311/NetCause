@@ -1,4 +1,4 @@
-"""Alternate candidate and frozen RC13 analysis on one disposable standalone copy."""
+"""Alternate candidate and frozen RC14 analysis on one disposable standalone copy."""
 import argparse
 import json
 import shutil
@@ -16,14 +16,14 @@ from database import db
 from database.migrations import migrate
 from tools.compare_baseline import START, END
 
-RC13 = "638a65bcaa2946603355b898149ddaa24e101f98"
+RC14 = "b357b370b944c197a893dc4f9a5e713d06800e7c"
 
 
 def frozen(name):
     # Freeze the parser and sensor helpers too. Both engines use the same database helpers.
     path = "core/" + name + ".py"
-    source = subprocess.check_output(["git", "show", RC13 + ":" + path])
-    module = ModuleType("rc13_" + name)
+    source = subprocess.check_output(["git", "show", RC14 + ":" + path])
+    module = ModuleType("rc14_" + name)
     exec(compile(source, path, "exec"), module.__dict__)
     if name == "correlation":
         module.DNSContext = frozen("dns_context").DNSContext
@@ -35,13 +35,17 @@ def frozen(name):
         resolution.inventory = confirmed.inventory = support.inventory
         confirmed._answer = resolution._answer
         module.support_stamp = support.stamp
+        chains = frozen("activity_chains")
+        chains.inventory = support.inventory
+        chains._answer = resolution._answer
+        activity.activity_chains = chains.activity_chains
         activity.resolution_links = resolution.resolution_links
         activity.client_lookups = confirmed.client_lookups
         activity.request_series = context.request_series
         module.command_pairs = context.command_pairs
         module.activity_groups = activity.activity_groups
         module.batch_indexes = frozen("batch_gc").batch_indexes
-        module.VERSION = "0.12.0-rc13"
+        module.VERSION = "0.12.0-rc14"
         observations = frozen("observations")
         module.flow_observation = observations.flow_observation
         module.compatible_request = observations.compatible_request
@@ -92,7 +96,7 @@ def measure(c, inv, task, repeats):
                 outputs[i] = result
     medians = [{key: median(r[key] for r in group) for key in group[0]} for group in timings]
     before, after = outputs
-    return dict(rc13=medians[0], candidate=medians[1], common=len(before & after),
+    return dict(rc14=medians[0], candidate=medians[1], common=len(before & after),
                 added=len(after-before), removed=len(before-after), samples=timings)
 
 

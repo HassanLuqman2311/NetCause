@@ -1,4 +1,4 @@
-"""Compare RC13 and current engines on a disposable database copy. Output contains counts only."""
+"""Compare RC14 and current engines on a disposable database copy. Output contains counts only."""
 import argparse
 import gc
 import json
@@ -18,9 +18,9 @@ from tools.full_reference import score
 def measure(conn, inv, repeats=2, start=None, end=None):
     if bool(start) != bool(end) or repeats < 1:
         raise ValueError("Use a positive repeat count and supply both time bounds or neither")
-    engines = {"rc13": (frozen("correlation"), frozen("timeintegrity")),
+    engines = {"rc14": (frozen("correlation"), frozen("timeintegrity")),
                "candidate": (correlation, timeintegrity)}
-    pairs, samples, last = {}, {"rc13": [], "candidate": []}, {}
+    pairs, samples, last = {}, {"rc14": [], "candidate": []}, {}
     for n in range(repeats):
         for version in (reversed(engines) if n % 2 else engines):
             matcher, clock = engines[version]
@@ -80,8 +80,8 @@ def measure(conn, inv, repeats=2, start=None, end=None):
                                burst_events=run.get("burst_events", 0),
                                normalization={k: {field: v[field] for field in ("match", "unparsed", "mismatch")}
                                               for k, v in timeline["normalization"].items()})
-    added = pairs["candidate"] - pairs["rc13"]
-    result.update(added=len(added), removed=len(pairs["rc13"] - pairs["candidate"]))
+    added = pairs["candidate"] - pairs["rc14"]
+    result.update(added=len(added), removed=len(pairs["rc14"] - pairs["candidate"]))
     # Separate coverage of the changes from agreement on the original links.
     # The labels are read only after both engines finish.
     assessed = shared = 0
