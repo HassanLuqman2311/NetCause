@@ -114,6 +114,11 @@ def inject():
         ctx["ctx_sources"] = [r["source_type"] for r in g.conn.execute(
             "SELECT DISTINCT source_type FROM evidence_files WHERE investigation_id = ? ORDER BY source_type",
             (g.inv_id,))]
+        if "openstack" in ctx["ctx_sources"]:
+            ctx["ctx_sources"].remove("openstack")
+            ctx["ctx_sources"].extend(r[0] for r in g.conn.execute(
+                "SELECT DISTINCT source_type FROM events WHERE investigation_id=? "
+                "AND source_type IN ('nova-api','nova-compute')", (g.inv_id,)))
     return ctx
 
 

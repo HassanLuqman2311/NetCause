@@ -1,4 +1,5 @@
 from core.config import DEFAULT_SYSLOG_YEAR
+from parsers.openstack_parser import OpenStackParser
 from parsers.apache_parser import ApacheParser
 from parsers.auth_parser import AuthParser
 from parsers.base import open_text
@@ -12,6 +13,7 @@ from parsers.host_logs import AuditParser, EvtxParser
 from parsers.zeek_parser import ZeekParser
 
 PARSERS = {
+    "openstack": OpenStackParser,
     "evtx": EvtxParser,
     "audit": AuditParser,
     "zeek": ZeekParser,

@@ -11,6 +11,7 @@ from core.support import stamp as support_stamp
 from core.batch_gc import batch_indexes
 from core.dns_context import DNSContext
 from core.request_lookup import request_lookups
+from core.service_actions import service_pairs
 from core.activity import activity_groups
 from core.activity_context import command_pairs
 from core.command_sessions import command_sessions
@@ -27,9 +28,10 @@ try:
 except ImportError:  # Existing offline installations can still open cases.
     decode_flow = json.loads
 
-WEIGHTS = {"request_lookup": 15, "source_ip": 20, "username": 25, "vpn_tunnel_ip": 40, "flow_tuple": 40, "dns_answer_ip": 30, "web_dns_name": 20, "vpn_peer_ptr": 25, "vpn_dns_web": 15,
+WEIGHTS = {"service_action": 25, "request_lookup": 15, "source_ip": 20, "username": 25, "vpn_tunnel_ip": 40, "flow_tuple": 40, "dns_answer_ip": 30, "web_dns_name": 20, "vpn_peer_ptr": 25, "vpn_dns_web": 15,
            "request_series": 15, "command_context": 35, "resolved_series": 15, "confirmed_client": 15, "activity_chain": 15, "command_session": 20, "transport_session": 40}  # design weights
-FIELD_LABEL = {"request_lookup": "named request and witnessed resolver exchange",
+FIELD_LABEL = {"service_action": "account, project and service operation",
+               "request_lookup": "named request and witnessed resolver exchange",
                "activity_chain": "corroborated web and DNS activity",
                "command_session": "corroborated terminal session",
                "transport_session": "unique transport interval across logs",
@@ -50,6 +52,8 @@ ROLE = {"dns": "DNS client address", "apache": "HTTP client address", "suricata"
 CATEGORY_LABELS = {"direct_identifier": "Direct identifier match", "multi_field": "Multi-field correlation",
                    "single_field": "Single-field correlation", "temporal_association": "Temporal association"}
 SUPPORTS = {
+    "Service lifecycle": ("an accepted API operation and a compatible worker sequence for the same account and project",
+                          "transaction identity or the person using the account"),
     "Request lookup": ("a parameter and two simultaneous resolver observations naming the same domain",
                        "request order, authenticated identity or which process initiated the lookup"),
     "Activity chain": ("consistent traffic and DNS records in a bounded activity window",
@@ -92,6 +96,8 @@ def lane(ev):
 
 
 def basis_label(matched, a_src="", b_src=""):
+    if "service_action" in matched:
+        return "Service lifecycle"
     if "request_lookup" in matched:
         return "Request lookup"
     if "activity_chain" in matched:
@@ -131,6 +137,12 @@ def load_scope(conn, investigation_id, start=None, end=None, sources=None, ips=N
     # Only select transport metadata for records with both endpoints.
     extra = ("CASE WHEN destination_ip IS NOT NULL OR event_type='vpn_address_assigned' THEN extra_json END"
              if compact else "extra_json")
+    service_data = compact and (not sources or "nova-api" in sources or "nova-compute" in sources) and conn.execute(
+        "SELECT 1 FROM events WHERE investigation_id=? AND source_type IN ('nova-api','nova-compute') LIMIT 1",
+        (investigation_id,)).fetchone()
+    if service_data:
+        extra = ("CASE WHEN destination_ip IS NOT NULL OR event_type='vpn_address_assigned' "
+                 "OR source_type IN ('nova-api','nova-compute') THEN extra_json END")
     # Cases without sensor flows avoid projecting another column for every row.
     sensors = flow_check and context_check and (not sources or "suricata" in sources) and conn.execute(
         "SELECT 1 FROM events WHERE investigation_id=? AND source_type='suricata' AND event_type='flow' LIMIT 1",
@@ -207,7 +219,7 @@ def load_scope(conn, investigation_id, start=None, end=None, sources=None, ips=N
               "event_type": kind, "source_ip": ip, "dst": dst, "username": user}
         if ips and kind == "vpn_address_assigned" and source == "vpn":
             ev["peer_stops"] = boundaries.get((user, ip), ())
-        if not compact or kind == "vpn_address_assigned":
+        if not compact or kind == "vpn_address_assigned" or (service_data and source in ("nova-api", "nova-compute")):
             ev["extra_json"] = raw
         if not compact or source == "pcap":
             ev["key"] = ev["answers"] = None
@@ -325,6 +337,9 @@ def explain_full(rec, parts, score, dt):
             bits.append(f"request #{d['anchor']} names the domain. DNS questions {d['questions']} and supporting "
                         f"evidence (file, line) for the server {d['server']}, answer {d['answer']} and TLS "
                         f"observations {d['tls']} agree. Adjacent requests are activity context only")
+    if "service_action" in matched:
+        bits.append(f"a {matched['service_action']} operation has one compatible worker start within 30 seconds. "
+                    "Additional worker observations share its instance and phase")
     if "request_lookup" in matched:
         bits.append(f"a request named {matched['request_lookup']} at the same time as matching DNS exchanges")
         if "lookup" in rec:
@@ -885,6 +900,17 @@ def correlate(events, window_seconds=300, per_type_cap=1, tunnel_window_seconds=
         if weights["source_ip"]:
             link(m, "source_ip", v, count >= common_min_events)
     for v, m in by_user.items():
+        if (check and activity_check and per_type_cap and weights["username"] and weights.get("service_action")
+                and any(e["source_type"] in ("nova-api", "nova-compute") and e.get("extra_json") for e in m)):
+            # An API read is not a worker lifecycle operation. Keep other log sources
+            # separate so that a cloud account cannot absorb unrelated local activity.
+            cloud, other = [], []
+            for e in m:
+                (cloud if e["source_type"] in ("nova-api", "nova-compute") else other).append(e)
+            for origin, worker, op in service_pairs(cloud, window_seconds):
+                add(origin, worker, "username", v, len(cloud) >= common_min_events)
+                add(origin, worker, "service_action", op)
+            m = other
         link(m, "username", v, len(m) >= common_min_events)
     unicast = set()
     compare_sensors = observations and per_type_cap and weights["flow_tuple"]
@@ -1237,6 +1263,8 @@ def run_correlation(conn, investigation_id, window_seconds=300, start=None, end=
         if progress:
             progress(stage, percent)
 
+    if sources and "openstack" in sources:
+        sources = sorted((set(sources)-{"openstack"}) | {"nova-api", "nova-compute"})
     rules = validate_rules({} if rules is None else rules)
     started = time.perf_counter()
     if start and end and start > end:
@@ -1252,7 +1280,7 @@ def run_correlation(conn, investigation_id, window_seconds=300, start=None, end=
             signature TEXT PRIMARY KEY, run_id INTEGER NOT NULL REFERENCES correlation_runs(id) ON DELETE CASCADE,
             result TEXT NOT NULL)""")
         # Bump the version whenever a rule, score or explanation changes.
-        config = [16, rules, investigation_id, stamp, window_seconds, start, end, sorted(set(sources or [])),
+        config = [17, rules, investigation_id, stamp, window_seconds, start, end, sorted(set(sources or [])),
                   per_type_cap, max_relationships, sorted(set(ips or [])), fan_in_cap, common_min_events]
         signature = hashlib.sha256(json.dumps(config, sort_keys=True).encode()).hexdigest()
         if not fresh:

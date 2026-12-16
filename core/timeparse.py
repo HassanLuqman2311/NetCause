@@ -56,7 +56,11 @@ _SYSLOG_ISO = re.compile(r"^(\d{4}-\d{2}-\d{2}T\S+)\s")
 
 _AUDIT = re.compile(r"^(?:node=\S+\s+)?type=[A-Z0-9_]+\s+msg=audit\((\d+(?:\.\d+)?):\d+\):")
 
+_NOVA = re.compile(r"^nova-(?:api|compute)\.log\S*\s+(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d(?:\.\d{1,6})?)\s")
+
 _RULES = {
+    "nova-api": [(_NOVA, "iso", False)],
+    "nova-compute": [(_NOVA, "iso", False)],
     "audit": [(_AUDIT, "epoch", False)],
     "apache": [(_APACHE, "apache", True)],
     "suricata": [(_JSON_TS, "iso", True)],
