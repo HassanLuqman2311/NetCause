@@ -283,6 +283,10 @@ def explain_full(rec, parts, score, dt):
             bits.append(f"file #{d['file']} lines {d['start']}-{d['end']} support a group near the "
                         f"{d['domain']} lookup #{d['lookup']}. Request #{d['representative']} represents "
                         "the tied group only. Its ID does not establish ordering")
+            if d.get("transactions"):
+                fid, exchanges = d["transactions"]
+                bits.append(f"one missing negative DNS record was corroborated by {len(exchanges)} "
+                            f"matching transactions in EVE file #{fid}, query and response lines {exchanges}")
     if "resolved_series" in matched:
         bits.append(f"a request parameter names {matched['resolved_series']}, corroborated by DNS and TLS")
         if rec.get("resolution"):
@@ -962,7 +966,7 @@ def correlate(events, window_seconds=300, per_type_cap=1, tunnel_window_seconds=
     if ptr_candidates:
         if activity_check and weights["vpn_dns_web"] and weights["source_ip"] and weights["web_dns_name"] and respect_disconnect:
             for detail, group, request, series, verified, confirmed in activity_groups(
-                    names, seeds, ptr_candidates, by_ip, window_seconds, tunnel_window_seconds):
+                    names, seeds, ptr_candidates, by_ip, window_seconds, tunnel_window_seconds, session_check):
                 for e in group:
                     add(e, request, "vpn_dns_web", detail["domain"])
                     pairs[e["id"], request["id"]]["activity"] = detail

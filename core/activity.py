@@ -48,7 +48,7 @@ def _dns_rows(context, start, stop):
             yield datetime.fromisoformat(t).timestamp(), client, host.strip().casefold(), qtype, domain, eid
 
 
-def activity_groups(context, seeds, assignments, by_ip, window, tunnel_window):
+def activity_groups(context, seeds, assignments, by_ip, window, tunnel_window, sessions=False):
     """Require an unambiguous VPN assignment, two observing sensors and a named web endpoint."""
     if not seeds or min(window, tunnel_window) <= 0 or len(seeds) > 32:
         return
@@ -135,6 +135,6 @@ def activity_groups(context, seeds, assignments, by_ip, window, tunnel_window):
                 events.extend(_event(eid, t, ip) for t, ip, eid in peers)
                 series = request_series(context, rows, host, clients, web, times, request, targets, window)
                 verified = resolution_links(context, detail, request, rows, clients, host, web, times, stop, window)
-                confirmed = client_lookups(context, detail, host, rows, events, web, times, window, stop)
+                confirmed = client_lookups(context, detail, host, rows, events, web, times, window, stop, sessions)
                 yield detail, events, request, series, verified, confirmed
                 break

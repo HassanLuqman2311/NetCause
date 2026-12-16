@@ -8,11 +8,12 @@ import re
 from core.dns_context import _event, _meta
 from core.resolution import _PID, _answer
 from core.support import inventory
+from core.dns_sessions import corroborate
 
 _HOST = re.compile(r"[a-z0-9-]+(?:\.[a-z0-9-]+)+")
 
 
-def confirmed_names(client, questions, responses):
+def confirmed_names(client, questions, responses, verify=None):
     """Require complete per-tick counts even when the log interleaves requests."""
     address = ip_address(client)
     pointer = address.reverse_pointer
@@ -37,13 +38,19 @@ def confirmed_names(client, questions, responses):
     for name in names:
         if counts[name, kind] != n or counts[name, other] != n:
             return
-        expected = Counter({client: n, "NODATA-IPv6" if kind == "A" else "NODATA-IPv4": n})
-        if Counter(values[name]) != expected:
+        absent = "NODATA-IPv6" if kind == "A" else "NODATA-IPv4"
+        observed = Counter(values[name])
+        if observed == Counter({client: n, absent: n}):
+            continue
+        # One coalesced negative reply may be independently corroborated.
+        # Never substitute a missing positive answer or ignore a conflict.
+        if (n < 2 or not verify or observed != Counter({client: n, absent: n-1})
+                or not verify(name, other, n)):
             return
     return set(names) | {pointer}
 
 
-def client_lookups(ctx, detail, host, rows, events, web, times, window, stop):
+def client_lookups(ctx, detail, host, rows, events, web, times, window, stop, sessions=False):
     if not ctx.allow_support:
         return
     client = detail["client"]
@@ -101,8 +108,18 @@ def client_lookups(ctx, detail, host, rows, events, web, times, window, stop):
         if not records or len(records) > 256:
             continue
         replies = [(line, name, _meta(raw)) for line, name, raw in records]
+        extra = []
+
+        def verify(name, family, count):
+            if extra:
+                return False
+            proof = corroborate(ctx, stamp, observer, name, family, count, client, stop_ms)
+            if proof:
+                extra.append(proof)
+            return bool(proof)
+
         names = confirmed_names(client, [(name, kind) for ip, name, kind, _ in group if ip == observer],
-                                [(name, d.get("value", "")) for _, name, d in replies])
+                                [(name, d.get("value", "")) for _, name, d in replies], verify if sessions else None)
         if not names or any(ip != observer and name in names for ip, name, _, _ in group):
             continue
         ids = [eid for ip, name, _, eid in group if name in names]
@@ -117,5 +134,7 @@ def client_lookups(ctx, detail, host, rows, events, web, times, window, stop):
             continue
         info = dict(client=client, file=fid, start=proof[0][0], end=proof[-1][0], domain=detail["domain"],
                     representative=request["id"], lookup=min(detail["lookups"]))
+        if extra:
+            info["transactions"] = extra[0]
         for eid in ids:
             yield _event(eid, t, observer), request, info
