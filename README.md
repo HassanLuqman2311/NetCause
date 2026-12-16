@@ -1,4 +1,4 @@
-# NetCause · 0.12.0-rc15
+# NetCause · 0.12.0-rc16
 
 NetCause is a local investigation and research dashboard for Windows. It links observations from logs and packet captures, shows where evidence is missing and records the assumptions behind candidate event sequences. A link is an association. No score establishes identity, intent or causation.
 
@@ -41,6 +41,8 @@ python -m tools.index_support netcause.db FOX-01 RussellMitchell
 
 The command verifies the original SHA-256 before and after indexing each new file. Each file commits separately. Rerunning skips completed files. For classic syslog it uses the year of the first stored event in each file. Supply `--year` when an unindexed DNS file has no stored event or needs a different year. Review year boundaries before relying on times. Previously saved runs are unchanged. Start a fresh correlation to use the index.
 
+Resolver refusal records identify an upstream resolver without attributing the response to a client. To rebuild an older DNS supplement, first back up the case, then run `python -m tools.index_support netcause.db FOX-01 --refresh-dns` with the desired case name. Existing Suricata supplements are reused. Re-run correlation after any support counts change.
+
 ## Investigation workflow
 
 1. **Import** a file into a new or existing investigation. Supported inputs include Apache and compatible Nginx access logs, SSH, OpenVPN, DNS, Windows EVTX, Linux audit logs, Suricata alerts and flow summaries, firewall logs, PCAP/PCAPNG and Zeek connection, HTTP, DNS and NTP server response JSON Lines. Confirm the detected source and year, especially for syslog. An uploaded file is stored as a separate copy.
@@ -58,6 +60,9 @@ The command verifies the original SHA-256 before and after indexing each new fil
 - [Maintenance, case transfer and technical diagrams](docs/operations.md)
 In **Hypotheses**, open **Evaluate incident coverage against AIT labels** for a saved, unfiltered 300-second run. The read-only report uses the current labels for the selected investigation. Check both the eligible episode count and the number of labelled events reached. The JSON view includes all episodes. A case with no qualifying labels has unavailable coverage. A missing label leaves a link unverified.
 
+On **Incident reconstruction**, use **Review requests with corroborated DNS lookups** to see the paired event IDs and supporting file and line references for a run. This check requires an unfiltered run, two DNS recorders and a prior address for the web host. The evidence supports concurrent activity. It cannot establish which process initiated a lookup.
+
+- [RC16 extraction, reconstruction and independent validation](docs/validation-rc16.md)
 - [RC15 incident coverage and ground-truth audit](docs/validation-rc15.md)
 - [RC14 activity chains and packet verification](docs/validation-rc14.md)
 - [RC13 session matching, independent validation and paired comparisons](docs/validation-rc13.md)
