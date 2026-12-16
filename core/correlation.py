@@ -158,13 +158,15 @@ def load_scope(conn, investigation_id, start=None, end=None, sources=None, ips=N
     rows = conn.execute(sql + " ORDER BY timestamp, id", params)
     rows.row_factory = None
     last_time = None
+    sensor_only = sensors and not zeek
+    host_names = {}
     for index, r in enumerate(rows):
         if progress and index % 4096 == 0:
             progress("Loading events", 5 + (30 * min(1, index / total) if total else 0))
-        if zeek:
-            eid, timestamp, source, kind, ip, dst, user, raw, host, file_id = r
-        elif sensors:
+        if sensor_only:
             eid, timestamp, source, kind, ip, dst, user, raw, host = r
+        elif zeek:
+            eid, timestamp, source, kind, ip, dst, user, raw, host, file_id = r
         else:
             eid, timestamp, source, kind, ip, dst, user, raw = r
         # Equal-time, consecutive address-only records have identical outgoing candidates.
@@ -220,10 +222,15 @@ def load_scope(conn, investigation_id, start=None, end=None, sources=None, ips=N
                 if zeek and source == "zeek" and "ports" in ev and kind in ("flow", "dns_query", "http_request"):
                     ev["transport_session"] = (pr, file_id, host, x.get("duration_s"), x.get("uid"))
                 if pr in ("TCP", "UDP"):
-                    ep = sorted(((ip, sp), (dst, dp)))
-                    ev["key"] = (pr, ep[0], ep[1])
+                    left, right = (ip, sp), (dst, dp)
+                    ev["key"] = (pr, left, right) if left <= right else (pr, right, left)
                     if sensors and source == "suricata" and kind == "flow":
-                        ev["observation"] = flow_observation((host or "").strip().casefold(), x)
+                        node = host_names.get(host)
+                        if node is None:
+                            node = (host or "").strip().casefold()
+                            if len(host_names) < 256:
+                                host_names[host] = node
+                        ev["observation"] = flow_observation(node, x)
             if source == "pcap" and kind == "dns_response":
                 ev["answers"] = x.get("answers")
         out.append(ev)
@@ -800,16 +807,18 @@ def correlate(events, window_seconds=300, per_type_cap=1, tunnel_window_seconds=
     for v, m in by_user.items():
         link(m, "username", v, len(m) >= common_min_events)
     unicast = set()
+    compare_sensors = observations and per_type_cap and weights["flow_tuple"]
     for key, m in by_key.items():
         if not isinstance(m, list):
             processed += 1
             continue
         label = f"{key[0]} {key[1][0]}:{key[1][1]} <-> {key[2][0]}:{key[2][1]}"
-        if observations and per_type_cap and weights["flow_tuple"] and any(e.get("observation") for e in m):
+        if compare_sensors and (m[0].get("observation") or any(e.get("observation") for e in m)):
             for a, b in sensor_pairs(m, window_seconds, unicast):
                 add(a, b, "flow_tuple", label)
                 pairs[a["id"], b["id"]]["sensor_pair"] = a["observation"][0], b["observation"][0]
-            if all(e["source_type"] == "suricata" for e in m):
+            if (len(m) == 2 and m[0]["source_type"] == m[1]["source_type"] == "suricata"
+                    or len(m) > 2 and all(e["source_type"] == "suricata" for e in m)):
                 processed += len(m)
                 continue
         if repeats and len(m) >= 3 and repeated_tuple(m, label):
@@ -1111,6 +1120,14 @@ def evidence_stamp(conn, inv):
     return hashlib.sha256(json.dumps([files, counts, support_stamp(conn, inv)]).encode()).hexdigest()
 
 
+def _matched_json(fields):
+    # The most frequent saved match is a single flow tuple. Keep the exact
+    # legacy JSON representation, including ASCII escaping and spacing.
+    if len(fields) == 1 and isinstance(fields.get("flow_tuple"), str):
+        return '{"flow_tuple": ' + json.encoder.encode_basestring_ascii(fields["flow_tuple"]) + '}'
+    return json.dumps(fields)
+
+
 def run_correlation(conn, investigation_id, window_seconds=300, start=None, end=None, sources=None, per_type_cap=1,
                     max_relationships=200000, ips=None, fan_in_cap=3, common_min_events=50, *,
                     progress=None, total=None, reuse=False, fresh=False, rules=None):
@@ -1153,7 +1170,12 @@ def run_correlation(conn, investigation_id, window_seconds=300, start=None, end=
     with batch_indexes():
         can_fold = fan_in_cap > 0 and set(rules["anchor_types"]) <= {"vpn_connect", "vpn_address_assigned"}
         events = load(max(rules["anchor_cap"], per_type_cap, fan_in_cap, rules["tie_limit"] + 1) if can_fold else 0)
-        folded_ips = {e["source_ip"] for e in events if "folded" in e}
+        folded_ips = set()
+        n = len(events)
+        for e in events:
+            if "folded" in e:
+                folded_ips.add(e["source_ip"])
+                n += e["folded"]
         # An assignment can add an independent link to every record for that tunnel address.
         if folded_ips:
             for ev in events:
@@ -1164,8 +1186,8 @@ def run_correlation(conn, investigation_id, window_seconds=300, start=None, end=
                         continue
                     if vip and vip in folded_ips:
                         events = load(0)
+                        n = len(events)
                         break
-        n = sum(1 + e.get("folded", 0) for e in events)
         stats = {}
         rels = correlate(events, window_seconds, per_type_cap, fan_in_cap=fan_in_cap, common_min_events=common_min_events,
                          stats=stats, progress=progress, dns_context=DNSContext(conn, investigation_id, end, sources, ips, start), **rules)
@@ -1188,7 +1210,7 @@ def run_correlation(conn, investigation_id, window_seconds=300, start=None, end=
             conn.executemany("INSERT INTO relationships (run_id, investigation_id, event_a_id, event_b_id, category, "
                              "score, time_diff_seconds, matched_json, reason) VALUES (?,?,?,?,?,?,?,?,?)",
                              ((run_id, investigation_id, r["a_id"], r["b_id"], r["category"], r["score"],
-                               r["time_diff_seconds"], json.dumps(r["matched"]), r["reason"])
+                               r["time_diff_seconds"], _matched_json(r["matched"]), r["reason"])
                               for r in rels[pos:pos + 1000]))
         result = {"run_id": run_id, "events_in_scope": n, "relationships": len(rels), "truncated": truncated,
                   "precision_filtered": stats["precision_filtered"],

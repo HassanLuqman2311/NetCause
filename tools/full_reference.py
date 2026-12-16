@@ -11,7 +11,7 @@ from tools.paired_benchmark import frozen, correlation
 from tools.validation_study import metrics
 
 
-def score(rows, predictions, window):
+def score(rows, predictions, window, *, on_pair=None):
     # Reverse (timestamp, id) order. Each label has one nearest successor per
     # source. For overlapping labels keep the earliest successor per source.
     nearest = {}
@@ -32,6 +32,8 @@ def score(rows, predictions, window):
             by_source[source] = (ts, eid)
         total += len(best)
         for _, successor in best.values():
+            if on_pair is not None:
+                on_pair(eid, successor)
             targets.add(successor)
             for i, pairs in enumerate(predictions):
                 if (eid, successor) in pairs:

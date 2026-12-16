@@ -24,7 +24,10 @@ def fixtures(folder, prefix, hours=()):
         if log == "http" and not path.is_file() and prefix.startswith("ctu-7-"):
             continue
         for line, row in enumerate(zeek_rows(path), 1):
-            ts = float(row["ts"])
+            try:
+                ts = float(row["ts"])
+            except (ValueError, KeyError) as exc:
+                raise ValueError(f"{path.name} requires unmasked numeric timestamps for interval validation") from exc
             h = int((ts-1517336042)//3600) if hours else "full"
             if h not in buckets:
                 continue
