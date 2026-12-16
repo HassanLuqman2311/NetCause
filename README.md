@@ -1,4 +1,4 @@
-# NetCause · 0.12.0-rc18
+# NetCause · 0.12.0-rc19
 
 NetCause is a local investigation and research dashboard for Windows. It links observations from logs and packet captures, shows where evidence is missing and records the assumptions behind candidate event sequences. A link is an association. No score establishes identity, intent or causation.
 
@@ -57,13 +57,23 @@ The command saves a snapshot digest and activity summaries. It does not extract 
 
 In **Incident reconstruction**, choose a run and an event ID. Select **Review all connected branches** to follow incoming and outgoing saved links in time order with the current minimum score. Click a related ID to compare the two records directly. Indirect connectivity can join unrelated activity. The timeline is paginated and supports runs up to 200,000 saved links.
 
-For an indexed DNS association, select **Inspect the full sequence** to replay the qualifying query series and both service boundaries against the stored observations. Old RC17 associations can be reviewed when the current inventory and evidence still match. In **Incident coverage**, select **Evaluate full DNS sequences** to compare those memberships with AIT labels. Coverage of a sequence is a separate measure from the number of direct correlations.
+For an indexed DNS association, select **Inspect the full sequence** to replay the qualifying query series and both service boundaries against the stored observations. Old RC17 associations can be reviewed when the current inventory and evidence still match. In **Incident coverage**, select **Evaluate full DNS sequences and web groups** to compare those memberships with AIT labels. Coverage of a sequence is a separate measure from the number of direct correlations.
 
 For captures without audit or inventory evidence, select **Review DNS traffic in packet captures**. Choose one file to inspect up to 100,000 packets. This optional check requires matching UDP responses and displays aggregate activity with links to the first and last query. It has no effect on correlation scores. Neither a match nor a lack of matches establishes whether data was transferred.
 
+### Reviewing indexed web activity
+
+With the application idle, index a case using its matching inventory folder or ZIP containing `gather/<host>/facts.json`. This rebuilds the DNS index too. For example, on a working copy run
+
+```powershell
+.\.venv\Scripts\python.exe -m tools.index_transfers working.db RussellMitchell russellmitchell.zip --web
+```
+
+Run an unrestricted 300-second correlation. Open **Incident reconstruction** to review web groups and inspect up to 100 requests per page. The index groups high-volume request bursts from the same client with matching user agents and sites. It adds a DNS link only with independent supporting observations. One address or agent may represent several people. Rebuild after importing evidence or changing inventories. Older runs need a matching index for replay. Set `{"weights":{"web_activity":0}}` to disable the index for a run.
+
 ### Reviewing shared SSH accounts
 
-Successful SSH logins from Linux auth and audit can be linked using explicit host, process ID, peer and case-sensitive account evidence. Both observations must be unique within two seconds. Missing host or process context retains the existing generic logic. Review the reported basis before attributing a login. Set `{"weights":{"ssh_login":0}}` to disable this check.
+Successful SSH logins from Linux auth and audit can be linked using explicit host, process ID, peer and case-sensitive account evidence. Both observations must be unique within two seconds. On unrestricted runs a missing audit host may come from a shared log tree with an explicit matching auth hostname. An immediately preceding, matching session start can supply a missing audit process ID. Conflicting evidence rules out an SSH match. Review the reported basis before attributing a login. Set `{"weights":{"ssh_login":0}}` to disable this check.
 
 ### Reviewing shared Nova accounts
 
@@ -88,6 +98,7 @@ In **Hypotheses**, open **Evaluate incident coverage against AIT labels** for a 
 
 On **Incident reconstruction**, use **Review requests with corroborated DNS lookups** to see the paired event IDs and supporting file and line references for a run. This check requires an unfiltered run, two DNS recorders and a prior address for the web host. The evidence supports concurrent activity. It cannot establish which process initiated a lookup.
 
+- [RC19 web reconstruction, DNS recall and incomplete SSH evidence](docs/validation-rc19.md)
 - [RC18 incident timelines, shared SSH accounts and independent DNS validation](docs/validation-rc18.md)
 - [RC17 shared accounts, possible DNS transfers and transaction validation](docs/validation-rc17.md)
 - [RC16 extraction, reconstruction and independent validation](docs/validation-rc16.md)
