@@ -62,6 +62,8 @@ class EvtxParser(BaseParser):
         if name == "Microsoft-Windows-Security-Auditing":
             kind = {4624:"login_success",4625:"login_failure",4634:"logout",4647:"logout_requested",
                     4688:"process_start"}.get(code,kind)
+            if code in (4624, 4634):
+                extra.update(domain=fields.get("TargetDomainName"), logon_type=fields.get("LogonType"))
             if fields.get("TargetLogonId") not in (None, "-", "0x0"):
                 extra["session_id"] = fields["TargetLogonId"]
         user = fields.get("TargetUserName")
