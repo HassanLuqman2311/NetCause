@@ -284,7 +284,7 @@ def load_scope(conn, investigation_id, start=None, end=None, sources=None, ips=N
     if pending:
         out[-1]["folded"] = pending
     if logins:
-        annotate(conn, investigation_id, logins)
+        annotate(conn, investigation_id, logins, recover=not (start or end or sources or ips))
     if scope_stats is not None:
         scope_stats.update(total=count, folded_ips=folded_ips)
     return out
@@ -372,6 +372,12 @@ def explain_full(rec, parts, score, dt):
     if "ssh_login" in matched:
         bits.append("auth and audit have a unique successful SSH login for the same host, PID, "
                     "case-sensitive account and peer within two seconds")
+        proof = matched["ssh_login"]
+        if isinstance(proof, dict):
+            if "session_start" in proof:
+                bits.append(f"the missing audit PID comes from matching session start #{proof['session_start']}")
+            else:
+                bits.append("the audit host is inferred from the shared log tree and explicit auth hostname")
     if "dns_transfer" in matched:
         proof = matched["dns_transfer"]
         bits.append(f"{proof['count']} DNS queries from event #{proof['first']} to #{proof['last']} "
@@ -1104,7 +1110,10 @@ def correlate(events, window_seconds=300, per_type_cap=1, tunnel_window_seconds=
                 del pairs[key]
                 filtered += 1
         for a, b in accepted.values():
-            add(a, b, "ssh_login", True)
+            audit = a if a["source_type"] == "audit" else b
+            proof = ({"session_start": audit["ssh_start"]} if "ssh_start" in audit else
+                     {"host_from_tree": True} if audit.get("ssh_tree") else True)
+            add(a, b, "ssh_login", proof)
 
     update("Filtering repeated matches", 72)
     if fan_in_cap:
