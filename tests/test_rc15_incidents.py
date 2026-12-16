@@ -91,7 +91,7 @@ def test_labels_loaded_only_after_both_engines(build_db, tmp_path, monkeypatch):
         incident_study.attach_labels(c, inv, tmp_path)
 
 
-def test_separate_reference_import_checks_file_and_line_identity(tmp_path):
+def test_separate_reference_import_checks_file_and_line_identity(tmp_path, monkeypatch):
     for path, text in [
         ("dnsmasq.log", "Jan 14 08:16:58 dnsmasq[1]: query[A] example.test from 192.0.2.1"),
         ("apache2/access.log", '192.0.2.1 - - [14/Jan/2022:08:16:58 +0000] "GET / HTTP/1.1" 200 1'),
@@ -107,6 +107,17 @@ def test_separate_reference_import_checks_file_and_line_identity(tmp_path):
     assert audit["labels"]["mapped"] == audit["labels"]["unmapped_lines"] == 2
     assert audit["labels"]["unmapped_by_source"] == dict(apache=1, dns=1)
     assert audit["reference"]["categories"] == {"same_activity": 1}
+
+    def check_indexes(c, inv, root, repeats):
+        names = {r[1] for r in c.execute("PRAGMA index_list(events)")}
+        assert ("idx_events_inv_src_time" in names) == expected
+        assert not c.execute("SELECT 1 FROM event_labels LIMIT 1").fetchone()
+        return {}
+    monkeypatch.setattr(incident_study, "compare", check_indexes)
+    for expected in (True, False):
+        run = incident_study.study(tmp_path, 2, bare_schema=not expected)
+        assert run["desktop_indexes"] == expected
+        assert run["inputs"] == audit["inputs"]
 
 
 def test_blind_comparison_rejects_changed_explanation(build_db, tmp_path, monkeypatch):

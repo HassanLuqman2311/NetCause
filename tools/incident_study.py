@@ -11,6 +11,7 @@ import tempfile
 from time import perf_counter
 
 from core.importer import import_evidence_file
+from core.perf import ensure_indexes
 from core.incidents import FAMILIES, WINDOW, incident_report
 from tools.full_reference import score
 from database import db
@@ -155,7 +156,7 @@ def compare(c, inv, root, repeats):
     return result
 
 
-def study(root, repeats, include_eve=False, *, audit_only=False):
+def study(root, repeats, include_eve=False, *, audit_only=False, bare_schema=False):
     if repeats < 2:
         raise ValueError("At least two alternating trials required")
     with tempfile.TemporaryDirectory() as tmp, closing(db.connect(Path(tmp)/"evaluation.db")) as c:
@@ -165,7 +166,13 @@ def study(root, repeats, include_eve=False, *, audit_only=False):
         if audit_only:
             labels = attach_labels(c, inv, root)
             return dict(inputs=inputs, labels=labels, reference=audit_reference(c, inv))
-        return dict(inputs=inputs, **compare(c, inv, root, repeats))
+        # Match the desktop application's background setup before either timed run.
+        start = perf_counter()
+        if not bare_schema:
+            ensure_indexes(Path(tmp)/"evaluation.db")
+        setup = perf_counter()-start if not bare_schema else 0
+        return dict(inputs=inputs, desktop_indexes=not bare_schema, index_seconds=setup,
+                    **compare(c, inv, root, repeats))
 
 
 if __name__ == "__main__":
@@ -175,7 +182,10 @@ if __name__ == "__main__":
     parser.add_argument("--include-eve", action="store_true")
     parser.add_argument("--audit-only", action="store_true",
                         help="Audit label overlap on a separate import without making predictions")
+    parser.add_argument("--bare-schema", action="store_true",
+                        help="Skip desktop indexes to reproduce the initial RC15 trials")
     args = parser.parse_args()
     for folder in args.cases:
-        print(json.dumps({folder.name: study(folder.resolve(), args.repeats, args.include_eve,
-                                             audit_only=args.audit_only)}), flush=True)
+        report = study(folder.resolve(), args.repeats, args.include_eve, audit_only=args.audit_only,
+                       bare_schema=args.bare_schema)
+        print(json.dumps({folder.name: report}), flush=True)
