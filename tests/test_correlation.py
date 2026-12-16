@@ -20,6 +20,38 @@ def by_pair(conn, run_id):
     return {(r["event_a_id"], r["event_b_id"]): r for r in fetch_relationships(conn, run_id)}
 
 
+def test_repeated_address_explanations_keep_exact_score_boundaries(build_db, monkeypatch):
+    from datetime import timedelta
+    from core import correlation
+
+    rows = []
+    for i, delay in enumerate((300, 300, 300.125, 300, 300)):
+        start = t(10, 0, 0) + timedelta(minutes=20*i)
+        address = "192.0.2.1" if i != 3 else "192.0.2.2"
+        source = "apache" if i != 4 else "auth"
+        rows.extend([(start, "dns", "dns_query", address, None, {}),
+                     (start+timedelta(seconds=delay), source,
+                      "http_request" if source == "apache" else "login_success", address, None, {})])
+    conn, inv = build_db(rows)
+    original = correlation.explain_full
+    calls = []
+
+    def count(rec, *args):
+        calls.append(rec["a"]["id"])
+        return original(rec, *args)
+
+    monkeypatch.setattr(correlation, "explain_full", count)
+    run = run_correlation(conn, inv, window_seconds=600)
+    pairs = by_pair(conn, run["run_id"])
+    assert len(pairs) == 5 and len(calls) == 4
+    assert pairs[1, 2]["reason"] == pairs[3, 4]["reason"]
+    assert pairs[1, 2]["score"] == 30
+    assert pairs[5, 6]["score"] == 25
+    assert pairs[5, 6]["time_diff_seconds"] == 300.125
+    assert "192.0.2.2" in pairs[7, 8]["reason"]
+    assert "in auth" in pairs[9, 10]["reason"]
+
+
 def test_ip_correlation_within_window(build_db):
     conn, inv = build_db(SCENARIO)
     res = run_correlation(conn, inv, window_seconds=300)

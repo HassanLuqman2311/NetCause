@@ -1232,6 +1232,7 @@ def correlate(events, window_seconds=300, per_type_cap=1, tunnel_window_seconds=
     del by_ip, assignments
     results = []
     peer_scores = {}
+    address_scores = {}
     for i, ((a_id, b_id), rec) in enumerate(pairs.items()):
         if i % 4096 == 0:
             update("Scoring relationships", 77 + 10 * i / len(pairs))
@@ -1272,7 +1273,7 @@ def correlate(events, window_seconds=300, per_type_cap=1, tunnel_window_seconds=
                     a["event_type"] == "ids_alert" or b["event_type"] == "ids_alert"):
                 filtered += 1
                 continue
-        cached = cache_key = None
+        cached = cache_key = address_key = None
         if (not rec.get("sensor_pair") and repeated_keys and "flow_tuple" in rec["matched"] and len(rec["matched"]) == 2
                 and "source_ip" in rec["matched"] and a["key"] in repeated_keys):
             # Exact tuple bursts can reuse the same score and displayed
@@ -1292,11 +1293,26 @@ def correlate(events, window_seconds=300, per_type_cap=1, tunnel_window_seconds=
             if dt <= 300:
                 cache_key = (a["source_type"], b["source_type"], a["source_ip"], bool(rec["common"]), round(dt))
                 cached = peer_scores.get(cache_key)
+        elif not rec["matched"]:
+            dt = rec["b"]["ts"] - rec["a"]["ts"]
+            address_key = (dt, tuple(rec["common"]))
+            cached = address_scores.get(address_key)
+        elif (len(rec["matched"]) == 1 and "source_ip" in rec["matched"]
+              and not rec.get("peer") and not rec.get("sensor") and not rec.get("sensor_pair")):
+            # Bursts repeat the same explanation. Keep the exact interval and
+            # every displayed distinction, including penalties and ties.
+            a, b = rec["a"], rec["b"]
+            dt = b["ts"] - a["ts"]
+            address_key = (dt, tuple(rec["common"]), a["source_type"], b["source_type"],
+                           rec["matched"]["source_ip"], rec.get("tied"))
+            cached = address_scores.get(address_key)
         if cached is None:
             score, category, dt, parts = score_parts(rec, weights, penalty)
             if score < min_score:
                 continue
             reason = explain_full(rec, parts, score, dt)
+            if address_key and len(address_scores) < 2048:
+                address_scores[address_key] = score, category, reason
             if cache_key and len(peer_scores) < 1024:
                 peer_scores[cache_key] = score, category, reason
         else:
@@ -1336,6 +1352,10 @@ def evidence_stamp(conn, inv):
 def _matched_json(fields):
     # The most frequent saved match is a single flow tuple. Keep the exact
     # legacy JSON representation, including ASCII escaping and spacing.
+    if not fields:
+        return "{}"
+    if len(fields) == 1 and isinstance(fields.get("source_ip"), str):
+        return '{"source_ip": ' + json.encoder.encode_basestring_ascii(fields["source_ip"]) + '}'
     if len(fields) == 1 and isinstance(fields.get("flow_tuple"), str):
         return '{"flow_tuple": ' + json.encoder.encode_basestring_ascii(fields["flow_tuple"]) + '}'
     return json.dumps(fields)
