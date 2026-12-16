@@ -13,7 +13,7 @@ def test_paired_study_distinguishes_coverage_from_disagreement(build_db, monkeyp
     c.executemany("INSERT INTO event_labels VALUES (?,?)", [(1, "x"), (2, "x"), (3, "a"), (4, "b")])
     c.commit()
     result = case_comparison.measure(c, inv, 1)
-    for key in ("rc12", "candidate"):
+    for key in ("rc13", "candidate"):
         assert result[key]["unverified"] == 1 and result[key]["both_labelled"] == 2
         assert result[key]["shared_label"] == 1
         assert result["reference"][key]["hits"] == 1

@@ -16,7 +16,7 @@ from tools.reference_audit import audit
     {"command_session": "4, 5"},
     {},
 ])
-def test_match_storage_preserves_rc12_encoding(fields):
+def test_match_storage_preserves_rc13_encoding(fields):
     assert correlation._matched_json(fields) == json.dumps(fields)
 
 
@@ -41,7 +41,7 @@ def test_withheld_identifiers_do_not_change_prediction(monkeypatch):
     request = zeek("http_request", "http", .5)
     for uid, expected in (("one", 1), ("two", 0)):
         report = session_validation.score_fixture([(start, "one"), (later, "two"), (request, uid)])
-        assert report["rc12"]["predicted"] == 0
+        assert report["rc13"]["predicted"] == 0
         assert report["candidate"]["predicted"] == 1
         assert report["candidate"]["hits"] == expected
         assert report["candidate"]["unmatched"] == 1-expected
