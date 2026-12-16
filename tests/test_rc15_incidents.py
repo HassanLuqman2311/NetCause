@@ -108,7 +108,8 @@ def test_separate_reference_import_checks_file_and_line_identity(tmp_path, monke
     assert audit["labels"]["unmapped_by_source"] == dict(apache=1, dns=1)
     assert audit["reference"]["categories"] == {"same_activity": 1}
 
-    def check_indexes(c, inv, root, repeats):
+    def check_indexes(c, inv, root, repeats, *, baseline_web=None):
+        assert baseline_web is None
         names = {r[1] for r in c.execute("PRAGMA index_list(events)")}
         assert ("idx_events_inv_src_time" in names) == expected
         assert not c.execute("SELECT 1 FROM event_labels LIMIT 1").fetchone()
@@ -122,7 +123,8 @@ def test_separate_reference_import_checks_file_and_line_identity(tmp_path, monke
 
 def test_blind_comparison_rejects_changed_explanation(build_db, tmp_path, monkeypatch):
     c, inv = build_db([(at(t), src, "record", "a", None, {}) for t, src in enumerate(("dns", "apache"))])
-    def changed(c, inv, repeats, on_predictions):
+    def changed(c, inv, repeats, on_predictions, *, baseline_web=None):
+        assert baseline_web is None
         ids = {v: run_correlation(c, inv, fresh=True)["run_id"] for v in ("rc19", "candidate")}
         c.execute("UPDATE relationships SET reason='different' WHERE run_id=?", (ids["candidate"],))
         on_predictions(ids)

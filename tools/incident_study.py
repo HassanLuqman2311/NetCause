@@ -14,7 +14,8 @@ from core.perf import ensure_indexes
 from core.incidents import FAMILIES, WINDOW, incident_report
 from tools.full_reference import score
 from database import db
-from tools.case_comparison import measure
+from tools.case_comparison import measure, web_snapshot
+from tools.paired_benchmark import frozen
 
 
 def source(key):
@@ -133,7 +134,7 @@ def audit_reference(c, inv):
                 largest_different_activity_target=max(targets.values(), default=0))
 
 
-def compare(c, inv, root, repeats):
+def compare(c, inv, root, repeats, *, baseline_web=None):
     result, runs, groups = {}, {}, []
 
     def blind_check(ids):
@@ -159,7 +160,7 @@ def compare(c, inv, root, repeats):
         result["sequence_seconds"] = perf_counter()-started
         result["labels"] = attach_labels(c, inv, root)
 
-    result["comparison"] = measure(c, inv, repeats, on_predictions=blind_check)
+    result["comparison"] = measure(c, inv, repeats, on_predictions=blind_check, baseline_web=baseline_web)
     start = perf_counter()
     scores = []
     for rid in runs.values():
@@ -194,18 +195,20 @@ def study(root, repeats, include_eve=False, *, audit_only=False, bare_schema=Fal
         if not bare_schema:
             ensure_indexes(Path(tmp)/"evaluation.db")
         setup = perf_counter()-start if not bare_schema else 0
-        activity = None
+        activity = baseline = None
         if inventory:
             from core.transfers import build
             start = perf_counter()
             activity = build(c, inv, inventory)
             activity["seconds"] = perf_counter()-start
             from core.web_activity import build as web_index
+            frozen("web_activity").build(c, inv, inventory)
+            baseline = web_snapshot(c, inv)
             start = perf_counter()
             activity["web"] = web_index(c, inv, inventory)
             activity["web"]["seconds"] = perf_counter()-start
         return dict(inputs=inputs, desktop_indexes=not bare_schema, index_seconds=setup, transfers=activity,
-                    **compare(c, inv, root, repeats))
+                    **compare(c, inv, root, repeats, baseline_web=baseline))
 
 
 if __name__ == "__main__":

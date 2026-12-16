@@ -1,0 +1,232 @@
+"""Corroborating observations for optional web activity indexing."""
+from collections import defaultdict
+from datetime import date, datetime, timedelta
+from ipaddress import IPv4Address
+import json
+
+from core.resolution import _PID
+
+
+def _fresh(addresses, client, day):
+    record = addresses.get(client)
+    return bool(record and record[1] and abs((day-date.fromisoformat(record[1])).days) <= 7)
+
+
+def _ptr(name):
+    if name.endswith(".in-addr.arpa"):
+        try:
+            return str(IPv4Address(".".join(reversed(name[:-13].split(".")))))
+        except ValueError:
+            pass
+
+
+def _exchange(c, fid, stamp, pid, line, domain, key):
+    """Return recorder lines for forwarded requests followed by matching replies."""
+    ms = round(datetime.fromisoformat(stamp).timestamp()*1000)
+    forwards, answers = [], []
+    for n, kind, name, raw in c.execute("""SELECT line,kind,name,detail FROM support_records
+            WHERE file_id=? AND ms=? AND line>? AND line<=? ORDER BY line""", (fid, ms, line, line+24)):
+        if name not in (domain, key):
+            continue
+        data = json.loads(raw)
+        if data.get("pid") != pid:
+            return [], []
+        if kind == "forwarded" and name == domain:
+            if answers:
+                break
+            forwards.append(n)
+        elif kind == "reply" and name == key and forwards:
+            answers.append((n, data.get("value")))
+    return forwards, answers
+
+
+def service_scan(c, inv, files, client, site, servers, addresses, stamp):
+    """Two distinct reverse-lookup bursts, including a reciprocal host observation."""
+    now = datetime.fromisoformat(stamp)
+    if not _fresh(addresses, client, now.date()):
+        return
+    valid = {ip for ip, day in servers if abs((now.date()-day).days) <= 7}
+    since = (now-timedelta(seconds=30)).isoformat(timespec="milliseconds")
+    rows = c.execute("""SELECT evidence_file_id,timestamp,source_line,id,extra_json,raw_evidence
+        FROM events WHERE investigation_id=? AND source_type='dns' AND event_type='dns_query'
+        AND source_ip=? AND timestamp BETWEEN ? AND ? ORDER BY timestamp,id LIMIT 257""",
+        (inv, client, since, stamp)).fetchall()
+    if len(rows) > 256:
+        return
+    bursts = defaultdict(dict)
+    for fid, at, line, eid, raw, original in rows:
+        data = json.loads(raw)
+        if data.get("qtype") != "PTR":
+            continue
+        name = data.get("domain", "")
+        target = _ptr(name)
+        if not target:
+            continue
+        process = _PID.search(original)
+        if fid not in files or not process or target in bursts[at]:
+            return
+        bursts[at][target] = (fid, process[1], line, eid, name)
+    if len(bursts) != 2:
+        return
+    earlier, later = bursts
+    first, second = bursts.values()
+    if (len(first) < 8 or len(second) < 3 or first.keys() & second.keys()
+            or (now-datetime.fromisoformat(later)).total_seconds() > 15):
+        return
+    sensors = {r[:2] for batch in (first, second) for r in batch.values()}
+    sites = valid.intersection(first)
+    if len(sensors) != 1 or len(sites) != 1:
+        return
+    fid, pid = sensors.pop()
+    server = sites.pop()
+    _, _, line, witness, query = first[server]
+    forwards, replies = _exchange(c, fid, earlier, pid, line, query, server)
+    if not forwards or [value for _, value in replies] != [site]:
+        return
+
+    # The second burst must elicit an independent reverse query by one of
+    # the inventoried peers, then a forward lookup resolving back to the client.
+    peers = {ip for ip in second if _fresh(addresses, ip, now.date())}
+    if len(peers) < 3:
+        return
+    rows = c.execute("""SELECT source_ip,id,source_line,extra_json,raw_evidence FROM events
+        WHERE investigation_id=? AND source_type='dns' AND evidence_file_id=?
+        AND timestamp=? AND event_type='dns_query' ORDER BY source_line LIMIT 257""",
+        (inv, fid, later)).fetchall()
+    if len(rows) > 256:
+        return
+    reverse, confirmed = [], []
+    for peer, eid, n, raw, original in rows:
+        if peer not in peers:
+            continue
+        name = json.loads(raw)
+        proc = _PID.search(original)
+        if not proc or proc[1] != pid:
+            return
+        if name.get("qtype") == "PTR" and _ptr(name.get("domain", "")) == client:
+            reverse.append((peer, n, eid, name["domain"]))
+        if name.get("qtype") == "A":
+            confirmed.append((peer, n, name.get("domain")))
+    # Retries by one peer form a single exchange. Multiple responding hosts are ambiguous.
+    if len({r[0] for r in reverse}) != 1:
+        return
+    peer, n, companion, domain = reverse[0]
+    _, _, start, anchor, question = second[peer]
+    if not start < n <= start+24:
+        return
+    sent, received = _exchange(c, fid, later, pid, start, question, peer)
+    returned, names = _exchange(c, fid, later, pid, n, domain, client)
+    if not sent or not received or not returned or not names or received[-1][0] >= n:
+        return
+    for host, pos, name in confirmed:
+        if peer != host or not names[-1][0] < pos <= n+24 or name not in {v for _,v in names}:
+            continue
+        req, answers = _exchange(c, fid, later, pid, pos, name, name)
+        if req and [v for _, v in answers] == [client]:
+            return dict(kind="service", query=anchor, companion=companion, recorder=fid,
+                        site_question=witness, site_reply=replies[0][0],
+                        forwards=[sent[0], returned[0], req[0]],
+                        answers=[received[0][0], names[0][0], answers[0][0]])
+
+
+def site_context(c, inv, files, client, site, servers, item):
+    """Separate concurrent activity from other clients and same-client repeat lookups."""
+    start, end = map(datetime.fromisoformat, (item["start"], item["end"]))
+    until = min(end, start+timedelta(seconds=15)).isoformat(timespec="milliseconds")
+    valid = {ip for ip, day in servers if abs((start.date()-day).days) <= 7}
+    if not valid:
+        return
+    rows = c.execute("""SELECT id,timestamp,evidence_file_id,source_line,source_ip,extra_json,raw_evidence
+        FROM events WHERE investigation_id=? AND source_type='dns' AND event_type='dns_query'
+        AND timestamp BETWEEN ? AND ? ORDER BY timestamp,id LIMIT 1025""",
+        (inv, item["start"], until)).fetchall()
+    if len(rows) > 1024:
+        return
+    same, separate = [], []
+    for eid, stamp, fid, line, peer, raw, original in rows:
+        data = json.loads(raw)
+        if not peer or fid not in files or data.get("domain") != site:
+            continue
+        if peer != client:
+            matches = c.execute("""SELECT id FROM events WHERE investigation_id=? AND source_type='apache'
+                AND timestamp=? AND evidence_file_id=? AND source_ip=? AND event_type='http_request'
+                ORDER BY id LIMIT 3""", (inv, stamp, item["file"], peer)).fetchall()
+            if matches and len(separate)<3:
+                separate.append(dict(dns=eid, requests=[r[0] for r in matches]))
+        elif data.get("qtype") == "A" and len(same)<3:
+            pid = _PID.search(original)
+            if pid:
+                sent, answers = _exchange(c, fid, stamp, pid[1], line, site, site)
+                if sent and answers and all(v in valid for _,v in answers):
+                    same.append(eid)
+    if separate:
+        item["other_clients"] = separate
+    if len(same) >= 2:
+        item["same_client"] = same
+
+
+def repeated_queries(c, inv, item):
+    """Replay whole, balanced PTR/A/AAAA exchanges by the corroborating peer.
+
+    The recorder lacks transaction IDs. Count an entire second or skip it,
+    never assign individual replies to indistinguishable simultaneous queries.
+    """
+    from collections import Counter
+
+    fid = item["recorder"]
+    row = c.execute("""SELECT timestamp,source_ip,extra_json,raw_evidence FROM events
+        WHERE investigation_id=? AND id=? AND evidence_file_id=? AND event_type='dns_query'""",
+        (inv, item["companion"], fid)).fetchone()
+    if not row:
+        return []
+    start, peer, raw, original = row
+    reverse = json.loads(raw).get("domain", "")
+    client = _ptr(reverse)
+    pid = _PID.search(original)
+    if (not client or not pid or not peer or
+            not 0 <= (datetime.fromisoformat(item["start"])-datetime.fromisoformat(start)).total_seconds() <= 15):
+        return []
+    rows = c.execute("""SELECT timestamp,id,source_ip,source_line,extra_json,raw_evidence FROM events
+        WHERE investigation_id=? AND source_type='dns' AND timestamp BETWEEN ? AND ?
+        AND evidence_file_id=? AND event_type='dns_query' ORDER BY timestamp,id LIMIT 1025""",
+        (inv, start, item["start"], fid)).fetchall()
+    if len(rows) > 1024:
+        return []
+    seconds = defaultdict(list)
+    for at, eid, address, line, data, original in rows:
+        seconds[at].append((eid, address, line, json.loads(data), _PID.search(original)))
+    verified = []
+    for at, questions in seconds.items():
+        reverse_rows = [q for q in questions if q[3].get("domain") == reverse]
+        if not reverse_rows or len(reverse_rows) > 32:
+            continue
+        ms = round(datetime.fromisoformat(at).timestamp()*1000)
+        support = c.execute("""SELECT line,kind,name,detail FROM support_records
+            WHERE file_id=? AND ms=? ORDER BY line LIMIT 1025""", (fid, ms)).fetchall()
+        if len(support) > 1024:
+            continue
+        replies = [(line, kind, name, json.loads(detail)) for line, kind, name, detail in support]
+        aliases = {r.get("value") for _, kind, name, r in replies if kind == "reply" and name == client}
+        if not 1 <= len(aliases) <= 4 or not all(aliases):
+            continue
+        aliases_and_ptr = aliases | {reverse}
+        selected = [q for q in questions if q[3].get("domain") in aliases_and_ptr]
+        if any(ip != peer or not proc or proc[1] != pid[1] for _, ip, _, _, proc in selected):
+            continue
+        count = len(reverse_rows)
+        expected = {(reverse, "PTR"): count}
+        expected.update({(name, kind): count for name in aliases for kind in ("A","AAAA")})
+        if Counter((q[3]["domain"], q[3].get("qtype")) for q in selected) != expected:
+            continue
+        first = min(q[2] for q in selected)
+        relevant = [(line, kind, name, r) for line, kind, name, r in replies if name in aliases_and_ptr or name == client]
+        if any(line <= first or r.get("pid") != pid[1] for line, _, _, r in relevant):
+            continue
+        forwards = Counter(name for _,kind,name,_ in relevant if kind == "forwarded")
+        answers = Counter((name,r.get("value")) for _,kind,name,r in relevant if kind == "reply")
+        needed = {(client, name): count for name in aliases}
+        needed.update({(name, value): count for name in aliases for value in (client, "NODATA-IPv6")})
+        if (answers == needed and forwards[reverse] >= count
+                and all(forwards[name] == 2*count for name in aliases)):
+            verified.extend(q[0] for q in selected if q[0] != item["companion"])
+    return verified

@@ -360,7 +360,12 @@ def explain_full(rec, parts, score, dt):
                         f"observations {d['tls']} agree. Adjacent requests are activity context only")
     if "web_activity" in matched:
         item = matched["web_activity"]
-        if item["kind"] == "agent":
+        if item["kind"] == "service":
+            bits.append(f"{item['count']} failed scanner requests follow two reverse lookup bursts by this client. "
+                        f"Question #{item['site_question']} and reply line {item['site_reply']} identify the "
+                        "inventoried site. A second host queried the client back and confirmed its address. "
+                        "The first request represents a timestamp tie. The address may be shared")
+        elif item["kind"] == "agent":
             bits.append(f"the first of {item['count']} requests coincides with site resolution "
                         f"(reply line {item['site_reply']}). This client also queried a name matching "
                         "the product token and domain label in its user agent")

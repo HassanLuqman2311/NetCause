@@ -15,15 +15,30 @@ from tools.paired_benchmark import frozen
 from tools.full_reference import score
 
 
-def measure(conn, inv, repeats=2, start=None, end=None, *, on_predictions=None):
+def web_snapshot(conn, inv):
+    return tuple(conn.execute("SELECT * FROM web_activity WHERE investigation_id=?", (inv,)).fetchone())
+
+
+def measure(conn, inv, repeats=2, start=None, end=None, *, on_predictions=None, baseline_web=None):
     if bool(start) != bool(end) or repeats < 1:
         raise ValueError("Use a positive repeat count and supply both time bounds or neither")
     engines = {"rc19": (frozen("correlation"), frozen("timeintegrity")),
                "candidate": (correlation, timeintegrity)}
     pairs, samples, last = {}, {"rc19": [], "candidate": []}, {}
+    if baseline_web:
+        if baseline_web[0] != inv:
+            raise ValueError("Wrong case for baseline web activity")
+        indexes = {"rc19": baseline_web, "candidate": web_snapshot(conn, inv)}
+    elif conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='web_activity'").fetchone():
+        row = conn.execute("SELECT items FROM web_activity WHERE investigation_id=?", (inv,)).fetchone()
+        if row and any(item.get("kind") == "service" for item in json.loads(row[0])):
+            raise ValueError("Provide the inventory to build a separate RC19 web index")
     for n in range(repeats):
         for version in (reversed(engines) if n % 2 else engines):
             matcher, clock = engines[version]
+            if baseline_web:
+                with conn:
+                    conn.execute("INSERT OR REPLACE INTO web_activity VALUES(?,?,?,?,?,?)", indexes[version])
             gc.collect()
             wall, cpu = perf_counter(), process_time()
             run = matcher.run_correlation(conn, inv, 300, start, end, reuse=True, fresh=True)
@@ -43,6 +58,9 @@ def measure(conn, inv, repeats=2, start=None, end=None, *, on_predictions=None):
                 raise ValueError("Unstable results across repetitions")
             pairs[version] = current
             last[version] = run, timeline
+    if baseline_web:
+        with conn:
+            conn.execute("INSERT OR REPLACE INTO web_activity VALUES(?,?,?,?,?,?)", indexes["candidate"])
     if on_predictions is not None:
         on_predictions({key: run['run_id'] for key, (run, _) in last.items()})
     result = {}
@@ -107,7 +125,10 @@ if __name__ == "__main__":
     parser.add_argument("--repeats", type=int, default=2)
     parser.add_argument("--start", help="Inclusive UTC ISO timestamp")
     parser.add_argument("--end", help="Inclusive UTC ISO timestamp")
+    parser.add_argument("--web-inventory", type=Path, help="One case only. Build a separate index per engine.")
     args = parser.parse_args()
+    if args.web_inventory and len(args.cases) != 1:
+        parser.error("Specify one case per inventory")
     if args.repeats < 1:
         parser.error("Positive repeat count required")
     with tempfile.TemporaryDirectory(dir=args.database.parent) as tmp:
@@ -118,4 +139,11 @@ if __name__ == "__main__":
                 row = work.execute("SELECT id FROM investigations WHERE name=?", (case,)).fetchone()
                 if not row:
                     raise ValueError("Case not found")
-                print(json.dumps({case: measure(work, row[0], args.repeats, args.start, args.end)}), flush=True)
+                baseline = None
+                if args.web_inventory:
+                    from core.web_activity import build
+                    frozen("web_activity").build(work, row[0], args.web_inventory)
+                    baseline = web_snapshot(work, row[0])
+                    build(work, row[0], args.web_inventory)
+                print(json.dumps({case: measure(work, row[0], args.repeats, args.start, args.end,
+                                                baseline_web=baseline)}), flush=True)

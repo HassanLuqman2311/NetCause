@@ -12,6 +12,7 @@ from core.activity_context import _names_domain
 from core.dns_context import _ACCESS
 from core.resolution import _PID
 from core.support import inventory
+from core.scan_context import repeated_queries, service_scan, site_context
 from core.transfers import owners
 
 _DOMAIN = re.compile(r"(?<![\w.-])[a-z0-9-]{5,}(?:\.[a-z0-9-]+)+(?![\w.-])", re.I)
@@ -123,10 +124,22 @@ def _summaries(c, inv, addresses):
             ip, agent, vhost = key
             ids, paths, errors, stamp, end = group
             n = len(ids)
-            if n < 1000 or errors < .9*n or len(paths) < .7*n:
+            sweep = (4 <= n <= 64 and errors == n and len(paths) >= 3 and server
+                     and "Nmap Scripting Engine" in agent and stamp == end.isoformat(timespec="milliseconds")
+                     and (not vhost or vhost.split(":")[0].lower() == site[1].lower()))
+            if not sweep and (n < 1000 or errors < .9*n or len(paths) < .7*n):
                 return
             item = dict(kind="web", file=fid, request=ids[0], last=ids[-1], count=n, errors=errors,
                         start=stamp, end=end.isoformat(timespec="milliseconds"))
+            if sweep:
+                methods = {r[0] for r in c.execute("""SELECT json_extract(e.extra_json,'$.method')
+                           FROM json_each(?) j CROSS JOIN events e ON e.id=j.value""", (json.dumps(ids),))}
+                if methods == {"GET", "POST"}:
+                    proof = service_scan(c, inv, files, ip, site[1].lower(), server, addresses, stamp)
+                    if proof:
+                        item.update(proof)
+                        candidates.append((item, ids))
+                return
             domains = set(_DOMAIN.findall(agent.lower()))
             if (len(domains) == 1 and server
                     and (not vhost or vhost.split(":")[0].lower() == site[1].lower())):
@@ -138,6 +151,8 @@ def _summaries(c, inv, addresses):
                         reply = _site(c, inv, stamp, ip, witness["recorder"], site[1].lower(), server)
                         if reply:
                             item.update(witness, kind="agent", site_reply=reply)
+            if item["kind"] == "web" and server and (not vhost or vhost.split(":")[0].lower() == site[1].lower()):
+                site_context(c, inv, files, ip, site[1].lower(), server, item)
             candidates.append((item, ids))
 
         for eid, stamp, ip, raw in c.execute("""SELECT id,timestamp,source_ip,extra_json FROM events
@@ -262,6 +277,8 @@ def saved(c, inv, run):
             item["linked"] = bool(c.execute("""SELECT 1 FROM relationships WHERE investigation_id=?
                 AND run_id=? AND ((event_a_id=? AND event_b_id=?) OR (event_a_id=? AND event_b_id=?))""",
                 (inv, run, item["request"], item["query"], item["query"], item["request"])).fetchone())
+            if item["linked"] and item["kind"] == "service":
+                item["related_queries"] = repeated_queries(c, inv, item)
         groups.append((item, ranges))
     return groups
 
@@ -273,6 +290,7 @@ def membership(c, inv, run):
             raise ValueError("Incomplete web group")
         if item.get("linked"):
             ids.update((item["query"], item["companion"]))
+            ids.update(item.get("related_queries", ()))
         if len(ids)>1:
             yield ids
 

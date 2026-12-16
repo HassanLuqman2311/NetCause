@@ -30,6 +30,19 @@ def system(build_db, monkeypatch, tmp_path):
     conn.close()
 
 
+def test_service_context_review_is_scoped(system, tmp_path):
+    from core.web_activity import build
+    from tests.test_rc20_scan_context import logs
+    client, c, inv, previous = system
+    logs(c, inv, tmp_path, None)
+    build(c, inv, tmp_path)
+    run = run_correlation(c, inv)["run_id"]
+    path = f"/web-activity?run={run}"
+    assert b"Service checks and reciprocal DNS lookups" in client.get(path+"&inv=T").data
+    assert client.get(path+"&inv=other").status_code == 404
+    assert b"No indexed groups" in client.get(f"/web-activity?run={previous}&inv=T").data
+
+
 def test_web_activity_requires_a_run_in_this_case(system):
     client, c, inv, run = system
     path = f"/web-activity?run={run}"

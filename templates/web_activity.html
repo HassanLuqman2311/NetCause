@@ -8,9 +8,24 @@
 <h2>{{ '{:,}'.format(item.count) }} request{{ 's' if item.count != 1 }}</h2>
 <p>File #{{ item.file }} · {{ item.start }} to {{ item.end }} UTC</p>
 {% if item.linked %}
-<p>{{ 'Client lookup and site resolution' if item.kind=='agent' else 'Server lookup matching a request parameter' }} ·
+<p>{% if item.kind=='service' %}Service checks and reciprocal DNS lookups{% elif item.kind=='agent' %}Client lookup and site resolution{% else %}Server lookup matching a request parameter{% endif %} ·
 <a href="{{ url_for('reconstruct', inv=inv, run=run, seed=item.request, second=item.query) }}">Inspect link to DNS event #{{ item.query }}</a></p>
 {% else %}<p>Web records only. No additional cross-source link claimed.</p>{% endif %}
+{% if item.related_queries %}
+<details><summary>{{ item.related_queries|length }} additional DNS queries in verified exchanges</summary>
+<p>Each included second has matching counts of reverse questions, name lookups and replies. Simultaneous replies cannot be assigned to individual questions.</p>
+{% for eid in item.related_queries %}<a href="{{ url_for('event_detail', inv=inv, run=run, event_id=eid) }}">#{{ eid }}</a> {% endfor %}
+</details>
+{% endif %}
+{% if item.same_client or item.other_clients %}
+<h3>Separate observations near the start</h3>
+<p>For review only. These records do not count toward group membership or direct links.</p>
+{% if item.same_client %}<p>The same client address queried the site and received an inventoried server address.
+{% for eid in item.same_client %}<a href="{{ url_for('event_detail', inv=inv, run=run, event_id=eid) }}">DNS #{{ eid }}</a> {% endfor %}</p>{% endif %}
+{% for x in item.other_clients %}<p>A different client queried the same site and made its own requests in that second.
+<a href="{{ url_for('event_detail', inv=inv, run=run, event_id=x.dns) }}">DNS #{{ x.dns }}</a>
+{% for eid in x.requests %}<a href="{{ url_for('event_detail', inv=inv, run=run, event_id=eid) }}">Request #{{ eid }}</a> {% endfor %}</p>{% endfor %}
+{% endif %}
 {% if not selected %}<a href="{{ url_for('web_activity',inv=inv,run=run,anchor=item.request) }}">Review requests</a>{% endif %}
 </div>
 {% else %}<p>No indexed groups for this run. Index the case with the web option and run an unrestricted five-minute correlation.</p>{% endfor %}
