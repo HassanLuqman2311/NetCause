@@ -121,7 +121,7 @@ def basis_label(matched, a_src="", b_src=""):
     return "Timing only"
 
 
-def load_scope(conn, investigation_id, start=None, end=None, sources=None, ips=None, *, progress=None, total=0, compact=False, fold=0, context_check=True, flow_check=True, zeek_sessions=False):
+def load_scope(conn, investigation_id, start=None, end=None, sources=None, ips=None, *, progress=None, total=0, compact=False, fold=0, context_check=True, flow_check=True, zeek_sessions=False, scope_stats=None):
     # Only select transport metadata for records with both endpoints.
     extra = ("CASE WHEN destination_ip IS NOT NULL OR event_type='vpn_address_assigned' THEN extra_json END"
              if compact else "extra_json")
@@ -158,6 +158,8 @@ def load_scope(conn, investigation_id, start=None, end=None, sources=None, ips=N
     out = []
     previous = None
     repeats = pending = 0
+    folded_ips = set()
+    count = 0
     metadata = {}
     decode = json.JSONDecoder().decode
     rows = conn.execute(sql + " ORDER BY timestamp, id", params)
@@ -165,8 +167,9 @@ def load_scope(conn, investigation_id, start=None, end=None, sources=None, ips=N
     last_time = None
     sensor_only = sensors and not zeek
     host_names = {}
-    for index, r in enumerate(rows):
-        if progress and index % 4096 == 0:
+    for count, r in enumerate(rows, 1):
+        if progress and count % 4096 == 1:
+            index = count - 1
             progress("Loading events", 5 + (30 * min(1, index / total) if total else 0))
         if sensor_only:
             eid, timestamp, source, kind, ip, dst, user, raw, host = r
@@ -181,6 +184,8 @@ def load_scope(conn, investigation_id, start=None, end=None, sources=None, ips=N
             repeats = repeats + 1 if identity == previous else 1
             previous = identity
             if repeats > fold:
+                if repeats == fold+1:
+                    folded_ips.add(ip)
                 pending = repeats - fold
                 continue
         else:
@@ -241,6 +246,8 @@ def load_scope(conn, investigation_id, start=None, end=None, sources=None, ips=N
         out.append(ev)
     if pending:
         out[-1]["folded"] = pending
+    if scope_stats is not None:
+        scope_stats.update(total=count, folded_ips=folded_ips)
     return out
 
 
@@ -779,9 +786,10 @@ def correlate(events, window_seconds=300, per_type_cap=1, tunnel_window_seconds=
             commands.append(ev)
         if ip and ip not in IGNORE_IPS:
             by_ip[ip].append(ev)
-        user = (ev["username"] or "").lower()
-        if user and user not in IGNORE_USERS:
-            by_user[user].append(ev)
+        if ev["username"]:
+            user = ev["username"].lower()
+            if user not in IGNORE_USERS:
+                by_user[user].append(ev)
         if ev.get("key"):
             keyed_ips.add(ip)
             # Allocate a group only when there is a second observation.
@@ -1186,21 +1194,20 @@ def run_correlation(conn, investigation_id, window_seconds=300, start=None, end=
                 update("Reusing completed run", 99)
                 return dict(json.loads(hit[0]), reused=True)
 
+    scope_stats = {}
+
     def load(fold):
         return load_scope(conn, investigation_id, start, end, sources, ips, progress=progress,
-                          total=total, compact=True, fold=fold,
+                          total=total, compact=True, fold=fold, scope_stats=scope_stats,
                           zeek_sessions=rules["session_check"] and rules["zeek_sessions"],
                           flow_check=rules["flow_check"], context_check=rules["precision_filter"] and rules["context_check"])
 
     with batch_indexes():
         can_fold = fan_in_cap > 0 and set(rules["anchor_types"]) <= {"vpn_connect", "vpn_address_assigned"}
         events = load(max(rules["anchor_cap"], per_type_cap, fan_in_cap, rules["tie_limit"] + 1) if can_fold else 0)
-        folded_ips = set()
-        n = len(events)
-        for e in events:
-            if "folded" in e:
-                folded_ips.add(e["source_ip"])
-                n += e["folded"]
+        # Count rows during loading rather than scanning every materialized event again.
+        folded_ips = scope_stats["folded_ips"]
+        n = scope_stats["total"]
         # An assignment can add an independent link to every record for that tunnel address.
         if folded_ips:
             for ev in events:
