@@ -1,4 +1,4 @@
-# NetCause · 0.12.0-rc14
+# NetCause · 0.12.0-rc15
 
 NetCause is a local investigation and research dashboard for Windows. It links observations from logs and packet captures, shows where evidence is missing and records the assumptions behind candidate event sequences. A link is an association. No score establishes identity, intent or causation.
 
@@ -56,6 +56,9 @@ The command verifies the original SHA-256 before and after indexing each new fil
 ## Operations and research
 
 - [Maintenance, case transfer and technical diagrams](docs/operations.md)
+In **Hypotheses**, open **Evaluate incident coverage against AIT labels** for a saved, unfiltered 300-second run. The read-only report uses the current labels for the selected investigation. Check both the eligible episode count and the number of labelled events reached. The JSON view includes all episodes. A case with no qualifying labels has unavailable coverage. A missing label leaves a link unverified.
+
+- [RC15 incident coverage and ground-truth audit](docs/validation-rc15.md)
 - [RC14 activity chains and packet verification](docs/validation-rc14.md)
 - [RC13 session matching, independent validation and paired comparisons](docs/validation-rc13.md)
 - [RC12 evidence extraction and paired comparisons](docs/validation-rc12.md)

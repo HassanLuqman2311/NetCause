@@ -1,0 +1,693 @@
+{
+  "santos": {
+    "inputs": {
+      "events": {
+        "apache": 329442,
+        "audit": 24042,
+        "auth": 844,
+        "dns": 149786,
+        "vpn": 241
+      },
+      "files": {
+        "apache": 23,
+        "audit": 7,
+        "auth": 20,
+        "dns": 2,
+        "vpn": 1
+      },
+      "fingerprint": "8648b9c14e741525ba77c0b729d2a134150ca42694d214c6dbd492487c4491c6"
+    },
+    "labels": {
+      "mapped": 20923,
+      "unmapped_lines": 26358,
+      "other_files": 0,
+      "unmapped_by_source": {
+        "dns": 26328,
+        "auth": 4,
+        "vpn": 26
+      },
+      "fingerprint": "94d3a2a1628e58a5d3b5983bf16037ffb1174a7474c2ba1519cdb935a64b93d1"
+    },
+    "reference": {
+      "labelled": 20923,
+      "reference_targets": 16,
+      "expected": 4774,
+      "categories": {
+        "same_activity": 142,
+        "different_activity": 4630,
+        "unresolved": 2
+      },
+      "largest_different_activity_target": 4472
+    },
+    "original_score": {
+      "hits": 14,
+      "predicted": 10360,
+      "expected": 4774,
+      "recall": 0.002932551319648094,
+      "f1": 0.0018501387604070306,
+      "targets_reached": 6,
+      "exact_link_fraction": 0.0013513513513513514
+    },
+    "incident": {
+      "episodes": 12,
+      "excluded": 6,
+      "eligible": 6,
+      "hit": 3,
+      "source_pairs": 6,
+      "reached_pairs": 3,
+      "eligible_events": 16291,
+      "covered_events": 13,
+      "labels": {
+        "assigned": 20921,
+        "ambiguous": 0,
+        "unmapped": 2
+      },
+      "links": {
+        "same_episode": 9,
+        "different_episode": 3,
+        "unresolved_label": 3,
+        "missing_label": 10345,
+        "outside_scope": 0
+      }
+    },
+    "episodes": [
+      {
+        "family": "dnsteal",
+        "events": 12856,
+        "covered": 0,
+        "links": 0,
+        "sources": [
+          "audit",
+          "dns"
+        ],
+        "eligible": true
+      },
+      {
+        "family": "traceroute",
+        "events": 2,
+        "covered": 0,
+        "links": 0,
+        "sources": [
+          "dns"
+        ],
+        "eligible": false
+      },
+      {
+        "family": "network_scan",
+        "events": 14,
+        "covered": 0,
+        "links": 0,
+        "sources": [
+          "dns"
+        ],
+        "eligible": false
+      },
+      {
+        "family": "dns_scan",
+        "events": 135,
+        "covered": 0,
+        "links": 0,
+        "sources": [
+          "dns"
+        ],
+        "eligible": false
+      },
+      {
+        "family": "network_scan",
+        "events": 14,
+        "covered": 0,
+        "links": 0,
+        "sources": [
+          "dns"
+        ],
+        "eligible": false
+      },
+      {
+        "family": "service_scan",
+        "events": 85,
+        "covered": 0,
+        "links": 0,
+        "sources": [
+          "apache",
+          "dns"
+        ],
+        "eligible": true
+      },
+      {
+        "family": "dirb",
+        "events": 4462,
+        "covered": 0,
+        "links": 0,
+        "sources": [
+          "apache"
+        ],
+        "eligible": false
+      },
+      {
+        "family": "wpscan",
+        "events": 3287,
+        "covered": 3,
+        "links": 2,
+        "sources": [
+          "apache",
+          "dns"
+        ],
+        "eligible": true
+      },
+      {
+        "family": "webshell_upload",
+        "events": 3,
+        "covered": 0,
+        "links": 0,
+        "sources": [
+          "apache"
+        ],
+        "eligible": false
+      },
+      {
+        "family": "webshell_cmd",
+        "events": 36,
+        "covered": 0,
+        "links": 0,
+        "sources": [
+          "apache",
+          "dns"
+        ],
+        "eligible": true
+      },
+      {
+        "family": "attacker_change_user",
+        "events": 10,
+        "covered": 2,
+        "links": 1,
+        "sources": [
+          "audit",
+          "auth"
+        ],
+        "eligible": true
+      },
+      {
+        "family": "escalated_command",
+        "events": 17,
+        "covered": 8,
+        "links": 6,
+        "sources": [
+          "audit",
+          "auth"
+        ],
+        "eligible": true
+      }
+    ],
+    "shared_label": 15,
+    "both_labelled": 15,
+    "identical_predictions": true,
+    "bare_schema_before_lookup_change": {
+      "rc14": {
+        "medians": {
+          "fresh": 34.667485,
+          "cpu": 26.0,
+          "cached": 0.030353,
+          "timeline": 5.84151
+        },
+        "trials": [
+          {
+            "fresh": 31.850542,
+            "cpu": 25.78125,
+            "cached": 0.029686,
+            "timeline": 5.27165
+          },
+          {
+            "fresh": 33.153352,
+            "cpu": 25.828125,
+            "cached": 0.025508,
+            "timeline": 5.875566
+          },
+          {
+            "fresh": 36.181618,
+            "cpu": 26.171875,
+            "cached": 0.031019,
+            "timeline": 5.807454
+          },
+          {
+            "fresh": 36.464945,
+            "cpu": 27.359375,
+            "cached": 0.051121,
+            "timeline": 7.317418
+          }
+        ]
+      },
+      "candidate": {
+        "medians": {
+          "fresh": 33.168939,
+          "cpu": 25.882812,
+          "cached": 0.028747,
+          "timeline": 5.692362
+        },
+        "trials": [
+          {
+            "fresh": 33.863103,
+            "cpu": 26.65625,
+            "cached": 0.027251,
+            "timeline": 5.763492
+          },
+          {
+            "fresh": 34.657906,
+            "cpu": 26.453125,
+            "cached": 0.02815,
+            "timeline": 5.904803
+          },
+          {
+            "fresh": 32.474775,
+            "cpu": 25.3125,
+            "cached": 0.029785,
+            "timeline": 5.414713
+          },
+          {
+            "fresh": 31.919971,
+            "cpu": 25.21875,
+            "cached": 0.029343,
+            "timeline": 5.621231
+          }
+        ]
+      }
+    },
+    "desktop_indexes_after_lookup_change": {
+      "rc14": {
+        "medians": {
+          "fresh": 11.603801,
+          "cpu": 9.320312,
+          "cached": 0.025362,
+          "timeline": 3.538387
+        },
+        "trials": [
+          {
+            "fresh": 12.544957,
+            "cpu": 10.046875,
+            "cached": 0.023642,
+            "timeline": 3.063284
+          },
+          {
+            "fresh": 11.415777,
+            "cpu": 9.25,
+            "cached": 0.027082,
+            "timeline": 3.736981
+          },
+          {
+            "fresh": 11.297118,
+            "cpu": 8.890625,
+            "cached": 0.022436,
+            "timeline": 3.649706
+          },
+          {
+            "fresh": 11.791825,
+            "cpu": 9.390625,
+            "cached": 0.031336,
+            "timeline": 3.427068
+          }
+        ]
+      },
+      "candidate": {
+        "medians": {
+          "fresh": 5.853156,
+          "cpu": 4.617188,
+          "cached": 0.030787,
+          "timeline": 3.424596
+        },
+        "trials": [
+          {
+            "fresh": 5.855645,
+            "cpu": 4.828125,
+            "cached": 0.030356,
+            "timeline": 3.344868
+          },
+          {
+            "fresh": 6.122292,
+            "cpu": 5.015625,
+            "cached": 0.031219,
+            "timeline": 3.416266
+          },
+          {
+            "fresh": 5.850668,
+            "cpu": 4.40625,
+            "cached": 0.02881,
+            "timeline": 3.432927
+          },
+          {
+            "fresh": 5.836023,
+            "cpu": 4.375,
+            "cached": 0.035317,
+            "timeline": 3.449088
+          }
+        ]
+      }
+    },
+    "bare_schema_report_seconds": 0.4832,
+    "desktop_report_seconds": 0.330015
+  },
+  "harrison": {
+    "inputs": {
+      "events": {
+        "apache": 690840,
+        "audit": 25358,
+        "auth": 728,
+        "dns": 192876,
+        "vpn": 534
+      },
+      "files": {
+        "apache": 28,
+        "audit": 7,
+        "auth": 20,
+        "dns": 2,
+        "vpn": 1
+      },
+      "fingerprint": "eeb4ce45393b27fb415e3a5176117811d443eddb320a1e88a9bc58ff7fde3975"
+    },
+    "labels": {
+      "mapped": 439190,
+      "unmapped_lines": 47582,
+      "other_files": 0,
+      "unmapped_by_source": {
+        "dns": 47552,
+        "auth": 4,
+        "vpn": 26
+      },
+      "fingerprint": "b03950394be828024192a390c2dc6112683eef7786f9e48a2b0527b6c11d0255"
+    },
+    "reference": {
+      "labelled": 439190,
+      "reference_targets": 22,
+      "expected": 5937,
+      "categories": {
+        "same_activity": 1076,
+        "different_activity": 4859,
+        "unresolved": 2
+      },
+      "largest_different_activity_target": 4840
+    },
+    "original_score": {
+      "hits": 17,
+      "predicted": 17021,
+      "expected": 5937,
+      "recall": 0.0028633990230756273,
+      "f1": 0.0014809652408746406,
+      "targets_reached": 7,
+      "exact_link_fraction": 0.0009987662299512368
+    },
+    "incident": {
+      "episodes": 12,
+      "excluded": 5,
+      "eligible": 7,
+      "hit": 3,
+      "source_pairs": 7,
+      "reached_pairs": 3,
+      "eligible_events": 439033,
+      "covered_events": 17,
+      "labels": {
+        "assigned": 439188,
+        "ambiguous": 0,
+        "unmapped": 2
+      },
+      "links": {
+        "same_episode": 12,
+        "different_episode": 3,
+        "unresolved_label": 3,
+        "missing_label": 17003,
+        "outside_scope": 0
+      }
+    },
+    "episodes": [
+      {
+        "family": "dnsteal",
+        "events": 23594,
+        "covered": 0,
+        "links": 0,
+        "sources": [
+          "audit",
+          "dns"
+        ],
+        "eligible": true
+      },
+      {
+        "family": "traceroute",
+        "events": 2,
+        "covered": 0,
+        "links": 0,
+        "sources": [
+          "dns"
+        ],
+        "eligible": false
+      },
+      {
+        "family": "dns_scan",
+        "events": 135,
+        "covered": 0,
+        "links": 0,
+        "sources": [
+          "dns"
+        ],
+        "eligible": false
+      },
+      {
+        "family": "network_scan",
+        "events": 8,
+        "covered": 0,
+        "links": 0,
+        "sources": [
+          "dns"
+        ],
+        "eligible": false
+      },
+      {
+        "family": "service_scan",
+        "events": 36,
+        "covered": 3,
+        "links": 2,
+        "sources": [
+          "apache",
+          "dns"
+        ],
+        "eligible": true
+      },
+      {
+        "family": "network_scan",
+        "events": 7,
+        "covered": 0,
+        "links": 0,
+        "sources": [
+          "dns"
+        ],
+        "eligible": false
+      },
+      {
+        "family": "wpscan",
+        "events": 4842,
+        "covered": 0,
+        "links": 0,
+        "sources": [
+          "apache",
+          "dns"
+        ],
+        "eligible": true
+      },
+      {
+        "family": "dirb",
+        "events": 410508,
+        "covered": 0,
+        "links": 0,
+        "sources": [
+          "apache",
+          "dns"
+        ],
+        "eligible": true
+      },
+      {
+        "family": "webshell_upload",
+        "events": 3,
+        "covered": 0,
+        "links": 0,
+        "sources": [
+          "apache"
+        ],
+        "eligible": false
+      },
+      {
+        "family": "webshell_cmd",
+        "events": 18,
+        "covered": 0,
+        "links": 0,
+        "sources": [
+          "apache",
+          "dns"
+        ],
+        "eligible": true
+      },
+      {
+        "family": "attacker_change_user",
+        "events": 10,
+        "covered": 2,
+        "links": 1,
+        "sources": [
+          "audit",
+          "auth"
+        ],
+        "eligible": true
+      },
+      {
+        "family": "escalated_command",
+        "events": 25,
+        "covered": 12,
+        "links": 9,
+        "sources": [
+          "audit",
+          "auth"
+        ],
+        "eligible": true
+      }
+    ],
+    "shared_label": 17,
+    "both_labelled": 18,
+    "identical_predictions": true,
+    "bare_schema_before_lookup_change": {
+      "rc14": {
+        "medians": {
+          "fresh": 114.926539,
+          "cpu": 90.601562,
+          "cached": 0.086933,
+          "timeline": 8.466045
+        },
+        "trials": [
+          {
+            "fresh": 123.424618,
+            "cpu": 95.203125,
+            "cached": 0.088885,
+            "timeline": 8.459024
+          },
+          {
+            "fresh": 114.137987,
+            "cpu": 88.734375,
+            "cached": 0.084982,
+            "timeline": 8.473067
+          },
+          {
+            "fresh": 115.715092,
+            "cpu": 92.46875,
+            "cached": 0.092383,
+            "timeline": 9.117993
+          },
+          {
+            "fresh": 112.308141,
+            "cpu": 88.390625,
+            "cached": 0.082886,
+            "timeline": 7.949777
+          }
+        ]
+      },
+      "candidate": {
+        "medians": {
+          "fresh": 121.788337,
+          "cpu": 94.890625,
+          "cached": 0.08813,
+          "timeline": 8.405752
+        },
+        "trials": [
+          {
+            "fresh": 125.17719,
+            "cpu": 96.484375,
+            "cached": 0.107258,
+            "timeline": 8.96272
+          },
+          {
+            "fresh": 120.871663,
+            "cpu": 93.296875,
+            "cached": 0.083165,
+            "timeline": 8.551714
+          },
+          {
+            "fresh": 122.705012,
+            "cpu": 97.734375,
+            "cached": 0.086046,
+            "timeline": 8.25979
+          },
+          {
+            "fresh": 112.768981,
+            "cpu": 91.921875,
+            "cached": 0.090213,
+            "timeline": 8.257708
+          }
+        ]
+      }
+    },
+    "desktop_indexes_after_lookup_change": {
+      "rc14": {
+        "medians": {
+          "fresh": 32.105301,
+          "cpu": 25.265625,
+          "cached": 0.049207,
+          "timeline": 5.409704
+        },
+        "trials": [
+          {
+            "fresh": 32.809788,
+            "cpu": 25.15625,
+            "cached": 0.053416,
+            "timeline": 5.421676
+          },
+          {
+            "fresh": 32.037879,
+            "cpu": 25.671875,
+            "cached": 0.044373,
+            "timeline": 5.397731
+          },
+          {
+            "fresh": 31.839577,
+            "cpu": 24.75,
+            "cached": 0.050269,
+            "timeline": 5.324834
+          },
+          {
+            "fresh": 32.172723,
+            "cpu": 25.375,
+            "cached": 0.048145,
+            "timeline": 5.622475
+          }
+        ]
+      },
+      "candidate": {
+        "medians": {
+          "fresh": 8.537073,
+          "cpu": 6.695312,
+          "cached": 0.046696,
+          "timeline": 5.421475
+        },
+        "trials": [
+          {
+            "fresh": 8.53649,
+            "cpu": 6.5625,
+            "cached": 0.054483,
+            "timeline": 5.428465
+          },
+          {
+            "fresh": 8.52079,
+            "cpu": 6.6875,
+            "cached": 0.042727,
+            "timeline": 5.159905
+          },
+          {
+            "fresh": 8.537656,
+            "cpu": 6.703125,
+            "cached": 0.044716,
+            "timeline": 5.414485
+          },
+          {
+            "fresh": 8.653127,
+            "cpu": 6.78125,
+            "cached": 0.048676,
+            "timeline": 5.541375
+          }
+        ]
+      }
+    },
+    "bare_schema_report_seconds": 4.57926,
+    "desktop_report_seconds": 3.637453
+  }
+}

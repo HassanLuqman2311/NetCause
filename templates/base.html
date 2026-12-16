@@ -33,7 +33,7 @@
 <a class="nav-item {{ 'active' if request.endpoint == 'missing_page' }}" href="{{ url_for('missing_page', inv=inv) }}">{{ icon('alert') }}Missing evidence</a>
 <a class="nav-item {{ 'active' if request.endpoint in ('integrity_page', 'integrity_run', 'integrity_export') }}" href="{{ url_for('integrity_page', inv=inv) }}">{{ icon('clock') }}Time integrity</a>
 <a class="nav-item {{ 'active' if request.endpoint == 'reconstruct' }}" href="{{ url_for('reconstruct', inv=inv) }}">{{ icon('graph') }}Reconstruction</a>
-<a class="nav-item {{ 'active' if request.endpoint == 'research' }}" href="{{ url_for('research', inv=inv) }}">{{ icon('check') }}Hypotheses</a>
+<a class="nav-item {{ 'active' if request.endpoint in ('research', 'incidents') }}" href="{{ url_for('research', inv=inv) }}">{{ icon('check') }}Hypotheses</a>
 <a class="nav-item {{ 'active' if request.endpoint == 'workspace' }}" href="{{ url_for('workspace', inv=inv) }}">{{ icon('file') }}Workspace</a>
 <div class="nav-group">Output</div>
 <a class="nav-item {{ 'active' if request.endpoint in ('report_page', 'report_download') }}" href="{{ url_for('report_page', inv=inv) }}">{{ icon('file') }}Report</a>
