@@ -1,4 +1,4 @@
-"""Alternate candidate and frozen RC18 analysis on one disposable standalone copy."""
+"""Alternate candidate and frozen RC19 analysis on one disposable standalone copy."""
 import argparse
 import json
 import shutil
@@ -16,19 +16,20 @@ from database import db
 from database.migrations import migrate
 from tools.compare_baseline import START, END
 
-RC18 = "8c2436288a4d3150053bab7f48d9ecb809980a7c"
+RC19 = "0c3d92caf4ac909742b70b57695e4fd176653480"
 
 
 def frozen(name, *, folder="core"):
     # Freeze the parser and sensor helpers too. Both engines use the same database helpers.
     path = folder + "/" + name + ".py"
-    source = subprocess.check_output(["git", "show", RC18 + ":" + path])
-    module = ModuleType("rc18_" + name)
+    source = subprocess.check_output(["git", "show", RC19 + ":" + path])
+    module = ModuleType("rc19_" + name)
     exec(compile(source, path, "exec"), module.__dict__)
     if name == "correlation":
         ssh = frozen("ssh_context")
         module.annotate, module.unique_logins = ssh.annotate, ssh.unique_logins
         module.service_pairs = frozen("service_actions").service_pairs
+        module.web_index = frozen("web_activity").index
         module.transfer_index = frozen("transfers").index
         module.DNSContext = frozen("dns_context").DNSContext
         module.request_lookups = frozen("request_lookup").request_lookups
@@ -50,7 +51,7 @@ def frozen(name, *, folder="core"):
         module.command_pairs = context.command_pairs
         module.activity_groups = activity.activity_groups
         module.batch_indexes = frozen("batch_gc").batch_indexes
-        module.VERSION = "0.12.0-rc18"
+        module.VERSION = "0.12.0-rc19"
         observations = frozen("observations")
         module.flow_observation = observations.flow_observation
         module.compatible_request = observations.compatible_request
@@ -101,7 +102,7 @@ def measure(c, inv, task, repeats):
                 outputs[i] = result
     medians = [{key: median(r[key] for r in group) for key in group[0]} for group in timings]
     before, after = outputs
-    return dict(rc18=medians[0], candidate=medians[1], common=len(before & after),
+    return dict(rc19=medians[0], candidate=medians[1], common=len(before & after),
                 added=len(after-before), removed=len(before-after), samples=timings)
 
 

@@ -83,7 +83,7 @@ def run(repeats=32, seed=16122026):
                 positive.add(pair)
         report = dict(conditions=Counter(cases.values()), positives=len(positive),
                       controls=len(cases)-len(positive))
-        for version, result in zip(("rc18", "candidate"), runs):
+        for version, result in zip(("rc19", "candidate"), runs):
             if result["truncated"]:
                 raise ValueError("Truncated control study")
             pairs = set(map(tuple, c.execute("SELECT event_a_id,event_b_id FROM relationships WHERE run_id=?",
