@@ -366,6 +366,8 @@ def correlate_route():
                    fresh=request.form.get("fresh") == "1")
     try:
         options["rules"] = validate_rules(json.loads(request.form.get("rules") or "{}"))
+        if request.form.get("zeek_sessions") == "1":
+            options["rules"]["zeek_sessions"] = 1
         options["max_relationships"] = int(request.form.get("maximum", 200000))
         if not 1 <= options["max_relationships"] <= 200000:
             raise ValueError("Maximum links must be between 1 and 200000")

@@ -6,6 +6,7 @@ shared connection, and a destination address is never matched against a source a
 """
 import time
 from core.config import VERSION
+from core.transport_sessions import transport_sessions
 from core.support import stamp as support_stamp
 from core.batch_gc import batch_indexes
 from core.dns_context import DNSContext
@@ -25,8 +26,9 @@ except ImportError:  # Existing offline installations can still open cases.
     decode_flow = json.loads
 
 WEIGHTS = {"source_ip": 20, "username": 25, "vpn_tunnel_ip": 40, "flow_tuple": 40, "dns_answer_ip": 30, "web_dns_name": 20, "vpn_peer_ptr": 25, "vpn_dns_web": 15,
-           "request_series": 15, "command_context": 35, "resolved_series": 15, "confirmed_client": 15}  # design weights
-FIELD_LABEL = {"confirmed_client": "forward-confirmed client lookup",
+           "request_series": 15, "command_context": 35, "resolved_series": 15, "confirmed_client": 15, "transport_session": 40}  # design weights
+FIELD_LABEL = {"transport_session": "unique transport interval across logs",
+               "confirmed_client": "forward-confirmed client lookup",
                "resolved_series": "request sequence with DNS replies and TLS corroboration",
                "request_series": "web request sequence and dual-sensor DNS",
                "command_context": "matching command, terminal, host and directory",
@@ -43,6 +45,8 @@ ROLE = {"dns": "DNS client address", "apache": "HTTP client address", "suricata"
 CATEGORY_LABELS = {"direct_identifier": "Direct identifier match", "multi_field": "Multi-field correlation",
                    "single_field": "Single-field correlation", "temporal_association": "Temporal association"}
 SUPPORTS = {
+    "Transport session": ("one recorded flow covers this request on the same directed endpoints, ports and protocol",
+                          "user identity, causation or independent sensor agreement"),
     "Confirmed client address": ("reverse and forward lookups agree on the client of a named request group",
                                  "that a particular tied request or user triggered a lookup"),
     "Resolved web activity": ("the request sequence includes a name resolved and contacted by the web server",
@@ -77,6 +81,8 @@ def lane(ev):
 
 
 def basis_label(matched, a_src="", b_src=""):
+    if "transport_session" in matched:
+        return "Transport session"
     if "confirmed_client" in matched:
         return "Confirmed client address"
     if "resolved_series" in matched:
@@ -104,7 +110,7 @@ def basis_label(matched, a_src="", b_src=""):
     return "Timing only"
 
 
-def load_scope(conn, investigation_id, start=None, end=None, sources=None, ips=None, *, progress=None, total=0, compact=False, fold=0, context_check=True, flow_check=True):
+def load_scope(conn, investigation_id, start=None, end=None, sources=None, ips=None, *, progress=None, total=0, compact=False, fold=0, context_check=True, flow_check=True, zeek_sessions=False):
     # Only select transport metadata for records with both endpoints.
     extra = ("CASE WHEN destination_ip IS NOT NULL OR event_type='vpn_address_assigned' THEN extra_json END"
              if compact else "extra_json")
@@ -112,7 +118,10 @@ def load_scope(conn, investigation_id, start=None, end=None, sources=None, ips=N
     sensors = flow_check and context_check and (not sources or "suricata" in sources) and conn.execute(
         "SELECT 1 FROM events WHERE investigation_id=? AND source_type='suricata' AND event_type='flow' LIMIT 1",
         (investigation_id,)).fetchone()
-    host_column = ", CASE WHEN event_type='flow' THEN host END" if sensors else ""
+    zeek = zeek_sessions and flow_check and context_check and (not sources or "zeek" in sources) and conn.execute(
+        "SELECT 1 FROM events WHERE investigation_id=? AND source_type='zeek' AND event_type='flow' LIMIT 1",
+        (investigation_id,)).fetchone()
+    host_column = ", host, evidence_file_id" if zeek else (", CASE WHEN event_type='flow' THEN host END" if sensors else "")
     sql = (f"SELECT id, timestamp, source_type, event_type, source_ip, destination_ip, username, {extra} AS extra_json"
            f"{host_column} FROM events WHERE investigation_id = ?")
     params = [investigation_id]
@@ -146,7 +155,9 @@ def load_scope(conn, investigation_id, start=None, end=None, sources=None, ips=N
     for index, r in enumerate(rows):
         if progress and index % 4096 == 0:
             progress("Loading events", 5 + (30 * min(1, index / total) if total else 0))
-        if sensors:
+        if zeek:
+            eid, timestamp, source, kind, ip, dst, user, raw, host, file_id = r
+        elif sensors:
             eid, timestamp, source, kind, ip, dst, user, raw, host = r
         else:
             eid, timestamp, source, kind, ip, dst, user, raw = r
@@ -200,6 +211,8 @@ def load_scope(conn, investigation_id, start=None, end=None, sources=None, ips=N
             if ip and dst and type(sp) is int and type(dp) is int and 0 < sp <= 65535 and 0 < dp <= 65535:
                 if pr in ("TCP", "UDP", "", "-", "NONE"):
                     ev["ports"] = (sp, dp)
+                if zeek and source == "zeek" and "ports" in ev and kind in ("flow", "dns_query", "http_request"):
+                    ev["transport_session"] = (pr, file_id, host, x.get("duration_s"), x.get("uid"))
                 if pr in ("TCP", "UDP"):
                     ep = sorted(((ip, sp), (dst, dp)))
                     ev["key"] = (pr, ep[0], ep[1])
@@ -226,7 +239,7 @@ def score_parts(rec, weights=WEIGHTS, penalty=COMMON_PENALTY):
     score = max(0, sum(v for _, v in parts))
     if "vpn_tunnel_ip" in matched:
         category = "direct_identifier"
-    elif len(matched) >= 2 or "flow_tuple" in matched or "dns_answer_ip" in matched or "command_context" in matched:
+    elif len(matched) >= 2 or "flow_tuple" in matched or "dns_answer_ip" in matched or "command_context" in matched or "transport_session" in matched:
         category = "multi_field"
     elif matched:
         category = "single_field"
@@ -260,6 +273,9 @@ def explain_full(rec, parts, score, dt):
                 "together. Does not establish: the same actor, session or activity, or any cause.")
     basis = basis_label(matched, a["source_type"], b["source_type"])
     bits = []
+    if "transport_session" in matched:
+        bits.append(f"separate Zeek logs agree on {matched['transport_session']} within one flow interval. "
+                    "Equal timestamps do not establish order")
     if "confirmed_client" in matched:
         bits.append(f"reverse lookups and forward answers agree on client {matched['confirmed_client']}")
         if rec.get("client_proof"):
@@ -333,7 +349,7 @@ def explain_full(rec, parts, score, dt):
 def correlate(events, window_seconds=300, per_type_cap=1, tunnel_window_seconds=3600, anchor_types=("vpn_connect",),
               anchor_window=60, anchor_cap=5, fan_in_cap=3, common_min_events=50, stats=None,
               pcap_host_window=10, dns_answer_window=60, progress=None, weights=WEIGHTS, penalty=COMMON_PENALTY, min_score=0,
-              tie_limit=16, respect_disconnect=1, precision_filter=1, context_check=1, transport_check=1, repeat_cap=16, sensor_check=1, flow_check=1, name_check=1, activity_check=1, resolution_check=1,
+              tie_limit=16, respect_disconnect=1, precision_filter=1, context_check=1, transport_check=1, repeat_cap=16, sensor_check=1, flow_check=1, name_check=1, activity_check=1, resolution_check=1, session_check=1, zeek_sessions=0,
               dns_context=None):
     """events sorted by (time, id). Host-address-only links between two record types of the same capture use the shorter
     pcap_host_window. fan_in_cap limits address-only or account-only links into one event (0 disables)."""
@@ -936,6 +952,10 @@ def correlate(events, window_seconds=300, per_type_cap=1, tunnel_window_seconds=
 
     # Enrich only after the original address and account limits. Otherwise
     # strengthening a retained link frees a slot for a weaker unrelated one.
+    if session_check and zeek_sessions and observations and per_type_cap and weights["transport_session"] and weights["flow_tuple"]:
+        zeek_records = [e for e in events if "transport_session" in e]
+        for a, b, label in transport_sessions(zeek_records, window_seconds, repeat_cap):
+            add(a, b, "transport_session", label)
     if activity_check and dns_context and check and per_type_cap and weights["command_context"]:
         for a, b in command_pairs(dns_context, commands, window_seconds):
             add(a, b, "command_context", "same command context")
@@ -1094,7 +1114,7 @@ def run_correlation(conn, investigation_id, window_seconds=300, start=None, end=
             signature TEXT PRIMARY KEY, run_id INTEGER NOT NULL REFERENCES correlation_runs(id) ON DELETE CASCADE,
             result TEXT NOT NULL)""")
         # Bump the version whenever a rule, score or explanation changes.
-        config = [12, rules, investigation_id, stamp, window_seconds, start, end, sorted(set(sources or [])),
+        config = [13, rules, investigation_id, stamp, window_seconds, start, end, sorted(set(sources or [])),
                   per_type_cap, max_relationships, sorted(set(ips or [])), fan_in_cap, common_min_events]
         signature = hashlib.sha256(json.dumps(config, sort_keys=True).encode()).hexdigest()
         if not fresh:
@@ -1108,6 +1128,7 @@ def run_correlation(conn, investigation_id, window_seconds=300, start=None, end=
     def load(fold):
         return load_scope(conn, investigation_id, start, end, sources, ips, progress=progress,
                           total=total, compact=True, fold=fold,
+                          zeek_sessions=rules["session_check"] and rules["zeek_sessions"],
                           flow_check=rules["flow_check"], context_check=rules["precision_filter"] and rules["context_check"])
 
     with batch_indexes():
@@ -1191,7 +1212,7 @@ def latest_run_id(conn, investigation_id):
 
 DEFAULT_RULES = dict(anchor_types=["vpn_connect"], weights=WEIGHTS, penalty=COMMON_PENALTY, min_score=0, dns_answer_window=60,
                      tunnel_window_seconds=3600, pcap_host_window=10, anchor_window=60, anchor_cap=5,
-                     tie_limit=16, respect_disconnect=1, precision_filter=1, context_check=1, transport_check=1, repeat_cap=16, sensor_check=1, flow_check=1, name_check=1, activity_check=1, resolution_check=1)
+                     tie_limit=16, respect_disconnect=1, precision_filter=1, context_check=1, transport_check=1, repeat_cap=16, sensor_check=1, flow_check=1, name_check=1, activity_check=1, resolution_check=1, session_check=1, zeek_sessions=0)
 
 
 def validate_rules(overrides):
@@ -1210,7 +1231,7 @@ def validate_rules(overrides):
         if name == "weights":
             continue
         limit = 86400 if "window" in name else 100
-        if name in ("respect_disconnect", "precision_filter", "context_check", "transport_check", "sensor_check", "flow_check", "name_check", "activity_check", "resolution_check"):
+        if name in ("respect_disconnect", "precision_filter", "context_check", "transport_check", "sensor_check", "flow_check", "name_check", "activity_check", "resolution_check", "session_check", "zeek_sessions"):
             limit = 1
         if type(value) is not int or not 0 <= value <= limit:
             raise ValueError(f"{name} must be an integer between 0 and {limit}")
