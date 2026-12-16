@@ -319,6 +319,11 @@ def explain_full(rec, parts, score, dt):
             bits.append(f"requests {d['requests']}, DNS events {d['questions']}, answers (file, line) "
                         f"{d['answers']}, TLS observations {d['tls']} and DNS exchanges "
                         f"(file, query and reply lines) {d['dns']} agree")
+            if "flows" in d:
+                bits.append(f"VPN assignment #{d['assignment']} names the peer in repeated reverse questions. "
+                            f"Paired flow events {d['flows']}, DNS exchanges {d['reverse']} and web observations "
+                            f"(file, lines) {d['web']} support concurrent activity. Negative reverse responses "
+                            "provide no hostname. Tied IDs represent groups only")
     if "command_session" in matched:
         bits.append("a matched command and adjacent session records agree on terminal, process and account "
                     f"(events {matched['command_session']}). Nearby records supply session context only")
