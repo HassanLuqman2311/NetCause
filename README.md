@@ -1,4 +1,4 @@
-# NetCause · 0.12.0-rc17
+# NetCause · 0.12.0-rc18
 
 NetCause is a local investigation and research dashboard for Windows. It links observations from logs and packet captures, shows where evidence is missing and records the assumptions behind candidate event sequences. A link is an association. No score establishes identity, intent or causation.
 
@@ -53,6 +53,18 @@ python -m tools.index_transfers netcause.db RussellMitchell russellmitchell.zip
 
 The command saves a snapshot digest and activity summaries. It does not extract files to disk or decode query contents. Start a new unrestricted 300-second correlation, then open **Incident reconstruction → Review possible DNS transfers**. Review each query and service event against the original recorder. The inventory captures one date and may be incomplete. Verify address leases separately. Rebuild the index when the inventory changes. Changes to imported evidence invalidate the saved index. Set `{"weights":{"dns_transfer":0}}` to disable this check.
 
+### Reviewing a full sequence or incident
+
+In **Incident reconstruction**, choose a run and an event ID. Select **Review all connected branches** to follow incoming and outgoing saved links in time order with the current minimum score. Click a related ID to compare the two records directly. Indirect connectivity can join unrelated activity. The timeline is paginated and supports runs up to 200,000 saved links.
+
+For an indexed DNS association, select **Inspect the full sequence** to replay the qualifying query series and both service boundaries against the stored observations. Old RC17 associations can be reviewed when the current inventory and evidence still match. In **Incident coverage**, select **Evaluate full DNS sequences** to compare those memberships with AIT labels. Coverage of a sequence is a separate measure from the number of direct correlations.
+
+For captures without audit or inventory evidence, select **Review DNS traffic in packet captures**. Choose one file to inspect up to 100,000 packets. This optional check requires matching UDP responses and displays aggregate activity with links to the first and last query. It has no effect on correlation scores. Neither a match nor a lack of matches establishes whether data was transferred.
+
+### Reviewing shared SSH accounts
+
+Successful SSH logins from Linux auth and audit can be linked using explicit host, process ID, peer and case-sensitive account evidence. Both observations must be unique within two seconds. Missing host or process context retains the existing generic logic. Review the reported basis before attributing a login. Set `{"weights":{"ssh_login":0}}` to disable this check.
+
 ### Reviewing shared Nova accounts
 
 Import Loghub-format Nova logs as `openstack`. NetCause treats API and compute records as separate sources. Create and delete operations need compatible project and worker evidence. Ambiguous starts are skipped. Request IDs remain in the original evidence and are withheld from matching. Times are assumed UTC. Other shared usernames without service context retain the existing behavior.
@@ -76,6 +88,7 @@ In **Hypotheses**, open **Evaluate incident coverage against AIT labels** for a 
 
 On **Incident reconstruction**, use **Review requests with corroborated DNS lookups** to see the paired event IDs and supporting file and line references for a run. This check requires an unfiltered run, two DNS recorders and a prior address for the web host. The evidence supports concurrent activity. It cannot establish which process initiated a lookup.
 
+- [RC18 incident timelines, shared SSH accounts and independent DNS validation](docs/validation-rc18.md)
 - [RC17 shared accounts, possible DNS transfers and transaction validation](docs/validation-rc17.md)
 - [RC16 extraction, reconstruction and independent validation](docs/validation-rc16.md)
 - [RC15 incident coverage and ground-truth audit](docs/validation-rc15.md)
