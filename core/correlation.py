@@ -27,8 +27,9 @@ except ImportError:  # Existing offline installations can still open cases.
     decode_flow = json.loads
 
 WEIGHTS = {"source_ip": 20, "username": 25, "vpn_tunnel_ip": 40, "flow_tuple": 40, "dns_answer_ip": 30, "web_dns_name": 20, "vpn_peer_ptr": 25, "vpn_dns_web": 15,
-           "request_series": 15, "command_context": 35, "resolved_series": 15, "confirmed_client": 15, "command_session": 20, "transport_session": 40}  # design weights
-FIELD_LABEL = {"command_session": "corroborated terminal session",
+           "request_series": 15, "command_context": 35, "resolved_series": 15, "confirmed_client": 15, "activity_chain": 15, "command_session": 20, "transport_session": 40}  # design weights
+FIELD_LABEL = {"activity_chain": "corroborated web and DNS activity",
+               "command_session": "corroborated terminal session",
                "transport_session": "unique transport interval across logs",
                "confirmed_client": "forward-confirmed client lookup",
                "resolved_series": "request sequence with DNS replies and TLS corroboration",
@@ -47,6 +48,8 @@ ROLE = {"dns": "DNS client address", "apache": "HTTP client address", "suricata"
 CATEGORY_LABELS = {"direct_identifier": "Direct identifier match", "multi_field": "Multi-field correlation",
                    "single_field": "Single-field correlation", "temporal_association": "Temporal association"}
 SUPPORTS = {
+    "Activity chain": ("consistent traffic and DNS records in a bounded activity window",
+                       "identity, a shared connection or which request caused a lookup"),
     "Command session": ("matching terminal and account session records surround a verified command",
                         "execution of nearby commands or personal identity"),
     "Transport session": ("one recorded flow covers this request on the same directed endpoints, ports and protocol",
@@ -85,6 +88,8 @@ def lane(ev):
 
 
 def basis_label(matched, a_src="", b_src=""):
+    if "activity_chain" in matched:
+        return "Activity chain"
     if "command_session" in matched:
         return "Command session"
     if "transport_session" in matched:
@@ -307,6 +312,13 @@ def explain_full(rec, parts, score, dt):
             bits.append(f"request #{d['anchor']} names the domain. DNS questions {d['questions']} and supporting "
                         f"evidence (file, line) for the server {d['server']}, answer {d['answer']} and TLS "
                         f"observations {d['tls']} agree. Adjacent requests are activity context only")
+    if "activity_chain" in matched:
+        bits.append(f"the web server resolved its own name {matched['activity_chain']} near two matching requests")
+        if "chain" in rec:
+            d = rec["chain"]
+            bits.append(f"requests {d['requests']}, DNS events {d['questions']}, answers (file, line) "
+                        f"{d['answers']}, TLS observations {d['tls']} and DNS exchanges "
+                        f"(file, query and reply lines) {d['dns']} agree")
     if "command_session" in matched:
         bits.append("a matched command and adjacent session records agree on terminal, process and account "
                     f"(events {matched['command_session']}). Nearby records supply session context only")
@@ -369,7 +381,7 @@ def explain_full(rec, parts, score, dt):
 def correlate(events, window_seconds=300, per_type_cap=1, tunnel_window_seconds=3600, anchor_types=("vpn_connect",),
               anchor_window=60, anchor_cap=5, fan_in_cap=3, common_min_events=50, stats=None,
               pcap_host_window=10, dns_answer_window=60, progress=None, weights=WEIGHTS, penalty=COMMON_PENALTY, min_score=0,
-              tie_limit=16, respect_disconnect=1, precision_filter=1, context_check=1, transport_check=1, repeat_cap=16, sensor_check=1, flow_check=1, name_check=1, activity_check=1, resolution_check=1, session_check=1, zeek_sessions=0,
+              tie_limit=16, respect_disconnect=1, precision_filter=1, context_check=1, transport_check=1, repeat_cap=16, sensor_check=1, flow_check=1, name_check=1, activity_check=1, resolution_check=1, session_check=1, chain_check=1, zeek_sessions=0,
               dns_context=None):
     """events sorted by (time, id). Host-address-only links between two record types of the same capture use the shorter
     pcap_host_window. fan_in_cap limits address-only or account-only links into one event (0 disables)."""
@@ -989,8 +1001,9 @@ def correlate(events, window_seconds=300, per_type_cap=1, tunnel_window_seconds=
                         add(left, right, "command_session", ", ".join(map(str, proof)))
     if ptr_candidates:
         if activity_check and weights["vpn_dns_web"] and weights["source_ip"] and weights["web_dns_name"] and respect_disconnect:
-            for detail, group, request, series, verified, confirmed in activity_groups(
-                    names, seeds, ptr_candidates, by_ip, window_seconds, tunnel_window_seconds, session_check):
+            chains = chain_check and session_check and resolution_check and weights["activity_chain"]
+            for detail, group, request, series, verified, confirmed, extra in activity_groups(
+                    names, seeds, ptr_candidates, by_ip, window_seconds, tunnel_window_seconds, session_check, chains):
                 for e in group:
                     add(e, request, "vpn_dns_web", detail["domain"])
                     pairs[e["id"], request["id"]]["activity"] = detail
@@ -1019,6 +1032,13 @@ def correlate(events, window_seconds=300, per_type_cap=1, tunnel_window_seconds=
                             continue
                         add(a, b, "confirmed_client", proof["client"])
                         pairs[key]["client_proof"] = proof
+                for a, b, proof in extra:
+                    if (a["ts"], a["id"]) > (b["ts"], b["id"]):
+                        a, b = b, a
+                    key = a["id"], b["id"]
+                    if key not in pairs:
+                        add(a, b, "activity_chain", detail["domain"])
+                        pairs[key]["chain"] = proof
                 if stats is not None:
                     stats["activities"].append(detail)
     del by_ip, assignments
@@ -1150,7 +1170,7 @@ def run_correlation(conn, investigation_id, window_seconds=300, start=None, end=
             signature TEXT PRIMARY KEY, run_id INTEGER NOT NULL REFERENCES correlation_runs(id) ON DELETE CASCADE,
             result TEXT NOT NULL)""")
         # Bump the version whenever a rule, score or explanation changes.
-        config = [13, rules, investigation_id, stamp, window_seconds, start, end, sorted(set(sources or [])),
+        config = [14, rules, investigation_id, stamp, window_seconds, start, end, sorted(set(sources or [])),
                   per_type_cap, max_relationships, sorted(set(ips or [])), fan_in_cap, common_min_events]
         signature = hashlib.sha256(json.dumps(config, sort_keys=True).encode()).hexdigest()
         if not fresh:
@@ -1253,7 +1273,7 @@ def latest_run_id(conn, investigation_id):
 
 DEFAULT_RULES = dict(anchor_types=["vpn_connect"], weights=WEIGHTS, penalty=COMMON_PENALTY, min_score=0, dns_answer_window=60,
                      tunnel_window_seconds=3600, pcap_host_window=10, anchor_window=60, anchor_cap=5,
-                     tie_limit=16, respect_disconnect=1, precision_filter=1, context_check=1, transport_check=1, repeat_cap=16, sensor_check=1, flow_check=1, name_check=1, activity_check=1, resolution_check=1, session_check=1, zeek_sessions=0)
+                     tie_limit=16, respect_disconnect=1, precision_filter=1, context_check=1, transport_check=1, repeat_cap=16, sensor_check=1, flow_check=1, name_check=1, activity_check=1, resolution_check=1, session_check=1, chain_check=1, zeek_sessions=0)
 
 
 def validate_rules(overrides):
@@ -1272,7 +1292,7 @@ def validate_rules(overrides):
         if name == "weights":
             continue
         limit = 86400 if "window" in name else 100
-        if name in ("respect_disconnect", "precision_filter", "context_check", "transport_check", "sensor_check", "flow_check", "name_check", "activity_check", "resolution_check", "session_check", "zeek_sessions"):
+        if name in ("respect_disconnect", "precision_filter", "context_check", "transport_check", "sensor_check", "flow_check", "name_check", "activity_check", "resolution_check", "session_check", "chain_check", "zeek_sessions"):
             limit = 1
         if type(value) is not int or not 0 <= value <= limit:
             raise ValueError(f"{name} must be an integer between 0 and {limit}")

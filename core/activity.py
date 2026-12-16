@@ -4,6 +4,7 @@ from collections import defaultdict
 from datetime import datetime
 from ipaddress import ip_address
 
+from core.activity_chains import activity_chains
 from core.activity_context import request_series
 from core.resolution import resolution_links
 from core.confirmed_dns import client_lookups
@@ -48,7 +49,7 @@ def _dns_rows(context, start, stop):
             yield datetime.fromisoformat(t).timestamp(), client, host.strip().casefold(), qtype, domain, eid
 
 
-def activity_groups(context, seeds, assignments, by_ip, window, tunnel_window, sessions=False):
+def activity_groups(context, seeds, assignments, by_ip, window, tunnel_window, sessions=False, chains=False):
     """Require an unambiguous VPN assignment, two observing sensors and a named web endpoint."""
     if not seeds or min(window, tunnel_window) <= 0 or len(seeds) > 32:
         return
@@ -136,5 +137,7 @@ def activity_groups(context, seeds, assignments, by_ip, window, tunnel_window, s
                 series = request_series(context, rows, host, clients, web, times, request, targets, window)
                 verified = resolution_links(context, detail, request, rows, clients, host, web, times, stop, window)
                 confirmed = client_lookups(context, detail, host, rows, events, web, times, window, stop, sessions)
-                yield detail, events, request, series, verified, confirmed
+                extra = activity_chains(context, detail, assignment, host, rows, web, times,
+                                        request, window, stop) if chains else ()
+                yield detail, events, request, series, verified, confirmed, extra
                 break
