@@ -69,7 +69,7 @@ def score_fixture(rows):
         if not reference:
             raise ValueError("No unique connections in reference")
         result = dict(events=len(rows), requests=len(requests), unpaired=len(requests)-len(reference))
-        for version, engine in (("rc17", frozen("correlation")), ("candidate", correlation)):
+        for version, engine in (("rc18", frozen("correlation")), ("candidate", correlation)):
             start = perf_counter()
             options = {"zeek_sessions": 1} if version == "candidate" else {}
             run = engine.run_correlation(c, inv, 300, rules=options)

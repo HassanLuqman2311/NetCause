@@ -1,0 +1,7 @@
+# RC19 evaluation plan
+
+Compare against RC18 at `8c2436288a4d3150053bab7f48d9ecb809980a7c`. Keep the AIT inputs and labels, five-minute window and original reference unchanged. Preserve existing pair data and require label agreement for any new associations. Rebuild on scratch databases. Measure four alternating fresh trials per engine with cache checks, separately reporting index and review work.
+
+Harrison and Santos are development cases. Require independent corroboration before linking a request group to DNS. Evaluate a single-source group against withheld event membership without declaring an entire cross-source episode solved. Measure direct links, reach, exact sequences and partial coverage separately. Test missing and conflicting ownership, competing requests and ambiguous account identities.
+
+Use RC18's 21 DNS slices for development. Before reading further packets, reserve all remaining upload captures (127, 129, 133, 137, 139, 141, 148, 150), ten further popular-domain captures (10 through 19) and the next smallest university capture (108) from the same [collection](https://www.kaggle.com/datasets/daumel/dns-tunneling-dataset). Compare both rules on the first 100,000 packets per file. Keep every file in the denominator. Score capture presence only, disclose zero-query inputs and avoid tuning on those results. Check UDP responses, not payloads. Preserve negative controls and the original SSH, OpenStack, HDFS and lookup results.

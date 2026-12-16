@@ -142,13 +142,13 @@ def compare(c, inv, root, repeats):
         runs.update(ids)
         sql = """SELECT event_a_id,event_b_id,category,score,time_diff_seconds,matched_json,reason
                  FROM relationships WHERE run_id=? ORDER BY id"""
-        before = {r[:2]: r[2:] for r in c.execute(sql, (ids["rc17"],))}
+        before = {r[:2]: r[2:] for r in c.execute(sql, (ids["rc18"],))}
         for row in c.execute(sql, (ids["candidate"],)):
             old = before.pop(row[:2], None)
             if old != row[2:]:
                 raise ValueError("Relationship output changed")
         if before:
-            raise ValueError("Lost RC17 pairs")
+            raise ValueError("Lost RC18 pairs")
         from core.series import sequences
         started = perf_counter()
         groups.extend(sequences(c, inv, ids["candidate"]))
