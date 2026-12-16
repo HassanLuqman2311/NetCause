@@ -1,14 +1,13 @@
 """On-demand packet evidence review. No case changes or DNS content decoding."""
 from collections import defaultdict
 from datetime import datetime
-from hashlib import sha256
 import json
 
 LIMIT = 100_000
 
 
 def review(records):
-    """One recorder in packet order. Retain name hashes, never return query text."""
+    """One recorder in packet order. Compare names in memory, never return query text."""
     pending, groups = {}, defaultdict(list)
     questions = replies = 0
     for eid, t, kind, src, dst, data in records:
@@ -19,8 +18,7 @@ def review(records):
         if not src or not dst or not isinstance(name, str) or not name or len(name) > 253:
             continue
         name = name.lower().rstrip(".")
-        fingerprint = sha256(name.encode()).digest()
-        key = data.get("dns_id"), data.get("qtype"), fingerprint
+        key = data.get("dns_id"), data.get("qtype"), name
         sp, dp = data.get("src_port"), data.get("dst_port")
         if kind == "dns_response":
             item = pending.get(data.get("candidate_query_packet"))
@@ -29,6 +27,7 @@ def review(records):
                 if (not query[4] and peer == (dst, dp, src, sp) and key == shape
                         and 0 <= t-query[0] <= 60):
                     query[4] = True
+                    del pending[data['candidate_query_packet']]
                     replies += 1
             continue
         if kind != "dns_query":
@@ -39,8 +38,10 @@ def review(records):
                 or not key[1] or data.get("proto") != "UDP"):
             continue
         prefix = labels[0].replace(".", "")
-        varied = len(prefix) >= 32 and len(set(prefix)) >= 10
-        row = [t, eid, fingerprint, varied, False]
+        # Strictly sustained TXT activity may have shorter, highly varied names.
+        width = len(prefix)
+        varied = (width >= 32 or key[1] == "TXT" and width >= 24) and len(set(prefix)) >= 10
+        row = [t, eid, name, varied and width >= 32, False, varied and key[1] == "TXT"]
         groups[src, dst, labels[1], labels[2]].append(row)
         pending[packet] = row, (src, sp, dst, dp), key
 
@@ -56,7 +57,14 @@ def review(records):
             run = rows[first:end]
             first = end
             n = len(run)
-            if n < 64 or sum(q[3] for q in run) < .6*n or len({q[2] for q in run}) < .6*n:
+            if n < 64:
+                continue
+            if sum(q[3] for q in run) < .6*n:
+                # Count only varied TXT observations with a paired response.
+                if (n < 1000 or run[-1][0]-run[0][0] < 120
+                        or sum(q[5] and q[4] for q in run) < .95*n):
+                    continue
+            if len({q[2] for q in run}) < .6*n:
                 continue
             paired = sum(q[4] for q in run)
             if paired >= 16:

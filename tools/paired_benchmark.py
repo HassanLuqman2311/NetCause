@@ -19,9 +19,9 @@ from tools.compare_baseline import START, END
 RC18 = "8c2436288a4d3150053bab7f48d9ecb809980a7c"
 
 
-def frozen(name):
+def frozen(name, *, folder="core"):
     # Freeze the parser and sensor helpers too. Both engines use the same database helpers.
-    path = "core/" + name + ".py"
+    path = folder + "/" + name + ".py"
     source = subprocess.check_output(["git", "show", RC18 + ":" + path])
     module = ModuleType("rc18_" + name)
     exec(compile(source, path, "exec"), module.__dict__)

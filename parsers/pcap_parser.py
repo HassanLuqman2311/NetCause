@@ -49,6 +49,27 @@ def _iso(ts):
     return datetime.fromtimestamp(ts, timezone.utc).isoformat(timespec="microseconds")
 
 
+class _DNS(dpkt.dns.DNS):
+    """Read the envelope of type 25 replies without interpreting key material."""
+    class RR(dpkt.dns.DNS.RR):
+        def unpack_rdata(self, buf, off):
+            if self.type == 25:
+                if len(self.rdata) != self.rlen or self.rlen < 4:
+                    raise dpkt.UnpackError("Incomplete type 25 record")
+                return
+            super().unpack_rdata(buf, off)
+
+
+def _dns(data):
+    record = _DNS(data)
+    if record.qr and any(rr.type == 25 for rr in record.an):
+        if (record.tc or record.rcode or len(record.qd) != 1 or record.qd[0].type != 25
+                or record.qd[0].cls != 1 or len(record.an) != 1 or record.an[0].cls != 1
+                or record.qd[0].name.casefold() != record.an[0].name.casefold()):
+            return None
+    return record
+
+
 class PcapParser(BaseParser):
     source_type = "pcap"
 
@@ -71,6 +92,7 @@ class PcapParser(BaseParser):
         source_file = str(path)
         flows, skipped_flows = {}, 0
         pending = {}
+        addresses = {}
         headers = Headers()
         packet = 0
         with open(path, "rb") as fh:
@@ -94,7 +116,15 @@ class PcapParser(BaseParser):
                         if len(self.unrecognized_samples) < 5:
                             self.unrecognized_samples.append(f"packet {packet}: not an IP packet or unsupported link type {link}")
                         continue
-                    src, dst = _addr(ip.src), _addr(ip.dst)
+                    src, dst = addresses.get(ip.src), addresses.get(ip.dst)
+                    if src is None:
+                        src = _addr(ip.src)
+                        if len(addresses)<4096:
+                            addresses[ip.src] = src
+                    if dst is None:
+                        dst = _addr(ip.dst)
+                        if len(addresses)<4096:
+                            addresses[ip.dst] = dst
                     tp = ip.data
                     if isinstance(tp, dpkt.tcp.TCP):
                         proto, sport, dport = "TCP", tp.sport, tp.dport
@@ -109,7 +139,8 @@ class PcapParser(BaseParser):
                     self._ep = (proto, sport, dport)
                     head = f"pcap packet #{packet} {_iso(ts)} {proto} {src}:{sport} > {dst}:{dport} len={length}"
 
-                    key = (proto,) + tuple(sorted(((src, sport), (dst, dport))))
+                    left, right = (src, sport), (dst, dport)
+                    key = (proto, left, right) if left <= right else (proto, right, left)
                     fl = flows.get(key)
                     if fl is None:
                         if len(flows) >= MAX_FLOWS:
@@ -133,7 +164,7 @@ class PcapParser(BaseParser):
 
                     if proto == "UDP" and 53 in (sport, dport) and tp.data:
                         try:
-                            dns = dpkt.dns.DNS(tp.data)
+                            dns = _dns(tp.data)
                         except Exception:
                             dns = None
                         if dns is not None and dns.qd:
