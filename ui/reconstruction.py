@@ -30,6 +30,21 @@ def register(app):
             abort(404)
         return render_template("packet_dns.html", files=files, fid=fid, result=result)
 
+    @app.get("/incident-timeline")
+    def incident_timeline():
+        from core.reconstruction import component
+        if g.inv_id is None:
+            return redirect(url_for("import_page"))
+        try:
+            details = component(g.conn, g.inv_id, request.args.get("run", type=int),
+                                request.args.get("seed", type=int), request.args.get("threshold", 0, type=int),
+                                request.args.get("page", 1, type=int))
+        except ValueError as exc:
+            if "review limit" in str(exc):
+                abort(422, description=str(exc))
+            abort(404)
+        return render_template("incident_timeline.html", **details)
+
     @app.get("/reconstruct")
     def reconstruct():
         if g.inv_id is None:

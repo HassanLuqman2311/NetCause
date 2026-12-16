@@ -10,12 +10,16 @@ _PID = re.compile(r"(?:^|\s)pid=(\d+)\b")
 def annotate(c, inv, pending):
     # Load host and process fields only for successful login candidates.
     # Old audit imports retain the process ID in the original record.
+    if len({ev["source_type"] for ev in pending.values()}) < 2:
+        return
+    # Avoid an investigation-wide scan for large IN lists. Unary plus
+    # preserves the case check but keeps SQLite on the rowid probes.
     ids = list(pending)
     for start in range(0, len(ids), 500):
         batch = ids[start:start+500]
         marks = ",".join("?"*len(batch))
         for eid, host, raw, original in c.execute(
-                f"SELECT id,host,extra_json,raw_evidence FROM events WHERE investigation_id=? AND id IN ({marks})",
+                f"SELECT id,host,extra_json,raw_evidence FROM events WHERE +investigation_id=? AND host IS NOT NULL AND id IN ({marks})",
                 (inv, *batch)):
             if not host or host.casefold() in ("-", "unknown", "localhost", "(none)"):
                 continue

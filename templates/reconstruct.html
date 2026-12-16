@@ -64,6 +64,9 @@ and <a href="{{ url_for('event_detail', inv=inv, run=trace.run.id, event_id=item
 {% for r in [trace.run,comparison] if r %}<details><summary>Run {{ r.id }} settings</summary><pre>{{ r.options|default('Historical settings unavailable')|tojson(indent=2) }}</pre></details>{% endfor %}
 {% if notes %}<div class="card"><h2>Direct link check</h2>{% for n in notes %}<p>{{ n }}</p>{% endfor %}</div>{% endif %}
 <h2>Candidate sequence</h2>
+{% if trace.events %}
+<p><a href="{{ url_for('incident_timeline', inv=inv, run=trace.run.id, seed=trace.events[0].id, threshold=request.args.get('threshold',0)) }}">Review all connected branches from event #{{ trace.events[0].id }}</a></p>
+{% endif %}
 {% for e in trace.events %}
 <article class="card"><b>{{ e.stage|replace('_',' ') }} · <a href="{{ url_for('event_detail',inv=inv,event_id=e.id,run=trace.run.id) }}">Event {{ e.id }}</a></b>
 <p>At {{ e.timestamp }} {{ '(UTC assumed)' if e.tz_assumed }} the {{ e.source_type }} record shows {{ e.description }}</p>

@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block body %}
+<h1>Connected evidence</h1>
+<p><a href="{{ url_for('reconstruct', inv=inv, run=run, seed=seed, threshold=threshold) }}">Return to event #{{ seed }}</a></p>
+<p>Run {{ run }} · {{ count }} event{{ "s" if count != 1 }} · {{ links }} link{{ "s" if links != 1 }} · minimum score {{ threshold }}</p>
+<p class="sub">This timeline follows saved links in both directions from event #{{ seed }}. Indirectly connected records may belong to unrelated activities. Equal timestamps do not establish order.</p>
+{% if incomplete %}<p class="note">This run was truncated or has missing relationships. Some branches may be absent.</p>{% endif %}
+<table><thead><tr><th>Time (UTC)</th><th>Event</th><th>Source</th><th>Activity</th><th>File / record</th><th>Direct links</th></tr></thead>
+<tbody>{% for row in items %}<tr>
+<td>{{ row.timestamp }}{{ " (assumed)" if row.tz_assumed }}</td>
+<td><a href="{{ url_for('event_detail',inv=inv,run=run,event_id=row.id) }}">#{{ row.id }}</a>{{ ' · seed' if row.id==seed }}</td>
+<td>{{ row.source_type }}</td><td>{{ row.event_type|replace('_',' ') }}</td><td>{{ row.evidence_file_id }} / {{ row.source_line }}</td><td>{% for peer in row.peers %}<a href="{{ url_for('reconstruct',inv=inv,run=run,seed=row.id,second=peer) }}">#{{ peer }}</a> {% endfor %}
+{% if row.degree>5 %}(showing 5 of {{ row.degree }}){% elif not row.degree %}None{% endif %}</td>
+</tr>{% endfor %}</tbody></table>
+<p>{% if page>1 %}<a href="{{ url_for('incident_timeline', inv=inv, run=run, seed=seed, threshold=threshold, page=page-1) }}">Previous</a>{% endif %}
+Page {{ page }} of {{ (count+99)//100 }}
+{% if page*100<count %}<a href="{{ url_for('incident_timeline', inv=inv, run=run, seed=seed, threshold=threshold, page=page+1) }}">Next</a>{% endif %}</p>
+{% endblock %}

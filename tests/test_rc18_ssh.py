@@ -5,6 +5,20 @@ from core.ssh_context import unique_logins
 from tools.ssh_study import predict, scenario
 
 
+def test_large_batches_probe_event_ids(tmp_path, build_db):
+    c, inv = build_db([])
+    expected = scenario(c, inv, tmp_path, 54)
+    statements = []
+    c.set_trace_callback(statements.append)
+    assert predict(c, inv, correlation) == expected
+    c.set_trace_callback(None)
+    queries = [s for s in statements if s.startswith("SELECT id,host,extra_json,raw_evidence")]
+    assert len(queries) == 2
+    for sql in queries:
+        plan = c.execute("EXPLAIN QUERY PLAN "+sql).fetchone()[3]
+        assert "INTEGER PRIMARY KEY" in plan
+
+
 def test_stored_shared_logins_and_controls(tmp_path, build_db):
     c, inv = build_db([])
     truth = scenario(c, inv, tmp_path, 8)

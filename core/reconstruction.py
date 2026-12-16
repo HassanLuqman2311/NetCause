@@ -86,3 +86,44 @@ def chain(c, inv, run, seed=None, hops=8, threshold=0):
         links.append(dict(row))
     order = classify_sequence(c, inv, [e["id"] for e in events])
     return dict(run=meta, events=events, links=links, ordering=order)
+
+
+def component(c, inv, run, seed, threshold=0, page=1):
+    """Paginate the connected component of saved links. Never infer new edges."""
+    from collections import defaultdict
+
+    if page < 1 or threshold < 0:
+        raise ValueError("Invalid page or threshold")
+    meta = describe(c, inv, run)
+    event(c, inv, seed)
+    # Bound memory on unusually large custom runs. Reject partial results.
+    if meta["remaining"] > 200_000:
+        raise ValueError("Run exceeds the timeline review limit of 200,000 saved relationships")
+    neighbors = defaultdict(list)
+    for a, b in c.execute("""SELECT event_a_id,event_b_id FROM relationships
+            WHERE investigation_id=? AND run_id=? AND score>=?""", (inv, run, threshold)):
+        neighbors[a].append(b)
+        neighbors[b].append(a)
+    seen, pending = {seed}, [seed]
+    edges = 0
+    while pending:
+        current = pending.pop()
+        edges += len(neighbors[current])
+        for other in neighbors[current]:
+            if other not in seen:
+                seen.add(other)
+                pending.append(other)
+    if (page-1)*100 >= len(seen):
+        raise ValueError("No such page")
+    # Use scoped joins, including for historical runs with deleted evidence.
+    rows = c.execute("""SELECT e.id,e.timestamp,e.source_type,e.event_type,e.source_line,e.tz_assumed,
+            e.evidence_file_id FROM json_each(?) j CROSS JOIN events e ON e.id=j.value
+            WHERE e.investigation_id=? ORDER BY e.timestamp,e.id LIMIT 100 OFFSET ?""",
+                     (json.dumps(list(seen)), inv, (page-1)*100))
+    items = [dict(row, degree=len(neighbors[row["id"]]), peers=sorted(neighbors[row["id"]])[:5])
+             for row in rows]
+    if len(items) != min(100, len(seen)-(page-1)*100):
+        raise ValueError("Missing events in this run")
+    return dict(items=items, count=len(seen), links=edges//2, page=page, seed=seed, threshold=threshold,
+                run=run, incomplete=meta["remaining"] != meta["relationships"] or
+                bool((meta.get("summary") or {}).get("truncated")))

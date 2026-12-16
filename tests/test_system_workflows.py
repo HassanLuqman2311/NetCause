@@ -30,6 +30,19 @@ def system(build_db, monkeypatch, tmp_path):
     conn.close()
 
 
+def test_incident_branches_and_packet_review(system):
+    client, c, inv, run = system
+    path = f"/incident-timeline?run={run}&seed=2"
+    assert b"2 events" in client.get(path+"&inv=T").data
+    assert b"1 event" in client.get(path+"&inv=T&threshold=1000").data
+    assert client.get(path+"&inv=T&page=2").status_code == 404
+    assert client.get(path+"&inv=other").status_code == 404
+    assert b"Import a packet capture" in client.get("/packet-dns?inv=T").data
+    assert client.get("/packet-dns?inv=T&file=999").status_code == 404
+    assert client.get(f"/reconstruct?inv=T&run={run}&series=2").status_code == 404
+    assert b"Reconstructed DNS sequences" in client.get(f"/incidents?inv=T&run={run}&series=1").data
+
+
 def test_transfer_review_is_scoped_and_on_demand(system):
     import json
     client, conn, inv, run = system
