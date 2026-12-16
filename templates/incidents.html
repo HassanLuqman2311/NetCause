@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block body %}
+<h1>Incident coverage</h1>
+<p class="sub">Each AIT scenario represents one incident. A gap over five minutes starts a new episode of the same activity. Only episodes with two source types within five minutes qualify.</p>
+{% if runs %}
+<form class="filters" method="get">
+<input type="hidden" name="inv" value="{{ g.inv_name }}">
+<label>Correlation run <select name="run">{% for r in runs %}<option value="{{ r.id }}" {% if r.id==rid %}selected{% endif %}>Run {{ r.id }}</option>{% endfor %}</select></label>
+<button>Evaluate run</button>
+</form>
+{% endif %}
+{% if error %}<p class="note" role="alert">{{ error }}</p>{% endif %}
+{% if report %}
+<p>Run {{ rid }} &middot; {{ report.version }} &middot; <a href="{{ url_for('incidents', inv=g.inv_name, run=rid, format='json') }}">Full evaluation (JSON)</a></p>
+{% if report.eligible %}
+<div class="stats">
+{% for title, n, total in [('Episodes reached', report.hit, report.eligible), ('Source pairs reached across episodes', report.reached_pairs, report.source_pairs), ('Events linked within episodes', report.covered_events, report.eligible_events)] %}
+<div class="stat"><div class="k">{{ title }}</div><div class="v">{{ "{:,} / {:,}".format(n, total) }}</div></div>
+{% endfor %}
+</div>
+{% else %}
+<p class="note">No eligible cross-source episodes. Coverage is unavailable. Check that AIT labels have been loaded for this case.</p>
+{% endif %}
+<p>One direct cross-source link within five minutes reaches an episode. Shared activity is supporting context. It cannot establish that a specific pair is correct or causal.</p>
+<h2>Label coverage</h2>
+<p>{{ report.labels.assigned }} events have one specific activity, {{ report.labels.ambiguous }} have multiple activities and {{ report.labels.unmapped }} have no recognised activity. {{ report.excluded }} episodes lack a qualifying source pair.</p>
+<table><thead><tr><th>Same episode</th><th>Different episodes</th><th>Unresolved activity</th><th>Missing label</th><th>Outside scope</th></tr></thead>
+<tbody><tr>{% for field in ['same_episode','different_episode','unresolved_label','missing_label','outside_scope'] %}<td>{{ "{:,}".format(report.links[field]) }}</td>{% endfor %}</tr></tbody></table>
+<p class="sub">Each unique event pair counts once. Links with missing or unresolved labels remain unverified.</p>
+{% if report.detail %}
+<h2>Activity episodes</h2>
+{% if report.episodes > 200 %}<p>Showing the first 200 episodes. The JSON report includes all {{ report.episodes }}.</p>{% endif %}
+<table><thead><tr><th>Activity</th><th>Start (UTC)</th><th>Sources</th><th>Linked events</th><th>Links</th><th>Coverage</th></tr></thead>
+<tbody>{% for episode in report.detail[:200] %}
+<tr><td>{{ episode.family }}</td><td>{{ episode.start }}</td><td>{{ episode.sources|join(', ') }}</td>
+<td>{{ episode.covered }} / {{ episode.events }}</td><td>{{ episode.links }}</td>
+<td>{{ 'Excluded' if not episode.eligible else 'Reached' if episode.links else 'Missed' }}</td></tr>
+{% endfor %}</tbody></table>
+{% endif %}
+{% endif %}
+{% endblock %}

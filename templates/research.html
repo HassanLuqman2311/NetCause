@@ -3,6 +3,7 @@
 <h1>Hypothesis evaluation</h1>
 <p class="sub">Test an ordered pattern on one candidate path of up to eight links. A verdict applies only to that path. A counterexample is a disqualifying event type you define.</p>
 {% if runs %}
+<p><a href="{{ url_for('incidents', inv=g.inv_name) }}">Evaluate incident coverage against AIT labels</a></p>
 <form method="post" class="card">
 <div class="filters"><input required name="title" placeholder="Hypothesis title">
 <select name="run" aria-label="Run">{% for r in runs %}<option value="{{ r.id }}">Run {{ r.id }}</option>{% endfor %}</select>

@@ -7,6 +7,26 @@ from core.timeutil import to_bound
 
 
 def register(app):
+    @app.get("/incidents")
+    def incidents():
+        from core.incidents import incident_report
+
+        c, inv = g.conn, g.inv_id
+        if inv is None:
+            return redirect(url_for("import_page"))
+        if not c.in_transaction:
+            c.execute("BEGIN")
+        runs = list_runs(c, inv)
+        rid = request.args.get("run", type=int) or (runs[0]["id"] if runs else None)
+        report = error = None
+        try:
+            report = incident_report(c, inv, rid)
+        except ValueError as exc:
+            error = str(exc)
+        if request.args.get("format") == "json":
+            return ({"error": error}, 422) if error else report
+        return render_template("incidents.html", runs=runs, rid=rid, report=report, error=error)
+
     @app.route("/research", methods=["GET", "POST"])
     def research():
         c, inv = g.conn, g.inv_id

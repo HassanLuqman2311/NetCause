@@ -43,7 +43,8 @@ def test_gap_boundary_and_no_inferred_transitive_edges():
 def test_report_rejects_wrong_case_partial_or_changed_runs(build_db):
     c, inv = build_db([(at(t), src, "record", "a", None, {}) for t, src in enumerate(("dns","apache"))])
     rid = run_correlation(c, inv)["run_id"]
-    assert incident_report(c, inv, rid)["eligible"] == 0
+    report = incident_report(c, inv, rid)
+    assert report["eligible"] == 0 and report["links"]["missing_label"] == 1
     for opts in (dict(window_seconds=60), dict(sources=["dns"]), dict(max_relationships=0),
                  dict(start=at(0).isoformat()), dict(ips=["a"])):
         with pytest.raises(ValueError):
@@ -52,6 +53,9 @@ def test_report_rejects_wrong_case_partial_or_changed_runs(build_db):
         incident_report(c, inv+1, rid)
     c.execute("UPDATE evidence_files SET sha256='changed'")
     with pytest.raises(ValueError, match="changed"):
+        incident_report(c, inv, rid)
+    c.execute("DROP TABLE run_provenance")
+    with pytest.raises(ValueError, match="provenance"):
         incident_report(c, inv, rid)
 
 

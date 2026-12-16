@@ -90,6 +90,8 @@ def evaluate(rows, links):
 
 
 def incident_report(c, inv, rid):
+    if not rid or not c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='run_provenance'").fetchone():
+        raise ValueError("Choose a run with saved provenance for this investigation.")
     run = c.execute("""SELECT r.window_seconds,r.scope_start,r.scope_end,r.relationships,
                        p.options,p.summary,p.evidence_stamp FROM correlation_runs r
                        JOIN run_provenance p ON p.run_id=r.id
@@ -108,6 +110,8 @@ def incident_report(c, inv, rid):
                          WHERE run_id=? AND investigation_id=?""", (rid, inv)).fetchall()
     if len(pairs) != run[3]:
         raise ValueError("Saved relationships are incomplete.")
+    if not c.execute("SELECT 1 FROM event_labels LIMIT 1").fetchone():
+        return dict(run=rid, version=options.get("version"), **evaluate([], pairs))
     rows = c.execute("""SELECT e.id,e.timestamp,e.source_type,l.labels FROM events e
         JOIN event_labels l ON l.event_id=e.id WHERE e.investigation_id=? ORDER BY e.timestamp,e.id""", (inv,))
     return dict(run=rid, version=options.get("version"), **evaluate(rows, pairs))

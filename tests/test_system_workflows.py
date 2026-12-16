@@ -30,6 +30,23 @@ def system(build_db, monkeypatch, tmp_path):
     conn.close()
 
 
+def test_incident_coverage_is_scoped_and_read_only(system):
+    client, conn, inv, run = system
+    assert b"Evaluate incident coverage" in client.get("/research?inv=T").data
+    assert b"No eligible cross-source episodes" in client.get("/incidents?inv=T").data
+    conn.executemany("INSERT INTO event_labels VALUES (?,?)", [(1, "dirb"), (2, "dirb")])
+    conn.commit()
+    before = conn.execute("PRAGMA data_version").fetchone()[0]
+    page = client.get(f"/incidents?inv=T&run={run}")
+    assert page.status_code == 200 and b"dirb" in page.data and b"Reached" in page.data
+    report = client.get("/incidents?inv=T&format=json").get_json()
+    assert report["run"] == run and report["eligible"] == report["hit"] == 1
+    assert report["links"]["same_episode"] == 1
+    assert client.get(f"/incidents?inv=other&run={run}").status_code == 404
+    assert client.get("/incidents?inv=other&format=json").status_code == 422
+    assert conn.execute("PRAGMA data_version").fetchone()[0] == before
+
+
 def test_health_is_on_demand(system, monkeypatch):
     from database import health
     client, conn, inv, run = system
