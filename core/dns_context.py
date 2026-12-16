@@ -38,11 +38,15 @@ class DNSContext:
     def failed_requests(self, ip, stamp, minimum):
         # These exact ticks were observed in both lanes. Re-read every original
         # identifier because the address pass can fold consecutive equal rows.
-        t = _utc(stamp)
+        # A closed range with identical bounds preserves the exact tick. SQLite can
+        # otherwise scan every event of the same type when statistics are absent.
+        # Ordering by the fixed timestamp first keeps both time indexes usable.
+        params = {"inv": self.inv, "tick": _utc(stamp), "ip": ip}
         lookups = self.conn.execute("""
-            SELECT id,extra_json FROM events WHERE investigation_id=? AND source_type='dns'
-            AND timestamp=? AND source_ip=? AND event_type='dns_query' ORDER BY id LIMIT 3
-            """, (self.inv, t, ip)).fetchall()
+            SELECT id,extra_json FROM events WHERE investigation_id=:inv AND source_type='dns'
+            AND timestamp BETWEEN :tick AND :tick AND source_ip=:ip AND event_type='dns_query'
+            ORDER BY timestamp,id LIMIT 3
+            """, params).fetchall()
         if len(lookups) != 2:
             return
         records = [_meta(r[1]) for r in lookups]
@@ -58,9 +62,9 @@ class DNSContext:
         rows = self.conn.execute("""
             SELECT e.id,e.extra_json,f.filename FROM events e JOIN evidence_files f
               ON e.evidence_file_id=f.id AND e.investigation_id=f.investigation_id
-            WHERE e.investigation_id=? AND e.source_type='apache' AND e.timestamp=?
-              AND e.source_ip=? AND e.event_type='http_request' ORDER BY e.id LIMIT 513
-            """, (self.inv, t, ip))
+            WHERE e.investigation_id=:inv AND e.source_type='apache' AND e.timestamp BETWEEN :tick AND :tick
+              AND e.source_ip=:ip AND e.event_type='http_request' ORDER BY e.timestamp,e.id LIMIT 513
+            """, params)
         for eid, raw, filename in rows:
             data = _meta(raw)
             status, agent, url = data.get("status"), data.get("user_agent"), data.get("url")
