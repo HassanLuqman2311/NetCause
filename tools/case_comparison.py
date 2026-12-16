@@ -15,7 +15,7 @@ from tools.paired_benchmark import frozen
 from tools.full_reference import score
 
 
-def measure(conn, inv, repeats=2, start=None, end=None):
+def measure(conn, inv, repeats=2, start=None, end=None, *, on_predictions=None):
     if bool(start) != bool(end) or repeats < 1:
         raise ValueError("Use a positive repeat count and supply both time bounds or neither")
     engines = {"rc14": (frozen("correlation"), frozen("timeintegrity")),
@@ -43,6 +43,8 @@ def measure(conn, inv, repeats=2, start=None, end=None):
                 raise ValueError("Unstable results across repetitions")
             pairs[version] = current
             last[version] = run, timeline
+    if on_predictions is not None:
+        on_predictions({key: run['run_id'] for key, (run, _) in last.items()})
     result = {}
     sql = """ FROM events e JOIN event_labels l ON l.event_id=e.id WHERE e.investigation_id=?"""
     args = [inv]

@@ -1,0 +1,144 @@
+"""Blind AIT episode evaluation on a temporary database. Emit only aggregate results."""
+import argparse
+from collections import Counter
+from contextlib import closing
+import hashlib
+from itertools import zip_longest
+import json
+from pathlib import Path
+import re
+import tempfile
+from time import perf_counter
+
+from core.importer import import_evidence_file
+from core.incidents import incident_report
+from database import db
+from tools.case_comparison import measure
+
+
+def source(key):
+    if "/logs/" not in key:
+        return
+    path = key.split("/logs/", 1)[1]
+    if re.fullmatch(r"auth\.log(?:\.\d+)?", path):
+        return "auth"
+    if path.startswith(("apache2/", "horde/")) and "access" in path:
+        return "apache"
+    return {"dnsmasq.log": "dns", "openvpn.log": "vpn", "audit/audit.log": "audit"}.get(path)
+
+
+def import_logs(c, inv, root, include_eve=False):
+    base = root / "gather"
+    counts, files = Counter(), Counter()
+    digest = hashlib.sha256()
+    for path in sorted(base.rglob("*")):
+        key = path.relative_to(base).as_posix()
+        kind = source(key)
+        if include_eve and "/logs/suricata/eve.json" in key:
+            kind = "suricata"
+        if not kind or not path.is_file() or not path.stat().st_size:
+            continue
+        result = import_evidence_file(c, inv, path, source_type=kind, year=2022)
+        if result["status"] not in ("imported", "skipped_duplicate"):
+            raise ValueError(f"Failed to import {key}")
+        digest.update(json.dumps([key, result["sha256"]]).encode())
+        if result["status"] == "imported":
+            counts[kind] += result["events"]
+            files[kind] += 1
+    if not counts:
+        raise ValueError("No supported AIT logs")
+    return dict(events=counts, files=files, fingerprint=digest.hexdigest())
+
+
+def attach_labels(c, inv, root):
+    """Use source line identity. Reject duplicate label rows rather than overwriting."""
+    base = root / "labels"
+    if not base.is_dir():
+        raise ValueError("Missing labels directory")
+    files = {Path(path).relative_to(root/"gather").as_posix(): fid for fid, path in c.execute(
+        "SELECT id,path FROM evidence_files WHERE investigation_id=?", (inv,))}
+    loaded = unmatched = missing_files = 0
+    digest = hashlib.sha256()
+    for path in sorted(base.rglob("*")):
+        if not path.is_file() or not path.stat().st_size:
+            continue
+        key = path.relative_to(base).as_posix()
+        if key not in files:
+            missing_files += 1
+            continue
+        digest.update(key.encode())
+        labels, seen = {}, set()
+        with path.open("rb") as stream:
+            for raw in stream:
+                digest.update(raw)
+                if not raw.strip():
+                    continue
+                record = json.loads(raw)
+                values, line = record["labels"], record["line"]
+                if (type(line) is not int or line <= 0 or line in seen or not isinstance(values, list)
+                        or any(not isinstance(v, str) or not v or "," in v for v in values)):
+                    raise ValueError("Invalid or duplicate AIT reference line")
+                seen.add(line)
+                if values:
+                    labels[line] = ",".join(sorted(set(values)))
+        rows = c.execute("SELECT id,source_line FROM events WHERE investigation_id=? AND evidence_file_id=?",
+                         (inv, files[key]))
+        with c:
+            c.executemany("INSERT INTO event_labels VALUES (?,?)",
+                          ((eid, labels.pop(line)) for eid, line in rows if line in labels))
+        loaded += c.execute("SELECT COUNT(*) FROM events e JOIN event_labels l ON e.id=l.event_id "
+                            "WHERE e.evidence_file_id=?", (files[key],)).fetchone()[0]
+        unmatched += len(labels)
+    if not loaded:
+        raise ValueError("No reference labels mapped to the imported logs")
+    return dict(mapped=loaded, unmapped_lines=unmatched, other_files=missing_files,
+                fingerprint=digest.hexdigest())
+
+
+def compare(c, inv, root, repeats):
+    result, runs = {}, {}
+
+    def blind_check(ids):
+        if c.execute("SELECT 1 FROM event_labels LIMIT 1").fetchone():
+            raise ValueError("Labels must be absent until both engines finish")
+        runs.update(ids)
+        sql = """SELECT event_a_id,event_b_id,category,score,time_diff_seconds,matched_json,reason
+                 FROM relationships WHERE run_id=? ORDER BY id"""
+        before, after = [map(tuple, c.execute(sql, (ids[key],))) for key in ("rc14", "candidate")]
+        if any(a != b for a, b in zip_longest(before, after)):
+            raise ValueError("Relationship output changed")
+        result["labels"] = attach_labels(c, inv, root)
+
+    result["comparison"] = measure(c, inv, repeats, on_predictions=blind_check)
+    start = perf_counter()
+    scores = []
+    for rid in runs.values():
+        report = incident_report(c, inv, rid)
+        for field in ("run", "version"):
+            report.pop(field)
+        scores.append(report)
+    if len(scores) != 2 or scores[0] != scores[1]:
+        raise ValueError("Incident scores changed")
+    result["incident"] = scores[0]
+    result["seconds_per_report"] = (perf_counter()-start)/2
+    return result
+
+
+def study(root, repeats, include_eve=False):
+    if repeats < 2:
+        raise ValueError("At least two alternating trials required")
+    with tempfile.TemporaryDirectory() as tmp, closing(db.connect(Path(tmp)/"evaluation.db")) as c:
+        db.init_db(c)
+        inv = db.get_or_create_investigation(c, "blind")
+        inputs = import_logs(c, inv, root, include_eve)
+        return dict(inputs=inputs, **compare(c, inv, root, repeats))
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("cases", nargs="+", type=Path)
+    parser.add_argument("--repeats", type=int, default=4)
+    parser.add_argument("--include-eve", action="store_true")
+    args = parser.parse_args()
+    for folder in args.cases:
+        print(json.dumps({folder.name: study(folder.resolve(), args.repeats, args.include_eve)}), flush=True)
