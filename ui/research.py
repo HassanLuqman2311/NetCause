@@ -22,6 +22,9 @@ def register(app):
         try:
             from core.series import sequences
             series = sequences(c, inv, rid) if request.args.get("series") == "1" else None
+            if series is not None:
+                from core.web_activity import membership
+                series.extend(membership(c, inv, rid))
             report = incident_report(c, inv, rid, series=series)
         except ValueError as exc:
             error = str(exc)

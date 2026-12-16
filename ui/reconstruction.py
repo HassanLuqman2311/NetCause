@@ -16,6 +16,26 @@ def register(app):
         return render_template("sessions.html", items=items[(page-1)*100:page*100],
                                page=page, total=len(items), truncated=truncated)
 
+    @app.get("/web-activity")
+    def web_activity():
+        from core.web_activity import saved, page
+        if g.inv_id is None:
+            return redirect(url_for("import_page"))
+        run = request.args.get("run", type=int)
+        anchor = request.args.get("anchor", type=int)
+        number = request.args.get("page", 1, type=int)
+        rows, selected = [], None
+        try:
+            if anchor is not None:
+                selected, rows = page(g.conn, g.inv_id, run, anchor, number)
+                groups = [selected]
+            else:
+                groups = [item for item, spans in saved(g.conn, g.inv_id, run)]
+        except ValueError:
+            abort(404)
+        return render_template("web_activity.html", run=run, groups=groups,
+                               selected=selected, rows=rows, number=number)
+
     @app.get("/packet-dns")
     def packet_dns():
         from core.packet_series import stored

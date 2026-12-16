@@ -14,11 +14,11 @@
 <p>Run {{ rid }} &middot; {{ report.version }} &middot; <a href="{{ url_for('incidents', inv=g.inv_name, run=rid, format='json', series=request.args.get('series')) }}">Full evaluation (JSON)</a></p>
 {% if report.reconstruction is defined %}
 {% set review = report.reconstruction %}
-<h2>Reconstructed DNS sequences</h2>
+<h2>Reconstructed DNS sequences and web groups</h2>
 <p>{{ review.complete }} of {{ report.eligible }} eligible episodes have every labelled event in one verified sequence. Direct links and consistent sequences account for {{ review.accounted }} of {{ report.eligible_events }} eligible events.</p>
-<p>{{ review.consistent }} consistent sequences · {{ review.conflicting }} conflicting · {{ review.unverified }} with missing or ambiguous labels. Membership does not imply payload delivery or additional direct links.</p>
+<p>{{ review.consistent }} consistent sequences · {{ review.conflicting }} conflicting · {{ review.unverified }} with missing or ambiguous labels · {{ review.excluded }} outside eligible episodes. Single-source activity may add coverage without a cross-source link. Membership does not imply payload delivery or additional direct links.</p>
 {% else %}
-<p><a href="{{ url_for('incidents', inv=g.inv_name, run=rid, series=1) }}">Evaluate full DNS sequences</a></p>
+<p><a href="{{ url_for('incidents', inv=g.inv_name, run=rid, series=1) }}">Evaluate full DNS sequences and web groups</a></p>
 {% endif %}
 {% if report.eligible %}
 <div class="stats">

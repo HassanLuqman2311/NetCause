@@ -15,7 +15,7 @@ def evaluate(rows, links, *, series=None):
     """Stream ordered labelled events and retain membership only for predicted endpoints."""
     edges = {tuple(sorted(pair)) for pair in links}
     wanted = {i for edge in edges for i in edge}
-    groups = [{row[1] for row in group} for group in series or ()]
+    groups = [group if isinstance(group, set) else {row[1] for row in group} for group in series or ()]
     for group in groups:
         wanted.update(group)
     members, current, episodes = {}, {}, []
@@ -75,8 +75,11 @@ def evaluate(rows, links, *, series=None):
             review["unverified"] += 1
             continue
         episode = members[next(iter(group))][0]
-        if not episode["possible"] or any(members[i][0] is not episode for i in group):
+        if any(members[i][0] is not episode for i in group):
             review["conflicting"] += 1
+            continue
+        if not episode["possible"]:
+            review["excluded"] += 1
             continue
         review["consistent"] += 1
         episode.setdefault("sequence", set()).update(group)
@@ -117,7 +120,7 @@ def evaluate(rows, links, *, series=None):
 
     if series is not None:
         result["reconstruction"] = {key: review[key] for key in
-                                    ("complete", "accounted", "consistent", "conflicting", "unverified")}
+                                    ("complete", "accounted", "consistent", "conflicting", "unverified", "excluded")}
     return result
 
 

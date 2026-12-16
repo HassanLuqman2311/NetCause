@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block body %}
+<h1>Web activity · Run {{ run }}</h1>
+<p><a href="{{ url_for('reconstruct', inv=inv, run=run) }}">Incident reconstruction</a></p>
+<p class="sub">Requests are grouped by recorder, site, client, user agent and time. A shared address or user agent can represent different users. Only explicitly linked groups have a saved cross-source association.</p>
+{% for item in groups %}
+<div class="card">
+<h2>{{ '{:,}'.format(item.count) }} request{{ 's' if item.count != 1 }}</h2>
+<p>File #{{ item.file }} · {{ item.start }} to {{ item.end }} UTC</p>
+{% if item.linked %}
+<p>{{ 'Client lookup and site resolution' if item.kind=='agent' else 'Server lookup matching a request parameter' }} ·
+<a href="{{ url_for('reconstruct', inv=inv, run=run, seed=item.request, second=item.query) }}">Inspect link to DNS event #{{ item.query }}</a></p>
+{% else %}<p>Web records only. No additional cross-source link claimed.</p>{% endif %}
+{% if not selected %}<a href="{{ url_for('web_activity',inv=inv,run=run,anchor=item.request) }}">Review requests</a>{% endif %}
+</div>
+{% else %}<p>No indexed groups for this run. Index the case with the web option and run an unrestricted five-minute correlation.</p>{% endfor %}
+{% if selected %}
+<table><thead><tr><th>Event</th><th>UTC</th><th>Source line</th><th>Method</th><th>Status</th></tr></thead>
+<tbody>{% for row in rows %}<tr><td><a href="{{ url_for('event_detail',inv=inv,run=run,event_id=row.id) }}">#{{ row.id }}</a></td>
+<td>{{ row.timestamp }}</td><td>{{ row.source_line }}</td><td>{{ row.method }}</td><td>{{ row.status }}</td></tr>{% endfor %}</tbody></table>
+<form class="filters">
+<input type="hidden" name="inv" value="{{ inv }}"><input type="hidden" name="run" value="{{ run }}"><input type="hidden" name="anchor" value="{{ selected.request }}">
+<label>Page <input name="page" type="number" min="1" max="{{ (selected.count+99)//100 }}" value="{{ number }}"> of {{ (selected.count+99)//100 }}</label><button>Go</button>
+</form>
+{% endif %}
+{% endblock %}

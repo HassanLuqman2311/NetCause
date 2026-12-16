@@ -14,6 +14,7 @@ from core.request_lookup import request_lookups
 from core.service_actions import service_pairs
 from core.ssh_context import annotate, unique_logins
 from core.transfers import index as transfer_index
+from core.web_activity import index as web_index
 from core.activity import activity_groups
 from core.activity_context import command_pairs
 from core.command_sessions import command_sessions
@@ -30,9 +31,9 @@ try:
 except ImportError:  # Existing offline installations can still open cases.
     decode_flow = json.loads
 
-WEIGHTS = {"ssh_login": 25, "dns_transfer": 15, "service_action": 25, "request_lookup": 15, "source_ip": 20, "username": 25, "vpn_tunnel_ip": 40, "flow_tuple": 40, "dns_answer_ip": 30, "web_dns_name": 20, "vpn_peer_ptr": 25, "vpn_dns_web": 15,
+WEIGHTS = {"web_activity": 15, "ssh_login": 25, "dns_transfer": 15, "service_action": 25, "request_lookup": 15, "source_ip": 20, "username": 25, "vpn_tunnel_ip": 40, "flow_tuple": 40, "dns_answer_ip": 30, "web_dns_name": 20, "vpn_peer_ptr": 25, "vpn_dns_web": 15,
            "request_series": 15, "command_context": 35, "resolved_series": 15, "confirmed_client": 15, "activity_chain": 15, "command_session": 20, "transport_session": 40}  # design weights
-FIELD_LABEL = {"ssh_login": "SSH host, account, process and peer", "dns_transfer": "sustained DNS activity and host service boundary",
+FIELD_LABEL = {"web_activity": "corroborated web and DNS activity", "ssh_login": "SSH host, account, process and peer", "dns_transfer": "sustained DNS activity and host service boundary",
                "service_action": "account, project and service operation",
                "request_lookup": "named request and witnessed resolver exchange",
                "activity_chain": "corroborated web and DNS activity",
@@ -55,6 +56,8 @@ ROLE = {"dns": "DNS client address", "apache": "HTTP client address", "suricata"
 CATEGORY_LABELS = {"direct_identifier": "Direct identifier match", "multi_field": "Multi-field correlation",
                    "single_field": "Single-field correlation", "temporal_association": "Temporal association"}
 SUPPORTS = {
+    "Web activity": ("a web request or series with supporting DNS evidence",
+                     "the person using the client, process identity or causation"),
     "SSH login": ("two recorders agree on an SSH login for this host, account, process and peer",
                   "the identity of the person using the account or subsequent activity"),
     "DNS transfer context": ("a persistent pattern of long DNS queries near a service boundary on the inventoried host",
@@ -103,6 +106,8 @@ def lane(ev):
 
 
 def basis_label(matched, a_src="", b_src=""):
+    if "web_activity" in matched:
+        return "Web activity"
     if "ssh_login" in matched:
         return "SSH login"
     if "dns_transfer" in matched:
@@ -353,6 +358,17 @@ def explain_full(rec, parts, score, dt):
             bits.append(f"request #{d['anchor']} names the domain. DNS questions {d['questions']} and supporting "
                         f"evidence (file, line) for the server {d['server']}, answer {d['answer']} and TLS "
                         f"observations {d['tls']} agree. Adjacent requests are activity context only")
+    if "web_activity" in matched:
+        item = matched["web_activity"]
+        if item["kind"] == "agent":
+            bits.append(f"the first of {item['count']} requests coincides with site resolution "
+                        f"(reply line {item['site_reply']}). This client also queried a name matching "
+                        "the product token and domain label in its user agent")
+        else:
+            bits.append(f"a parameter names the exact domain queried by the server in the same second "
+                        f"according to the host inventory dated {item['snapshot']}")
+        bits.append(f"DNS questions #{item['query']} and #{item['companion']} have forwarding and reply "
+                    f"records in file #{item['recorder']} at lines {item['forwards']} and {item['answers']}")
     if "ssh_login" in matched:
         bits.append("auth and audit have a unique successful SSH login for the same host, PID, "
                     "case-sensitive account and peer within two seconds")
@@ -1332,12 +1348,16 @@ def run_correlation(conn, investigation_id, window_seconds=300, start=None, end=
     update("Checking previous runs", 2)
     stamp = evidence_stamp(conn, investigation_id)
     use_index = (window_seconds == 300 and not (start or end or ips or sources) and per_type_cap
-                 and rules["activity_check"] and rules["precision_filter"] and rules["context_check"]
-                 and rules["weights"]["dns_transfer"])
+                 and rules["activity_check"] and rules["precision_filter"] and rules["context_check"])
+    use_web = use_index and rules["weights"]["web_activity"] and rules["name_check"]
+    web = web_index(conn, investigation_id, stamp) if use_web else None
+    use_index = use_index and rules["weights"]["dns_transfer"]
     transfer = transfer_index(conn, investigation_id, stamp) if use_index else None
     options = dict(version=VERSION, window_seconds=window_seconds, start=start, end=end, sources=sources,
                    ips=ips, per_type_cap=per_type_cap, fan_in_cap=fan_in_cap, max_relationships=max_relationships,
                    common_min_events=common_min_events, **rules)
+    if web:
+        options["web_activity_sha256"] = web[0]
     if transfer:
         options["inventory_sha256"] = transfer[0]
     reuse = reuse and bool(conn.execute("PRAGMA database_list").fetchone()[2])
@@ -1346,7 +1366,7 @@ def run_correlation(conn, investigation_id, window_seconds=300, start=None, end=
             signature TEXT PRIMARY KEY, run_id INTEGER NOT NULL REFERENCES correlation_runs(id) ON DELETE CASCADE,
             result TEXT NOT NULL)""")
         # Bump the version whenever a rule, score or explanation changes.
-        config = [18, transfer, rules, investigation_id, stamp, window_seconds, start, end, sorted(set(sources or [])),
+        config = [19, transfer, web, rules, investigation_id, stamp, window_seconds, start, end, sorted(set(sources or [])),
                   per_type_cap, max_relationships, sorted(set(ips or [])), fan_in_cap, common_min_events]
         signature = hashlib.sha256(json.dumps(config, sort_keys=True).encode()).hexdigest()
         if not fresh:
@@ -1387,8 +1407,10 @@ def run_correlation(conn, investigation_id, window_seconds=300, start=None, end=
         rels = correlate(events, window_seconds, per_type_cap, fan_in_cap=fan_in_cap, common_min_events=common_min_events,
                          stats=stats, progress=progress, dns_context=DNSContext(conn, investigation_id, end, sources, ips, start), **rules)
         del events
-    if transfer:
-        proofs = json.loads(transfer[1])
+    if transfer or web:
+        proofs = json.loads(transfer[1]) if transfer else []
+        if web:
+            proofs.extend(item for item in json.loads(web[1]) if "query" in item)
         pending = {p["query"] for p in proofs}
         existing = {(r["a_id"], r["b_id"]) for r in rels
                     if r["a_id"] in pending or r["b_id"] in pending}
@@ -1396,13 +1418,14 @@ def run_correlation(conn, investigation_id, window_seconds=300, start=None, end=
             endpoints = [dict(id=i, ts=datetime.fromisoformat(t).timestamp(), source_type=s)
                          for i, t, s in conn.execute("""SELECT id,timestamp,source_type FROM events
                          WHERE investigation_id=? AND id IN (?,?) ORDER BY timestamp,id""",
-                         (investigation_id, proof["query"], proof["service"]))]
+                         (investigation_id, proof["query"], proof.get("request") or proof.get("service")))]
             if len(endpoints) != 2:
                 raise ValueError("Missing indexed DNS activity evidence")
             a, b = endpoints
             if (a["id"], b["id"]) in existing:
                 continue
-            rec = dict(a=a, b=b, common=[], matched={"dns_transfer": proof})
+            field = "web_activity" if "request" in proof else "dns_transfer"
+            rec = dict(a=a, b=b, common=[], matched={field: proof})
             score, category, dt, parts = score_parts(rec, rules["weights"], rules["penalty"])
             if score >= rules["min_score"] and dt <= 30:
                 rels.append(dict(a_id=a["id"], b_id=b["id"], category=category, score=score,
@@ -1411,8 +1434,8 @@ def run_correlation(conn, investigation_id, window_seconds=300, start=None, end=
     update("Preparing relationships", 87)
     truncated = len(rels) > max_relationships
     if truncated:
-        # Preserve the RC15 selection when the output cap is already full.
-        rels.sort(key=lambda r: ("dns_transfer" in r["matched"], "request_lookup" in r["matched"], -r["score"], r["a_id"]))
+        # Retain older selections ahead of optional activity summaries.
+        rels.sort(key=lambda r: ("web_activity" in r["matched"], "dns_transfer" in r["matched"], "request_lookup" in r["matched"], -r["score"], r["a_id"]))
         del rels[max_relationships:]
     update("Saving relationships", 88)
     try:
@@ -1420,6 +1443,8 @@ def run_correlation(conn, investigation_id, window_seconds=300, start=None, end=
                            "events_in_scope, relationships) VALUES (?,?,?,?,?,?)",
                            (investigation_id, window_seconds, start, end, n, len(rels)))
         run_id = cur.lastrowid
+        if use_web and web != web_index(conn, investigation_id, stamp):
+            raise ValueError("Web activity inventory changed during correlation")
         if use_index and transfer != transfer_index(conn, investigation_id, stamp):
             raise ValueError("DNS activity inventory changed during correlation")
         if stamp != evidence_stamp(conn, investigation_id):

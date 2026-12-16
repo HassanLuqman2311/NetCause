@@ -145,6 +145,8 @@ def compare(c, inv, root, repeats):
         before = {r[:2]: r[2:] for r in c.execute(sql, (ids["rc18"],))}
         for row in c.execute(sql, (ids["candidate"],)):
             old = before.pop(row[:2], None)
+            if old is None and set(json.loads(row[5])) == {"web_activity"}:
+                continue
             if old != row[2:]:
                 raise ValueError("Relationship output changed")
         if before:
@@ -152,6 +154,8 @@ def compare(c, inv, root, repeats):
         from core.series import sequences
         started = perf_counter()
         groups.extend(sequences(c, inv, ids["candidate"]))
+        from core.web_activity import membership
+        groups.extend(membership(c, inv, ids["candidate"]))
         result["sequence_seconds"] = perf_counter()-started
         result["labels"] = attach_labels(c, inv, root)
 
@@ -168,7 +172,10 @@ def compare(c, inv, root, repeats):
             raise ValueError("Incident reference changed")
     result["baseline_incident"], result["incident"] = scores
     result["seconds_per_report"] = (perf_counter()-start)/2
-    result["reconstruction"] = incident_report(c, inv, runs["candidate"], series=groups)["reconstruction"]
+    expanded = incident_report(c, inv, runs["candidate"], series=groups)
+    result["reconstruction"] = expanded["reconstruction"]
+    result["expanded"] = [{k: entry[k] for k in ("family","events","covered","accounted","complete_sequence")}
+                          for entry in expanded["detail"] if entry["eligible"]]
     return result
 
 
@@ -193,6 +200,10 @@ def study(root, repeats, include_eve=False, *, audit_only=False, bare_schema=Fal
             start = perf_counter()
             activity = build(c, inv, inventory)
             activity["seconds"] = perf_counter()-start
+            from core.web_activity import build as web_index
+            start = perf_counter()
+            activity["web"] = web_index(c, inv, inventory)
+            activity["web"]["seconds"] = perf_counter()-start
         return dict(inputs=inputs, desktop_indexes=not bare_schema, index_seconds=setup, transfers=activity,
                     **compare(c, inv, root, repeats))
 
