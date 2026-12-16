@@ -136,7 +136,7 @@ def compare(c, inv, root, repeats):
         runs.update(ids)
         sql = """SELECT event_a_id,event_b_id,category,score,time_diff_seconds,matched_json,reason
                  FROM relationships WHERE run_id=? ORDER BY id"""
-        before, after = [map(tuple, c.execute(sql, (ids[key],))) for key in ("rc14", "candidate")]
+        before, after = [map(tuple, c.execute(sql, (ids[key],))) for key in ("rc15", "candidate")]
         if any(a != b for a, b in zip_longest(before, after)):
             raise ValueError("Relationship output changed")
         result["labels"] = attach_labels(c, inv, root)
