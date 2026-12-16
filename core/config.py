@@ -20,4 +20,4 @@ def database_path():
 SCOPE_LIMIT = max(1, int(os.getenv("NETCAUSE_SCOPE_LIMIT", "400000")))
 UPLOAD_MB = max(1, int(os.getenv("NETCAUSE_UPLOAD_MB", "1024")))
 CACHE_KB = max(1024, int(os.getenv("NETCAUSE_CACHE_KB", "65536")))
-VERSION = "0.12.0-rc19"
+VERSION = "0.12.0-rc20"

@@ -35,6 +35,13 @@ def _addr(raw):
 
 def _decode(buf, linktype):
     if linktype == 1:
+        # Plain Ethernet II carries the IP datagram at a fixed offset. Leave
+        # VLAN tags, encapsulation and unusual link headers to the full decoder.
+        kind = buf[12:14]
+        if kind == b"\x08\x00":
+            return dpkt.ip.IP(buf[14:])
+        if kind == b"\x86\xdd":
+            return dpkt.ip6.IP6(buf[14:])
         ip = dpkt.ethernet.Ethernet(buf).data
     elif linktype == 113:
         ip = dpkt.sll.SLL(buf).data
@@ -50,22 +57,38 @@ def _iso(ts):
 
 
 class _DNS(dpkt.dns.DNS):
-    """Read the envelope of type 25 replies without interpreting key material."""
+    """Recognize bounded KEY and private-use envelopes without interpreting their data."""
     class RR(dpkt.dns.DNS.RR):
         def unpack_rdata(self, buf, off):
-            if self.type == 25:
-                if len(self.rdata) != self.rlen or self.rlen < 4:
-                    raise dpkt.UnpackError("Incomplete type 25 record")
+            if self.type == 25 or 65280 <= self.type < 65535:
+                minimum = 4 if self.type == 25 else 1
+                if len(self.rdata) != self.rlen or self.rlen < minimum:
+                    raise dpkt.UnpackError("Incomplete opaque record")
+                if self.type != 25:
+                    # dpkt passes the original message to each RR decoder.
+                    # Private records are supported only as a single direct answer.
+                    if buf[4:8] != b"\x00\x01\x00\x01" or not buf[2] & 0x80:
+                        raise dpkt.UnpackError("Unexpected private record")
+                    _, offset = dpkt.dns.unpack_name(buf, 12)
+                    if int.from_bytes(buf[offset:offset+2], "big") != self.type:
+                        raise dpkt.UnpackError("Unrelated private record")
                 return
             super().unpack_rdata(buf, off)
 
 
 def _dns(data):
     record = _DNS(data)
-    if record.qr and any(rr.type == 25 for rr in record.an):
-        if (record.tc or record.rcode or len(record.qd) != 1 or record.qd[0].type != 25
-                or record.qd[0].cls != 1 or len(record.an) != 1 or record.an[0].cls != 1
-                or record.qd[0].name.casefold() != record.an[0].name.casefold()):
+    private = record.qd and 65280 <= record.qd[0].type < 65535
+    if private and (len(record.qd) != 1 or record.qd[0].cls != 1 or record.tc
+                    or record.opcode or record.rcode or len(record.an) != record.qr):
+        return None
+    if record.qr and (private or (record.an and record.an[0].type == 25)
+                      or (len(record.an) > 1 and any(rr.type == 25 for rr in record.an[1:]))):
+        if (record.tc or record.rcode or record.opcode or len(record.qd) != 1
+                or len(record.an) != 1 or record.qd[0].type != record.an[0].type
+                or record.qd[0].cls != 1 or record.an[0].cls != 1
+                or record.qd[0].name.casefold() != record.an[0].name.casefold()
+                or any(len(rr.rdata) != rr.rlen or rr.type >= 65280 for rr in record.ns + record.ar)):
             return None
     return record
 
@@ -76,13 +99,13 @@ class PcapParser(BaseParser):
     def parse_line(self, line, source_file, line_no):
         return None                                   # binary format: handled in parse_file
 
-    def _event(self, ts, etype, desc, src, dst, packet, slot, raw, extra, source_file):
+    def _event(self, ts, etype, desc, src, dst, packet, slot, raw, extra, source_file, stamp=None):
         extra = dict(extra, packet=packet, ts_epoch=repr(float(ts)))
         if "src_port" not in extra:
             p, sp, dp = self._ep
             extra.update(proto=p, src_port=sp, dst_port=dp)
         return NormalizedEvent(
-            timestamp=datetime.fromtimestamp(ts, timezone.utc), source_type=self.source_type, event_type=etype,
+            timestamp=stamp or datetime.fromtimestamp(ts, timezone.utc), source_type=self.source_type, event_type=etype,
             description=desc[:200], raw_evidence=raw, source_file=source_file, source_line=packet * 10 + slot,
             source_ip=src, destination_ip=dst, host=self.path_host, tz_assumed=False, extra=extra)
 
@@ -137,7 +160,11 @@ class PcapParser(BaseParser):
                         continue
                     length = len(buf)
                     self._ep = (proto, sport, dport)
-                    head = f"pcap packet #{packet} {_iso(ts)} {proto} {src}:{sport} > {dst}:{dport} len={length}"
+                    # Retain one UTC conversion for the event and its evidence text.
+                    if proto == "TCP" or (proto == "UDP" and 53 in (sport, dport) and tp.data):
+                        stamp = datetime.fromtimestamp(ts, timezone.utc)
+                        head = (f"pcap packet #{packet} {stamp.isoformat(timespec='microseconds')} "
+                                f"{proto} {src}:{sport} > {dst}:{dport} len={length}")
 
                     left, right = (src, sport), (dst, dport)
                     key = (proto, left, right) if left <= right else (proto, right, left)
@@ -178,7 +205,7 @@ class PcapParser(BaseParser):
                                 pending[pair] = (packet, src, sport, ts)
                                 self.stats["parsed"] += 1
                                 yield self._event(ts, "dns_query", f"DNS {qtype} query for {name}", src, dst, packet,
-                                                  SLOT_DNS, head, {"domain": name, "qtype": qtype, "dns_id": dns.id}, source_file)
+                                                  SLOT_DNS, head, {"domain": name, "qtype": qtype, "dns_id": dns.id}, source_file, stamp)
                             else:
                                 query = pending.pop(pair, None)
                                 paired = query and query[1:3] == (dst, dport) and 0 <= ts-query[3] <= 60
@@ -193,7 +220,7 @@ class PcapParser(BaseParser):
                                                   f"{', '.join(answers) or 'no address'}", src, dst, packet, SLOT_DNS, head,
                                                   {"domain": name, "qtype": qtype, "answers": answers, "rcode": dns.rcode,
                                                    "dns_id": dns.id, "candidate_query_packet": query[0] if paired else None},
-                                                  source_file)
+                                                  source_file, stamp)
                     if proto != "TCP":
                         continue
                     direction = (src, sport, dst, dport)
