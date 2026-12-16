@@ -11,7 +11,8 @@ import tempfile
 from time import perf_counter
 
 from core.importer import import_evidence_file
-from core.incidents import incident_report
+from core.incidents import FAMILIES, WINDOW, incident_report
+from tools.full_reference import score
 from database import db
 from tools.case_comparison import measure
 
@@ -58,6 +59,7 @@ def attach_labels(c, inv, root):
     files = {Path(path).relative_to(root/"gather").as_posix(): fid for fid, path in c.execute(
         "SELECT id,path FROM evidence_files WHERE investigation_id=?", (inv,))}
     loaded = unmatched = missing_files = 0
+    unmapped = Counter()
     digest = hashlib.sha256()
     for path in sorted(base.rglob("*")):
         if not path.is_file() or not path.stat().st_size:
@@ -89,10 +91,39 @@ def attach_labels(c, inv, root):
         loaded += c.execute("SELECT COUNT(*) FROM events e JOIN event_labels l ON e.id=l.event_id "
                             "WHERE e.evidence_file_id=?", (files[key],)).fetchone()[0]
         unmatched += len(labels)
+        if labels:
+            unmapped[source(key) or 'other'] += len(labels)
     if not loaded:
         raise ValueError("No reference labels mapped to the imported logs")
     return dict(mapped=loaded, unmapped_lines=unmatched, other_files=missing_files,
-                fingerprint=digest.hexdigest())
+                unmapped_by_source=dict(unmapped), fingerprint=digest.hexdigest())
+
+
+def audit_reference(c, inv):
+    """Describe the original nearest-successor reference without using predictions."""
+    family, categories, targets = {}, Counter(), Counter()
+
+    def annotated_rows():
+        for row in c.execute("""SELECT e.id,e.timestamp,e.source_type,l.labels FROM events e
+                JOIN event_labels l ON l.event_id=e.id WHERE e.investigation_id=?
+                ORDER BY e.timestamp DESC,e.id DESC""", (inv,)):
+            specific = FAMILIES.intersection(row[3].split(","))
+            family[row[0]] = next(iter(specific)) if len(specific) == 1 else None
+            yield row
+
+    def classify(a, b):
+        if not family[a] or not family[b]:
+            categories["unresolved"] += 1
+        elif family[a] != family[b]:
+            categories["different_activity"] += 1
+            targets[b] += 1
+        else:
+            categories["same_activity"] += 1
+
+    result = score(annotated_rows(), [], WINDOW, on_pair=classify)
+    return dict(labelled=result["labelled"], reference_targets=result["reference_targets"],
+                expected=sum(categories.values()), categories=dict(categories),
+                largest_different_activity_target=max(targets.values(), default=0))
 
 
 def compare(c, inv, root, repeats):
@@ -124,13 +155,16 @@ def compare(c, inv, root, repeats):
     return result
 
 
-def study(root, repeats, include_eve=False):
+def study(root, repeats, include_eve=False, *, audit_only=False):
     if repeats < 2:
         raise ValueError("At least two alternating trials required")
     with tempfile.TemporaryDirectory() as tmp, closing(db.connect(Path(tmp)/"evaluation.db")) as c:
         db.init_db(c)
         inv = db.get_or_create_investigation(c, "blind")
         inputs = import_logs(c, inv, root, include_eve)
+        if audit_only:
+            labels = attach_labels(c, inv, root)
+            return dict(inputs=inputs, labels=labels, reference=audit_reference(c, inv))
         return dict(inputs=inputs, **compare(c, inv, root, repeats))
 
 
@@ -139,6 +173,9 @@ if __name__ == "__main__":
     parser.add_argument("cases", nargs="+", type=Path)
     parser.add_argument("--repeats", type=int, default=4)
     parser.add_argument("--include-eve", action="store_true")
+    parser.add_argument("--audit-only", action="store_true",
+                        help="Audit label overlap on a separate import without making predictions")
     args = parser.parse_args()
     for folder in args.cases:
-        print(json.dumps({folder.name: study(folder.resolve(), args.repeats, args.include_eve)}), flush=True)
+        print(json.dumps({folder.name: study(folder.resolve(), args.repeats, args.include_eve,
+                                             audit_only=args.audit_only)}), flush=True)

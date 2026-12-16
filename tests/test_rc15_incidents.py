@@ -78,6 +78,43 @@ def test_labels_loaded_only_after_both_engines(build_db, tmp_path, monkeypatch):
     assert len(calls) == 8
     assert result["labels"]["mapped"] == 2
     assert result["incident"]["hit"] == 1
+    assert incident_study.audit_reference(c, inv)["categories"] == {"same_activity": 1}
+    c.execute("UPDATE event_labels SET labels='stage,dirb' WHERE event_id=1")
+    c.execute("UPDATE event_labels SET labels='stage,wpscan' WHERE event_id=2")
+    result = incident_study.audit_reference(c, inv)
+    assert result["categories"] == {"different_activity": 1}
+    assert result["expected"] == result["largest_different_activity_target"] == 1
+    c.execute("UPDATE event_labels SET labels='stage' WHERE event_id=2")
+    assert incident_study.audit_reference(c, inv)["categories"] == {"unresolved": 1}
     (folder/"test.log").write_text('{"line":1,"labels":[]}\n{"line":1,"labels":["dirb"]}')
     with pytest.raises(ValueError, match="duplicate"):
         incident_study.attach_labels(c, inv, tmp_path)
+
+
+def test_separate_reference_import_checks_file_and_line_identity(tmp_path):
+    for path, text in [
+        ("dnsmasq.log", "Jan 14 08:16:58 dnsmasq[1]: query[A] example.test from 192.0.2.1"),
+        ("apache2/access.log", '192.0.2.1 - - [14/Jan/2022:08:16:58 +0000] "GET / HTTP/1.1" 200 1'),
+    ]:
+        for folder, contents in [
+            ("gather", text+"\nignored"),
+            ("labels", '{"line":1,"labels":["dirb"]}\n{"line":2,"labels":["dirb"]}'),
+        ]:
+            file = tmp_path/folder/"server"/"logs"/path
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_text(contents)
+    audit = incident_study.study(tmp_path, 2, audit_only=True)
+    assert audit["labels"]["mapped"] == audit["labels"]["unmapped_lines"] == 2
+    assert audit["labels"]["unmapped_by_source"] == dict(apache=1, dns=1)
+    assert audit["reference"]["categories"] == {"same_activity": 1}
+
+
+def test_blind_comparison_rejects_changed_explanation(build_db, tmp_path, monkeypatch):
+    c, inv = build_db([(at(t), src, "record", "a", None, {}) for t, src in enumerate(("dns", "apache"))])
+    def changed(c, inv, repeats, on_predictions):
+        ids = {v: run_correlation(c, inv, fresh=True)["run_id"] for v in ("rc14", "candidate")}
+        c.execute("UPDATE relationships SET reason='different' WHERE run_id=?", (ids["candidate"],))
+        on_predictions(ids)
+    monkeypatch.setattr(incident_study, "measure", changed)
+    with pytest.raises(ValueError, match="output changed"):
+        incident_study.compare(c, inv, tmp_path, 2)
