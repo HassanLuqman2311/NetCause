@@ -1,4 +1,4 @@
-# NetCause · 0.12.0-rc19
+# NetCause · 0.12.0-rc20
 
 NetCause is a local investigation and research dashboard for Windows. It links observations from logs and packet captures, shows where evidence is missing and records the assumptions behind candidate event sequences. A link is an association. No score establishes identity, intent or causation.
 
@@ -59,7 +59,7 @@ In **Incident reconstruction**, choose a run and an event ID. Select **Review al
 
 For an indexed DNS association, select **Inspect the full sequence** to replay the qualifying query series and both service boundaries against the stored observations. Old RC17 associations can be reviewed when the current inventory and evidence still match. In **Incident coverage**, select **Evaluate full DNS sequences and web groups** to compare those memberships with AIT labels. Coverage of a sequence is a separate measure from the number of direct correlations.
 
-For captures without audit or inventory evidence, select **Review DNS traffic in packet captures**. Choose one file to inspect up to 100,000 packets. This optional check requires matching UDP responses and displays aggregate activity with links to the first and last query. It has no effect on correlation scores. Neither a match nor a lack of matches establishes whether data was transferred.
+For captures without audit or inventory evidence, select **Review DNS traffic in packet captures**. Choose one file to inspect up to 100,000 packets. Reimport older captures into a separate case for RC20 to parse previously unsupported private-use DNS replies. Their data stays opaque. This optional check requires matching UDP responses and displays aggregate activity with links to the first and last query. It has no effect on correlation scores. Neither a match nor a lack of matches establishes whether data was transferred.
 
 ### Reviewing indexed web activity
 
@@ -70,6 +70,12 @@ With the application idle, index a case using its matching inventory folder or Z
 ```
 
 Run an unrestricted 300-second correlation. Open **Incident reconstruction** to review web groups and inspect up to 100 requests per page. The index groups high-volume request bursts from the same client with matching user agents and sites. It adds a DNS link only with independent supporting observations. One address or agent may represent several people. Rebuild after importing evidence or changing inventories. Older runs need a matching index for replay. Set `{"weights":{"web_activity":0}}` to disable the index for a run.
+
+RC20 can also connect failed web service checks to a reciprocal DNS exchange when a preceding reverse lookup identifies the inventoried web server. Rebuild the web index for older cases to enable this rule. The web review lists separate client activity during large bursts as context only.
+
+### Reviewing Windows sessions
+
+Open **VPN and host sessions** to inspect Windows logons and logoffs. RC20 checks domain and logon type on newly imported Security records. A unique pair with matching host, account and session ID can be grouped even when records with the same timestamp were written in reverse order. A **possible end** requires an isolated network logon and a logoff missing its identifier in the same file, host, domain, account and timestamp. This provisional grouping adds no saved relationship. A shared account cannot establish individual identity.
 
 ### Reviewing shared SSH accounts
 
@@ -98,6 +104,7 @@ In **Hypotheses**, open **Evaluate incident coverage against AIT labels** for a 
 
 On **Incident reconstruction**, use **Review requests with corroborated DNS lookups** to see the paired event IDs and supporting file and line references for a run. This check requires an unfiltered run, two DNS recorders and a prior address for the web host. The evidence supports concurrent activity. It cannot establish which process initiated a lookup.
 
+- [RC20 DNS formats, independent Windows sessions and incident evidence](docs/validation-rc20.md)
 - [RC19 web reconstruction, DNS recall and incomplete SSH evidence](docs/validation-rc19.md)
 - [RC18 incident timelines, shared SSH accounts and independent DNS validation](docs/validation-rc18.md)
 - [RC17 shared accounts, possible DNS transfers and transaction validation](docs/validation-rc17.md)

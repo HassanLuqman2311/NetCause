@@ -38,3 +38,23 @@ def test_reverse_order_only_on_verified_unique_ties(build_db):
     c.execute("UPDATE events SET extra_json=json_set(extra_json,'$.session_id','0x987')")
     # With duplicate IDs the first logout cannot be consumed retroactively.
     assert sessions(c, inv)[0][0]["state"] == "missing start"
+
+
+def test_masked_session_reference_is_external_to_predictions(tmp_path, monkeypatch):
+    import json
+    from tools import windows_session_study as study
+
+    monkeypatch.setattr(study, "frozen", lambda name: study.sessions)
+    path = tmp_path/"boundaries.jsonl"
+    events = [dict(Time=1, EventID=code, LogHost=host, UserName="shared",
+                   DomainName="Org", LogonType=3, LogonID="0x999")
+              for host in ("first", "second") for code in (4624,4634)]
+    # Change the hidden answer while keeping all visible fields identical.
+    for ident, hits, wrong in [("0x999",2,0), ("0x123",1,1)]:
+        events[-1]["LogonID"] = ident
+        path.write_text("".join(json.dumps(row)+"\n" for row in events))
+        result = study.study(path, limit=4)
+        assert result["multi_host_accounts"] == 1
+        assert result["masked"]["candidate"]["predicted"] == 2
+        assert result["masked"]["candidate"]["hits"] == hits
+        assert result["masked"]["candidate"]["wrong"] == wrong
