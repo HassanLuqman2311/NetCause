@@ -12,6 +12,7 @@ from core.batch_gc import batch_indexes
 from core.dns_context import DNSContext
 from core.request_lookup import request_lookups
 from core.service_actions import service_pairs
+from core.ssh_context import annotate, unique_logins
 from core.transfers import index as transfer_index
 from core.activity import activity_groups
 from core.activity_context import command_pairs
@@ -29,9 +30,9 @@ try:
 except ImportError:  # Existing offline installations can still open cases.
     decode_flow = json.loads
 
-WEIGHTS = {"dns_transfer": 15, "service_action": 25, "request_lookup": 15, "source_ip": 20, "username": 25, "vpn_tunnel_ip": 40, "flow_tuple": 40, "dns_answer_ip": 30, "web_dns_name": 20, "vpn_peer_ptr": 25, "vpn_dns_web": 15,
+WEIGHTS = {"ssh_login": 25, "dns_transfer": 15, "service_action": 25, "request_lookup": 15, "source_ip": 20, "username": 25, "vpn_tunnel_ip": 40, "flow_tuple": 40, "dns_answer_ip": 30, "web_dns_name": 20, "vpn_peer_ptr": 25, "vpn_dns_web": 15,
            "request_series": 15, "command_context": 35, "resolved_series": 15, "confirmed_client": 15, "activity_chain": 15, "command_session": 20, "transport_session": 40}  # design weights
-FIELD_LABEL = {"dns_transfer": "sustained DNS activity and host service boundary",
+FIELD_LABEL = {"ssh_login": "SSH host, account, process and peer", "dns_transfer": "sustained DNS activity and host service boundary",
                "service_action": "account, project and service operation",
                "request_lookup": "named request and witnessed resolver exchange",
                "activity_chain": "corroborated web and DNS activity",
@@ -54,6 +55,8 @@ ROLE = {"dns": "DNS client address", "apache": "HTTP client address", "suricata"
 CATEGORY_LABELS = {"direct_identifier": "Direct identifier match", "multi_field": "Multi-field correlation",
                    "single_field": "Single-field correlation", "temporal_association": "Temporal association"}
 SUPPORTS = {
+    "SSH login": ("two recorders agree on an SSH login for this host, account, process and peer",
+                  "the identity of the person using the account or subsequent activity"),
     "DNS transfer context": ("a persistent pattern of long DNS queries near a service boundary on the inventoried host",
                              "payload contents, actual data transfer, process identity or causation"),
     "Service lifecycle": ("an accepted API operation and a compatible worker sequence for the same account and project",
@@ -100,6 +103,8 @@ def lane(ev):
 
 
 def basis_label(matched, a_src="", b_src=""):
+    if "ssh_login" in matched:
+        return "SSH login"
     if "dns_transfer" in matched:
         return "DNS transfer context"
     if "service_action" in matched:
@@ -191,6 +196,7 @@ def load_scope(conn, investigation_id, start=None, end=None, sources=None, ips=N
     last_time = None
     sensor_only = sensors and not zeek
     host_names = {}
+    logins = {}
     for count, r in enumerate(rows, 1):
         if progress and count % 4096 == 1:
             index = count - 1
@@ -223,6 +229,8 @@ def load_scope(conn, investigation_id, start=None, end=None, sources=None, ips=N
             last_time = timestamp
         ev = {"id": eid, "ts": seconds, "source_type": source,
               "event_type": kind, "source_ip": ip, "dst": dst, "username": user}
+        if user and ip and kind == "login_success" and source in ("auth", "audit") and context_check:
+            logins[eid] = ev
         if ips and kind == "vpn_address_assigned" and source == "vpn":
             ev["peer_stops"] = boundaries.get((user, ip), ())
         if not compact or kind == "vpn_address_assigned" or (raw and source in ("nova-api", "nova-compute")):
@@ -270,6 +278,8 @@ def load_scope(conn, investigation_id, start=None, end=None, sources=None, ips=N
         out.append(ev)
     if pending:
         out[-1]["folded"] = pending
+    if logins:
+        annotate(conn, investigation_id, logins)
     if scope_stats is not None:
         scope_stats.update(total=count, folded_ips=folded_ips)
     return out
@@ -343,6 +353,9 @@ def explain_full(rec, parts, score, dt):
             bits.append(f"request #{d['anchor']} names the domain. DNS questions {d['questions']} and supporting "
                         f"evidence (file, line) for the server {d['server']}, answer {d['answer']} and TLS "
                         f"observations {d['tls']} agree. Adjacent requests are activity context only")
+    if "ssh_login" in matched:
+        bits.append("auth and audit have a unique successful SSH login for the same host, PID, "
+                    "case-sensitive account and peer within two seconds")
     if "dns_transfer" in matched:
         proof = matched["dns_transfer"]
         bits.append(f"{proof['count']} DNS queries from event #{proof['first']} to #{proof['last']} "
@@ -861,6 +874,7 @@ def correlate(events, window_seconds=300, per_type_cap=1, tunnel_window_seconds=
     anchors = []
     commands = []
     cloud_users = set()
+    ssh = []
     for i, ev in enumerate(events):
         if i % 4096 == 0:
             update("Indexing identifiers", 35 + 10 * i / len(events))
@@ -885,6 +899,8 @@ def correlate(events, window_seconds=300, per_type_cap=1, tunnel_window_seconds=
             user = ev["username"].lower()
             if user not in IGNORE_USERS:
                 by_user[user].append(ev)
+                if ev.get("ssh") and ip and ip not in IGNORE_IPS:
+                    ssh.append(ev)
                 if ev["source_type"] in ("nova-api", "nova-compute") and ev.get("extra_json"):
                     cloud_users.add(user)
         if ev.get("key"):
@@ -1061,6 +1077,18 @@ def correlate(events, window_seconds=300, per_type_cap=1, tunnel_window_seconds=
                     break
                 pairs.setdefault((a["id"], b["id"]), {"a": a, "b": b, "matched": {}, "common": []})
         del by_source, anchors
+
+    if ssh and check and session_check and weights["username"] and weights.get("ssh_login") and per_type_cap:
+        scoped = {e["id"] for e in ssh}
+        accepted = {}
+        for a, b in unique_logins(ssh, window_seconds):
+            accepted[a["id"], b["id"]] = a, b
+        for key in list(pairs):
+            if key[0] in scoped and key[1] in scoped and key not in accepted:
+                del pairs[key]
+                filtered += 1
+        for a, b in accepted.values():
+            add(a, b, "ssh_login", True)
 
     update("Filtering repeated matches", 72)
     if fan_in_cap:
@@ -1318,7 +1346,7 @@ def run_correlation(conn, investigation_id, window_seconds=300, start=None, end=
             signature TEXT PRIMARY KEY, run_id INTEGER NOT NULL REFERENCES correlation_runs(id) ON DELETE CASCADE,
             result TEXT NOT NULL)""")
         # Bump the version whenever a rule, score or explanation changes.
-        config = [17, transfer, rules, investigation_id, stamp, window_seconds, start, end, sorted(set(sources or [])),
+        config = [18, transfer, rules, investigation_id, stamp, window_seconds, start, end, sorted(set(sources or [])),
                   per_type_cap, max_relationships, sorted(set(ips or [])), fan_in_cap, common_min_events]
         signature = hashlib.sha256(json.dumps(config, sort_keys=True).encode()).hexdigest()
         if not fresh:
