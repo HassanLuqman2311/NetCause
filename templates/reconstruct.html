@@ -16,6 +16,19 @@
 {% for r in [trace.run,comparison] if r %}<tr><td>{{ r.id }}</td><td>{{ r.window_seconds }}s</td><td>{{ r.remaining }} / {{ r.relationships }}</td>
 <td>{% for key,n in r.categories.items() %}{{ key|replace('_',' ') }} · {{ n }}<br>{% endfor %}</td>
 <td>{{ r.summary.suppressed_fan_in if r.summary else 'Unknown' }}</td><td>{{ r.summary.get('precision_filtered','Unknown') if r.summary else 'Unknown' }}</td><td>{{ r.seconds|string ~ 's' if r.options else 'Unknown' }}</td></tr>{% endfor %}</table>
+{% if lookups is none %}
+<p><a href="{{ url_for('reconstruct', inv=inv, run=trace.run.id, lookups=1) }}">Review requests with corroborated DNS lookups</a></p>
+{% else %}
+<h2>Requests with corroborated DNS lookups</h2>
+<p class="sub">All saved matches for run {{ trace.run.id }} before trace filters. Equal timestamps do not establish order. Each DNS event represents a pair of address questions.</p>
+{% if lookups|length > 100 %}<p>Showing the first 100 matches.</p>{% endif %}
+{% for item in lookups[:100] %}
+<div class="card">
+<a href="{{ url_for('event_detail', inv=inv, run=trace.run.id, event_id=item.event_a_id) }}">Event #{{ item.event_a_id }}</a>
+and <a href="{{ url_for('event_detail', inv=inv, run=trace.run.id, event_id=item.event_b_id) }}">event #{{ item.event_b_id }}</a>
+<p>{{ item.reason }}</p></div>
+{% else %}<p>No corroborated request lookups in this run.</p>{% endfor %}
+{% endif %}
 {% for r in [trace.run,comparison] if r and r.summary and r.summary.get('activities') %}
 <details><summary>Run {{ r.id }} · DNS and web activity</summary>
 <p>These observations support a possible activity sequence. They cannot establish a shared session or causation. Score filters apply to individual relationships.</p>

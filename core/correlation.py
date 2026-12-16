@@ -10,6 +10,7 @@ from core.transport_sessions import transport_sessions
 from core.support import stamp as support_stamp
 from core.batch_gc import batch_indexes
 from core.dns_context import DNSContext
+from core.request_lookup import request_lookups
 from core.activity import activity_groups
 from core.activity_context import command_pairs
 from core.command_sessions import command_sessions
@@ -26,9 +27,10 @@ try:
 except ImportError:  # Existing offline installations can still open cases.
     decode_flow = json.loads
 
-WEIGHTS = {"source_ip": 20, "username": 25, "vpn_tunnel_ip": 40, "flow_tuple": 40, "dns_answer_ip": 30, "web_dns_name": 20, "vpn_peer_ptr": 25, "vpn_dns_web": 15,
+WEIGHTS = {"request_lookup": 15, "source_ip": 20, "username": 25, "vpn_tunnel_ip": 40, "flow_tuple": 40, "dns_answer_ip": 30, "web_dns_name": 20, "vpn_peer_ptr": 25, "vpn_dns_web": 15,
            "request_series": 15, "command_context": 35, "resolved_series": 15, "confirmed_client": 15, "activity_chain": 15, "command_session": 20, "transport_session": 40}  # design weights
-FIELD_LABEL = {"activity_chain": "corroborated web and DNS activity",
+FIELD_LABEL = {"request_lookup": "named request and witnessed resolver exchange",
+               "activity_chain": "corroborated web and DNS activity",
                "command_session": "corroborated terminal session",
                "transport_session": "unique transport interval across logs",
                "confirmed_client": "forward-confirmed client lookup",
@@ -48,6 +50,8 @@ ROLE = {"dns": "DNS client address", "apache": "HTTP client address", "suricata"
 CATEGORY_LABELS = {"direct_identifier": "Direct identifier match", "multi_field": "Multi-field correlation",
                    "single_field": "Single-field correlation", "temporal_association": "Temporal association"}
 SUPPORTS = {
+    "Request lookup": ("a parameter and two simultaneous resolver observations naming the same domain",
+                       "request order, authenticated identity or which process initiated the lookup"),
     "Activity chain": ("consistent traffic and DNS records in a bounded activity window",
                        "identity, a shared connection or which request caused a lookup"),
     "Command session": ("matching terminal and account session records surround a verified command",
@@ -88,6 +92,8 @@ def lane(ev):
 
 
 def basis_label(matched, a_src="", b_src=""):
+    if "request_lookup" in matched:
+        return "Request lookup"
     if "activity_chain" in matched:
         return "Activity chain"
     if "command_session" in matched:
@@ -319,6 +325,13 @@ def explain_full(rec, parts, score, dt):
             bits.append(f"request #{d['anchor']} names the domain. DNS questions {d['questions']} and supporting "
                         f"evidence (file, line) for the server {d['server']}, answer {d['answer']} and TLS "
                         f"observations {d['tls']} agree. Adjacent requests are activity context only")
+    if "request_lookup" in matched:
+        bits.append(f"a request named {matched['request_lookup']} at the same time as matching DNS exchanges")
+        if "lookup" in rec:
+            proof = rec["lookup"]
+            bits.append(f"earlier server answer (file, line) {proof['server']}, DNS events {proof['questions']} "
+                        f"and exchanges (file, forwarding lines, answer line) {proof['exchanges']} agree. "
+                        "The first query represents its A and AAAA group")
     if "activity_chain" in matched:
         bits.append(f"the web server resolved its own name {matched['activity_chain']} near two matching requests")
         if "chain" in rec:
@@ -708,6 +721,39 @@ def correlate(events, window_seconds=300, per_type_cap=1, tunnel_window_seconds=
         early_cap = field == "source_ip" and fan_in_cap > 0 and len(members) > 1000
         # Keep one overflow witness so a large group cannot look like a small tie.
         heap_limit = max(fan_in_cap, tie_limit+1)
+        # On a plain web/DNS address, a consecutive run of records has exactly
+        # one possible next opposite-lane event. Apply the identical heap limit
+        # before building dictionaries, retaining earlier IDs at a tied cutoff.
+        if (early_cap and per_type_cap == 1 and by_type.keys() == {"apache", "dns"}
+                and value not in peer_ips and value not in keyed_ips
+                and not {"dns_query", "http_request"}.intersection(anchor_types)
+                and all(not e["username"] and e["event_type"] in ("dns_query", "http_request")
+                        and not e.get("answers") for e in members)):
+            start = 0
+            for end, target in enumerate(members):
+                if end % 4096 == 0:
+                    update("Matching identifiers", 45 + 20 * (processed+end) / membership_count)
+                if target["source_type"] == members[start]["source_type"]:
+                    continue
+                while start < end and target["ts"] - members[start]["ts"] > window_seconds:
+                    start += 1
+                if end > start:
+                    group = members[start:end]
+                    suppressed += sum(e.get("folded", 0) for e in group)
+                    if len(group) > heap_limit:
+                        suppressed += len(group) - heap_limit
+                        cut = len(group) - heap_limit
+                        if group[cut-1]["ts"] == group[cut]["ts"]:
+                            keep = sorted(group, key=lambda e: (-e["ts"], e["id"]))[:heap_limit]
+                            ids = {e["id"] for e in keep}
+                            group = [e for e in group if e["id"] in ids]
+                        else:
+                            group = group[cut:]
+                    for source in group:
+                        add(source, target, field, value, common)
+                start = end
+            processed += len(members)
+            return
         nearest = {}
         check_export = observations and field == "source_ip" and value in flow_ips
         for ev in members:
@@ -719,8 +765,10 @@ def correlate(events, window_seconds=300, per_type_cap=1, tunnel_window_seconds=
             for t, lst in by_type.items():
                 if t == la:
                     continue
-                w = min(window_seconds, pcap_host_window) if (field == "source_ip" and t.startswith("pcap:") and la.startswith("pcap:")) else window_seconds
                 pos = positions[t]
+                if pos == len(lst) or lst[pos]["ts"] - ev["ts"] > window_seconds:
+                    continue
+                w = min(window_seconds, pcap_host_window) if (field == "source_ip" and t.startswith("pcap:") and la.startswith("pcap:")) else window_seconds
                 for cand in lst[pos:pos + per_type_cap]:
                     if cand["ts"] - ev["ts"] > w:
                         break
@@ -779,6 +827,13 @@ def correlate(events, window_seconds=300, per_type_cap=1, tunnel_window_seconds=
         ip = ev["source_ip"]
         if anchor_cap and anchor_types and ev["event_type"] in anchor_types:
             anchors.append(i)
+        # Plain requests and questions only participate in the address
+        # index. Keep anchor selection above and all richer records below.
+        if (ev["event_type"] in ("dns_query", "http_request") and not ev["username"]
+                and not ev.get("dst") and not ev.get("key")):
+            if ip and ip not in IGNORE_IPS:
+                by_ip[ip].append(ev)
+            continue
         if ev["event_type"] == "flow":
             flow_ips.add(ip)
         elif (ev["event_type"] in ("audit_user_cmd", "sudo_command") and len(commands) <= 4096
@@ -929,8 +984,15 @@ def correlate(events, window_seconds=300, per_type_cap=1, tunnel_window_seconds=
         # Look up the next few events per source instead of scanning every
         # same-source event in a dense window. Preserve original insertion order.
         by_source = defaultdict(list)
-        for i in range(anchors[0], len(events)):
-            by_source[events[i]["source_type"]].append(i)
+        # Index only the union of the anchors' actual time windows. Keep
+        # subtraction as in the candidate test, including fractional boundaries.
+        stop = anchors[0]
+        for anchor in anchors:
+            stamp = events[anchor]["ts"]
+            stop = max(stop, anchor)
+            while stop < len(events) and events[stop]["ts"] - stamp <= anchor_window:
+                by_source[events[stop]["source_type"]].append(stop)
+                stop += 1
         for n, i in enumerate(anchors):
             if n % 1024 == 0:
                 update("Checking timing", 70 + 2 * n / len(anchors))
@@ -1054,6 +1116,13 @@ def correlate(events, window_seconds=300, per_type_cap=1, tunnel_window_seconds=
                         pairs[key]["chain"] = proof
                 if stats is not None:
                     stats["activities"].append(detail)
+    if (names and activity_check and resolution_check and chain_check and weights.get("request_lookup")
+            and not names.start and not names.end and not names.clients and not getattr(names, "restricted", False)):
+        for a, b, domain, proof in request_lookups(names, events, window_seconds):
+            key = a["id"], b["id"]
+            if key not in pairs:
+                add(a, b, "request_lookup", domain)
+                pairs[key]["lookup"] = proof
     del by_ip, assignments
     results = []
     peer_scores = {}
@@ -1183,7 +1252,7 @@ def run_correlation(conn, investigation_id, window_seconds=300, start=None, end=
             signature TEXT PRIMARY KEY, run_id INTEGER NOT NULL REFERENCES correlation_runs(id) ON DELETE CASCADE,
             result TEXT NOT NULL)""")
         # Bump the version whenever a rule, score or explanation changes.
-        config = [14, rules, investigation_id, stamp, window_seconds, start, end, sorted(set(sources or [])),
+        config = [16, rules, investigation_id, stamp, window_seconds, start, end, sorted(set(sources or [])),
                   per_type_cap, max_relationships, sorted(set(ips or [])), fan_in_cap, common_min_events]
         signature = hashlib.sha256(json.dumps(config, sort_keys=True).encode()).hexdigest()
         if not fresh:
@@ -1227,7 +1296,8 @@ def run_correlation(conn, investigation_id, window_seconds=300, start=None, end=
     update("Preparing relationships", 87)
     truncated = len(rels) > max_relationships
     if truncated:
-        rels.sort(key=lambda r: (-r["score"], r["a_id"]))
+        # Preserve the RC15 selection when the output cap is already full.
+        rels.sort(key=lambda r: ("request_lookup" in r["matched"], -r["score"], r["a_id"]))
         del rels[max_relationships:]
     update("Saving relationships", 88)
     try:

@@ -3,7 +3,6 @@ import argparse
 from collections import Counter
 from contextlib import closing
 import hashlib
-from itertools import zip_longest
 import json
 from pathlib import Path
 import re
@@ -143,9 +142,15 @@ def compare(c, inv, root, repeats):
         runs.update(ids)
         sql = """SELECT event_a_id,event_b_id,category,score,time_diff_seconds,matched_json,reason
                  FROM relationships WHERE run_id=? ORDER BY id"""
-        before, after = [map(tuple, c.execute(sql, (ids[key],))) for key in ("rc15", "candidate")]
-        if any(a != b for a, b in zip_longest(before, after)):
-            raise ValueError("Relationship output changed")
+        before = {r[:2]: r[2:] for r in c.execute(sql, (ids["rc15"],))}
+        for row in c.execute(sql, (ids["candidate"],)):
+            old = before.pop(row[:2], None)
+            if old is None and set(json.loads(row[5])) == {"request_lookup"}:
+                continue
+            if old != row[2:]:
+                raise ValueError("Relationship output changed")
+        if before:
+            raise ValueError("Lost RC15 pairs")
         result["labels"] = attach_labels(c, inv, root)
 
     result["comparison"] = measure(c, inv, repeats, on_predictions=blind_check)
@@ -156,9 +161,10 @@ def compare(c, inv, root, repeats):
         for field in ("run", "version"):
             report.pop(field)
         scores.append(report)
-    if len(scores) != 2 or scores[0] != scores[1]:
-        raise ValueError("Incident scores changed")
-    result["incident"] = scores[0]
+    for field in ("episodes", "eligible", "eligible_events", "source_pairs", "excluded", "labels"):
+        if scores[0][field] != scores[1][field]:
+            raise ValueError("Incident reference changed")
+    result["baseline_incident"], result["incident"] = scores
     result["seconds_per_report"] = (perf_counter()-start)/2
     return result
 

@@ -33,4 +33,11 @@ def register(app):
             notes = compare_events(c, inv, run, seed, second) if seed and second else []
         except ValueError:
             abort(404)
-        return render_template("reconstruct.html", trace=trace, runs=runs, comparison=comparison, notes=notes)
+        lookups = None
+        if request.args.get("lookups") == "1":
+            lookups = c.execute("""SELECT event_a_id,event_b_id,reason FROM relationships
+                WHERE investigation_id=? AND run_id=? AND json_valid(matched_json)
+                AND json_type(matched_json,'$.request_lookup')='text' ORDER BY id LIMIT 101""",
+                                (inv, run)).fetchall()
+        return render_template("reconstruct.html", trace=trace, runs=runs, comparison=comparison, notes=notes,
+                               lookups=lookups)

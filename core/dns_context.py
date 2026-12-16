@@ -30,6 +30,7 @@ class DNSContext:
 
     def __init__(self, conn, inv, end, sources, ips, start=None):
         self.start = start
+        self.restricted = bool(sources)
         self.conn, self.inv, self.end = conn, inv, end
         self.clients = set(ips or ())
         self.dns = not sources or "dns" in sources

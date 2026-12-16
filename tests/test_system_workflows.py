@@ -30,6 +30,19 @@ def system(build_db, monkeypatch, tmp_path):
     conn.close()
 
 
+def test_lookup_review_is_scoped_and_on_demand(system):
+    client, conn, inv, run = system
+    conn.execute("UPDATE relationships SET matched_json=?,reason=? WHERE run_id=?",
+                 ('{"request_lookup":"portal.example"}', "Witness <sample>", run))
+    conn.commit()
+    page = client.get("/reconstruct?inv=T")
+    assert b"Review requests with corroborated DNS lookups" in page.data
+    report = client.get(f"/reconstruct?inv=T&run={run}&lookups=1")
+    assert b"Requests with corroborated DNS lookups" in report.data
+    assert b"Witness &lt;sample&gt;" in report.data
+    assert client.get(f"/reconstruct?inv=other&run={run}&lookups=1").status_code == 404
+
+
 def test_incident_coverage_is_scoped_and_read_only(system):
     client, conn, inv, run = system
     assert b"Evaluate incident coverage" in client.get("/research?inv=T").data
