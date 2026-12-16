@@ -1,12 +1,14 @@
 """Blind comparison on Loghub OpenStack. Keep request identities outside inference."""
 import argparse
 from collections import defaultdict
+from contextlib import closing
 from datetime import datetime, timezone
 import hashlib
 import json
 from pathlib import Path
 import re
 import tarfile
+from tempfile import TemporaryDirectory
 
 from parsers.openstack_parser import OpenStackParser
 
@@ -53,7 +55,28 @@ def expected(events, keys):
     return pairs
 
 
-def compare(lines, *, typed=True):
+def imported_pairs(lines):
+    """Exercise normal ingestion and persistent correlation, returning original line pairs."""
+    from core.importer import import_evidence_file
+    from database import db
+
+    with TemporaryDirectory() as tmp, closing(db.connect(Path(tmp)/"case.db")) as c:
+        db.init_db(c)
+        inv = db.get_or_create_investigation(c, "validation")
+        source = Path(tmp)/"nova.log"
+        source.write_text("\n".join(lines), encoding="utf-8")
+        loaded = import_evidence_file(c, inv, source, "openstack")
+        if loaded["events"] != sum(bool(CONTEXT.search(line)) for line in lines):
+            raise ValueError("Import coverage mismatch")
+        run = correlation.run_correlation(c, inv, reuse=True)
+        if run["truncated"] or not correlation.run_correlation(c, inv, reuse=True).get("reused"):
+            raise ValueError("Unexpected truncation or cache miss")
+        return {tuple(r) for r in c.execute("""SELECT a.source_line,b.source_line FROM relationships r
+              JOIN events a ON a.id=r.event_a_id JOIN events b ON b.id=r.event_b_id
+              WHERE r.run_id=?""", (run["run_id"],))}
+
+
+def compare(lines, *, typed=True, check_import=False):
     events, keys = project(lines, typed=typed)
     reference = expected(events, keys)
     found = {}
@@ -65,6 +88,10 @@ def compare(lines, *, typed=True):
 
     engines = [frozen("correlation"), correlation]
     result = paired(engines, predict, reference)
+    if check_import:
+        if not typed or imported_pairs(lines) != found[correlation]:
+            raise ValueError("Persisted pairs differ from evaluation")
+        result["import_verified"] = True
     for version, engine in zip(("rc16", "candidate"), engines):
         result[version].update(different_request=sum(keys[a] != keys[b] for a, b in found[engine]),
                                reached_requests=len({keys[a] for a, b in reference & found[engine]}))
@@ -111,11 +138,12 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("sample", type=Path)
     parser.add_argument("--archive", type=Path, help="Exclude sample request IDs from the full release")
+    parser.add_argument("--check-import", action="store_true", help="Check typed pairs against a fresh database")
     args = parser.parse_args()
     lines = sample(args.sample)
-    result = {"account_only": compare(lines, typed=False), "service_context": compare(lines)}
+    result = {"account_only": compare(lines, typed=False), "service_context": compare(lines, check_import=args.check_import)}
     if args.archive:
         excluded = {m[1] for row in lines if (m := CONTEXT.search(row))}
         for name, rows, skipped in partitions(args.archive, excluded):
-            result[name] = dict(excluded_rows=skipped, **compare(rows))
+            result[name] = dict(excluded_rows=skipped, **compare(rows, check_import=args.check_import))
     print(json.dumps(result))

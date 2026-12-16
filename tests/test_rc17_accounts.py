@@ -6,7 +6,7 @@ from core.correlation import run_correlation
 from core.importer import import_evidence_file
 from core.timeparse import verify_stored
 from parsers.openstack_parser import OpenStackParser
-from tools.request_study import project
+from tools.request_study import imported_pairs, project
 
 
 def record(worker, sec, body, project="a", key="1"):
@@ -20,7 +20,7 @@ POST = '192.0.2.1 "POST /v2/' + "a"*32 + '/servers HTTP/1.1" status: 202'
 CLAIM = f"[instance: {INSTANCE}] Attempting claim: start"
 
 
-@pytest.mark.parametrize("fault", [None, "read", "tenant", "failed", "concurrent", "tie", "late", "resource"])
+@pytest.mark.parametrize("fault", [None, "read", "tenant", "user", "failed", "concurrent", "workers", "tie", "late", "resource"])
 def test_imported_account_lifecycle(tmp_path, build_db, fault):
     c, inv = build_db([])
     path = tmp_path/"sample.log"
@@ -30,6 +30,10 @@ def test_imported_account_lifecycle(tmp_path, build_db, fault):
         lines[0] = lines[0].replace("POST", "GET")
     if fault == "tenant":
         lines[0] = record(False, 1, POST, project="c")
+    if fault == "user":
+        lines[0] = lines[0].replace("b"*32, "d"*32)
+    if fault == "workers":
+        lines.append(record(True, 4, CLAIM.replace("abc]", "abd]")))
     if fault == "failed":
         lines[0] = lines[0].replace("202", "500")
     if fault == "concurrent":
@@ -46,6 +50,10 @@ def test_imported_account_lifecycle(tmp_path, build_db, fault):
     assert len(links) == (0 if fault else 2)
     for row in links:
         assert json.loads(row[0])["service_action"] == "create"
+
+
+def test_stored_transaction_comparison_uses_original_lines():
+    assert imported_pairs(["preamble", record(False, 1, POST), record(True, 2, CLAIM)]) == {(2, 3)}
 
 
 def test_request_id_hidden_and_timestamp_verifiable():

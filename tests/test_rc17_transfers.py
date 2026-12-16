@@ -23,16 +23,24 @@ def make_case(tmp_path, c, inv, condition):
     path.write_text("\n".join(
         f"type=SERVICE_{code} msg=audit({t}:{i}): uid=0 msg='unit=job exe=\"/systemd\" res=success'"
         for code, i in (("START",1),("STOP",3 if condition=="gap" else 2))))
-    assert import_evidence_file(c, inv, path, "audit", 2022)["events"] == 2
+    if condition == "competing":
+        with path.open("a") as f:
+            for code, i in (("START", 5), ("STOP", 6)):
+                f.write(f"\ntype=SERVICE_{code} msg=audit({t+1}:{i}): uid=0 msg='unit=other exe=\"/systemd\" res=success'")
+    assert import_evidence_file(c, inv, path, "audit", 2022)["events"] == (4 if condition == "competing" else 2)
     dns = tmp_path/"dnsmasq.log"
     rows = []
     for i in range(65):
-        when = start+timedelta(seconds=10*i if i<64 else 1200)
+        when = start+timedelta(seconds=10*i if i<64 or condition == "truncated" else 1200)
         label = "x"*60
         name = f"{i}.{label}.{label}.{label}.sample.test" if condition != "short" else f"{i}.sample.test"
+        if condition == "repeat":
+            name = "same." + name.split(".", 1)[1]
         header = f"{when:%b %d %H:%M:%S} dnsmasq[11]: "
         rows.append(f"{header}query[A] {name} from {ip}")
         if condition != "missing":
+            if condition == "pid":
+                header = header.replace("[11]", "[12]")
             rows.append(f"{header}forwarded {name} to 192.0.2.53")
     dns.write_text("\n".join(rows))
     assert import_evidence_file(c, inv, dns, "dns", 2022)["events"] == 65
@@ -47,7 +55,10 @@ def test_cannot_silently_skip_potential_second_owner(tmp_path, build_db):
         build(c, inv, tmp_path)
 
 
-@pytest.mark.parametrize("condition", ["positive","stale","duplicate","gap","late","short","missing"])
+@pytest.mark.parametrize("condition", [
+    "positive", "stale", "duplicate", "gap", "late", "short", "missing",
+    "competing", "truncated", "repeat", "pid",
+])
 def test_transfers_use_inventory_and_fresh_scope(tmp_path, build_db, condition):
     c, inv = build_db([])
     make_case(tmp_path, c, inv, condition)
