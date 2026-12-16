@@ -12,6 +12,7 @@ from core.batch_gc import batch_indexes
 from core.dns_context import DNSContext
 from core.activity import activity_groups
 from core.activity_context import command_pairs
+from core.command_sessions import command_sessions
 from core.observations import compatible_request, flow_observation, sensor_pairs, summarize_burst
 import hashlib
 import json
@@ -26,8 +27,9 @@ except ImportError:  # Existing offline installations can still open cases.
     decode_flow = json.loads
 
 WEIGHTS = {"source_ip": 20, "username": 25, "vpn_tunnel_ip": 40, "flow_tuple": 40, "dns_answer_ip": 30, "web_dns_name": 20, "vpn_peer_ptr": 25, "vpn_dns_web": 15,
-           "request_series": 15, "command_context": 35, "resolved_series": 15, "confirmed_client": 15, "transport_session": 40}  # design weights
-FIELD_LABEL = {"transport_session": "unique transport interval across logs",
+           "request_series": 15, "command_context": 35, "resolved_series": 15, "confirmed_client": 15, "command_session": 20, "transport_session": 40}  # design weights
+FIELD_LABEL = {"command_session": "corroborated terminal session",
+               "transport_session": "unique transport interval across logs",
                "confirmed_client": "forward-confirmed client lookup",
                "resolved_series": "request sequence with DNS replies and TLS corroboration",
                "request_series": "web request sequence and dual-sensor DNS",
@@ -45,6 +47,8 @@ ROLE = {"dns": "DNS client address", "apache": "HTTP client address", "suricata"
 CATEGORY_LABELS = {"direct_identifier": "Direct identifier match", "multi_field": "Multi-field correlation",
                    "single_field": "Single-field correlation", "temporal_association": "Temporal association"}
 SUPPORTS = {
+    "Command session": ("matching terminal and account session records surround a verified command",
+                        "execution of nearby commands or personal identity"),
     "Transport session": ("one recorded flow covers this request on the same directed endpoints, ports and protocol",
                           "user identity, causation or independent sensor agreement"),
     "Confirmed client address": ("reverse and forward lookups agree on the client of a named request group",
@@ -81,6 +85,8 @@ def lane(ev):
 
 
 def basis_label(matched, a_src="", b_src=""):
+    if "command_session" in matched:
+        return "Command session"
     if "transport_session" in matched:
         return "Transport session"
     if "confirmed_client" in matched:
@@ -294,6 +300,9 @@ def explain_full(rec, parts, score, dt):
             bits.append(f"request #{d['anchor']} names the domain. DNS questions {d['questions']} and supporting "
                         f"evidence (file, line) for the server {d['server']}, answer {d['answer']} and TLS "
                         f"observations {d['tls']} agree. Adjacent requests are activity context only")
+    if "command_session" in matched:
+        bits.append("a matched command and adjacent session records agree on terminal, process and account "
+                    f"(events {matched['command_session']}). Nearby records supply session context only")
     if "command_context" in matched:
         bits.append("the host log tree, terminal, working directory, executable name and arguments agree")
     if "request_series" in matched and "series" not in rec:
@@ -963,6 +972,12 @@ def correlate(events, window_seconds=300, per_type_cap=1, tunnel_window_seconds=
     if activity_check and dns_context and check and per_type_cap and weights["command_context"]:
         for a, b in command_pairs(dns_context, commands, window_seconds):
             add(a, b, "command_context", "same command context")
+            if session_check and weights["command_session"]:
+                for left, right, proof in command_sessions(dns_context, a, b, window_seconds):
+                    if (left["ts"], left["id"]) > (right["ts"], right["id"]):
+                        left, right = right, left
+                    if (left["id"], right["id"]) not in pairs:
+                        add(left, right, "command_session", ", ".join(map(str, proof)))
     if ptr_candidates:
         if activity_check and weights["vpn_dns_web"] and weights["source_ip"] and weights["web_dns_name"] and respect_disconnect:
             for detail, group, request, series, verified, confirmed in activity_groups(
@@ -1153,7 +1168,7 @@ def run_correlation(conn, investigation_id, window_seconds=300, start=None, end=
         n = sum(1 + e.get("folded", 0) for e in events)
         stats = {}
         rels = correlate(events, window_seconds, per_type_cap, fan_in_cap=fan_in_cap, common_min_events=common_min_events,
-                         stats=stats, progress=progress, dns_context=DNSContext(conn, investigation_id, end, sources, ips), **rules)
+                         stats=stats, progress=progress, dns_context=DNSContext(conn, investigation_id, end, sources, ips, start), **rules)
         del events
     update("Preparing relationships", 87)
     truncated = len(rels) > max_relationships

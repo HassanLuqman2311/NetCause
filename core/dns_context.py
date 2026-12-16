@@ -28,7 +28,8 @@ def _event(eid, stamp, ip, web=False):
 class DNSContext:
     """Lookups are limited to the run's time, case, sources and client filters."""
 
-    def __init__(self, conn, inv, end, sources, ips):
+    def __init__(self, conn, inv, end, sources, ips, start=None):
+        self.start = start
         self.conn, self.inv, self.end = conn, inv, end
         self.clients = set(ips or ())
         self.dns = not sources or "dns" in sources

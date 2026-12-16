@@ -1,0 +1,101 @@
+"""Bounded session context for a uniquely matched sudo command."""
+import re
+from datetime import datetime
+
+from core.dns_context import _meta
+
+_SUDO = re.compile(r"\bsudo:\s+(\S+)\s+: TTY=(pts/\d+) ; PWD=(/[^;\r\n]+?) ; USER=(\S+) ; COMMAND=.+$")
+_PID = re.compile(r"\bpid=([1-9]\d*)\s")
+
+
+def _neighbors(ctx, anchor, before, after):
+    rows = ctx.conn.execute("""
+        SELECT e.id,e.source_line-a.source_line AS offset,e.event_type,e.timestamp,e.source_ip,
+               e.username,e.host,e.raw_evidence,e.extra_json
+        FROM events a JOIN events e ON e.evidence_file_id=a.evidence_file_id
+        AND e.source_line BETWEEN a.source_line-? AND a.source_line+?
+        WHERE a.investigation_id=? AND a.id=? AND e.investigation_id=a.investigation_id
+        AND e.source_type=a.source_type AND e.source_file=a.source_file AND e.host IS a.host
+        LIMIT 16""", (before, after, ctx.inv, anchor["id"])).fetchall()
+    events = {}
+    for r in rows:
+        stamp = r["timestamp"]
+        if (ctx.start and stamp < ctx.start) or (ctx.end and stamp > ctx.end):
+            continue
+        if r["offset"] in events or len(rows) == 16:
+            return {}
+        events[r["offset"]] = dict(id=r["id"], ts=datetime.fromisoformat(stamp).timestamp(),
+                                   source_type=anchor["source_type"], event_type=r["event_type"],
+                                   username=r["username"], source_ip=r["source_ip"], dst=None,
+                                   raw=r["raw_evidence"] or "", meta=_meta(r["extra_json"]))
+    return events
+
+
+def _audit_chain(rows, types, pid, account, binary, terminal, tick):
+    if not pid:
+        return False
+    last = tick
+    for row, kind in zip(rows, types, strict=True):
+        if not row or row["event_type"] != kind or not last <= row["ts"] < tick + 1:
+            return False
+        last = row["ts"]
+        data = row["meta"]
+        if (data.get("res") != "success" or data.get("acct") != account or data.get("process") != binary
+                or _PID.findall(row["raw"]) != [pid]
+                or f" terminal=/dev/{terminal} res=success" not in row["raw"]):
+            return False
+    return True
+
+
+def command_sessions(ctx, a, b, window):
+    """Use line order within each file. Emit context only, never infer execution from adjacency."""
+    if ctx.clients:
+        return
+    auth, audit = (a, b) if a["source_type"] == "auth" else (b, a)
+    log, trail = _neighbors(ctx, auth, 3, 2), _neighbors(ctx, audit, 4, 3)
+    if not all(i in log for i in range(3)) or 0 not in trail:
+        return
+    cmd = _SUDO.search(log[0]["raw"])
+    ids = _PID.findall(trail[0]["raw"])
+    if not cmd or len(ids) != 1:
+        return
+    user, tty, _, target = cmd.groups()
+    tick = auth["ts"]
+    if tick != int(tick) or auth["username"] != user or audit["ts"] < tick:
+        return
+    for idx, verb in ((1, "opened"), (2, "closed")):
+        row = log[idx]
+        if (row["event_type"] != "session_"+verb or row["ts"] != tick or row["username"] != target
+                or row["meta"].get("process") != "sudo"
+                or f"sudo: pam_unix(sudo:session): session {verb} for user {target}" not in row["raw"]):
+            return
+    if not _audit_chain([trail.get(i) for i in (1, 2, 3)],
+                        ("audit_cred_refr", "audit_user_start", "audit_user_end"), ids[0],
+                        target, "/usr/bin/sudo", tty, tick) or trail[1]["ts"] < audit["ts"]:
+        return
+    proof = [auth["id"], audit["id"], log[1]["id"], log[2]["id"], trail[2]["id"], trail[3]["id"]]
+    for idx in (1, 2):
+        yield log[idx], audit, proof
+
+    # Extend back one command only inside a corroborated account switch.
+    opened, prev = log.get(-3) or log.get(-2), log.get(-1)
+    if not opened or not prev or (-3 in log and -2 in log):
+        return
+    prior = _SUDO.search(prev["raw"])
+    if (not prior or prior.groups() != cmd.groups() or prev["username"] != user
+            or prev["event_type"] != "sudo_command" or prev["meta"].get("process") != "sudo"
+            or not opened["ts"] + 1 <= prev["ts"] < tick
+            or audit["ts"] - opened["ts"] > min(window, 60)):
+        return
+    pid = opened["meta"].get("pid")
+    if (opened["event_type"] != "session_opened" or opened["username"] != user
+            or opened["meta"].get("process") != "su" or not pid or pid == ids[0]
+            or f"su[{pid}]: pam_unix(su:session): session opened for user {user} " not in opened["raw"]):
+        return
+    if not _audit_chain([trail.get(i) for i in range(-4, 0)],
+                        ("login_success", "audit_user_acct", "audit_cred_acq", "audit_user_start"),
+                        pid, user, "/bin/su", tty, opened["ts"]):
+        return
+    proof = proof + [opened["id"], trail[-1]["id"], prev["id"]]
+    yield trail[-3], prev, proof
+    yield prev, audit, proof
