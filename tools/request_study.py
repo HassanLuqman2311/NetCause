@@ -61,7 +61,7 @@ def study(path):
 
     engines = [frozen("correlation"), correlation]
     result = paired(engines, predict, reference)
-    for version, engine in zip(("rc15", "candidate"), engines):
+    for version, engine in zip(("rc16", "candidate"), engines):
         result[version].update(different_request=sum(keys[a] != keys[b] for a, b in found[engine]),
                                reached_requests=len({keys[a] for a, b in reference & found[engine]}))
     return dict(events=len(events), accounts=len({e["username"] for e in events}),
