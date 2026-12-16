@@ -1,4 +1,4 @@
-# NetCause · 0.12.0-rc16
+# NetCause · 0.12.0-rc17
 
 NetCause is a local investigation and research dashboard for Windows. It links observations from logs and packet captures, shows where evidence is missing and records the assumptions behind candidate event sequences. A link is an association. No score establishes identity, intent or causation.
 
@@ -43,6 +43,20 @@ The command verifies the original SHA-256 before and after indexing each new fil
 
 Resolver refusal records identify an upstream resolver without attributing the response to a client. To rebuild an older DNS supplement, first back up the case, then run `python -m tools.index_support netcause.db FOX-01 --refresh-dns` with the desired case name. Existing Suricata supplements are reused. Re-run correlation after any support counts change.
 
+### Reviewing possible DNS transfers
+
+For cases with DNS forwarding records and Linux service audit logs, supply a trusted host inventory belonging to that case. Use a folder containing `gather/<host>/facts.json` or a ZIP with the same layout. The audit evidence must retain its original `gather/<host>/logs/audit/` path. Back up the database and run the command while idle.
+
+~~~powershell
+python -m tools.index_transfers netcause.db RussellMitchell russellmitchell.zip
+~~~
+
+The command saves a snapshot digest and activity summaries. It does not extract files to disk or decode query contents. Start a new unrestricted 300-second correlation, then open **Incident reconstruction → Review possible DNS transfers**. Review each query and service event against the original recorder. The inventory captures one date and may be incomplete. Verify address leases separately. Rebuild the index when the inventory changes. Changes to imported evidence invalidate the saved index. Set `{"weights":{"dns_transfer":0}}` to disable this check.
+
+### Reviewing shared Nova accounts
+
+Import Loghub-format Nova logs as `openstack`. NetCause treats API and compute records as separate sources. Create and delete operations need compatible project and worker evidence. Ambiguous starts are skipped. Request IDs remain in the original evidence and are withheld from matching. Times are assumed UTC. Other shared usernames without service context retain the existing behavior.
+
 ## Investigation workflow
 
 1. **Import** a file into a new or existing investigation. Supported inputs include Apache and compatible Nginx access logs, SSH, OpenVPN, DNS, Windows EVTX, Linux audit logs, Suricata alerts and flow summaries, firewall logs, PCAP/PCAPNG and Zeek connection, HTTP, DNS and NTP server response JSON Lines. Confirm the detected source and year, especially for syslog. An uploaded file is stored as a separate copy.
@@ -62,6 +76,7 @@ In **Hypotheses**, open **Evaluate incident coverage against AIT labels** for a 
 
 On **Incident reconstruction**, use **Review requests with corroborated DNS lookups** to see the paired event IDs and supporting file and line references for a run. This check requires an unfiltered run, two DNS recorders and a prior address for the web host. The evidence supports concurrent activity. It cannot establish which process initiated a lookup.
 
+- [RC17 shared accounts, possible DNS transfers and transaction validation](docs/validation-rc17.md)
 - [RC16 extraction, reconstruction and independent validation](docs/validation-rc16.md)
 - [RC15 incident coverage and ground-truth audit](docs/validation-rc15.md)
 - [RC14 activity chains and packet verification](docs/validation-rc14.md)

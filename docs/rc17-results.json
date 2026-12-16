@@ -1,0 +1,1307 @@
+{
+  "santos": {
+    "added": 1,
+    "removed": 0,
+    "new_pairs": {
+      "agreed": 1,
+      "disagreed": 0,
+      "unverified": 0
+    },
+    "events": 504355,
+    "rc16": {
+      "hits": 15,
+      "reference": 4774,
+      "links": 10361,
+      "shared_label": 16,
+      "both_labelled": 16,
+      "unverified": 10345,
+      "incident": {
+        "episodes": 12,
+        "excluded": 6,
+        "eligible": 6,
+        "hit": 4,
+        "source_pairs": 6,
+        "reached_pairs": 4,
+        "eligible_events": 16291,
+        "covered_events": 15,
+        "labels": {
+          "assigned": 20921,
+          "ambiguous": 0,
+          "unmapped": 2
+        },
+        "links": {
+          "same_episode": 10,
+          "different_episode": 3,
+          "unresolved_label": 3,
+          "missing_label": 10345,
+          "outside_scope": 0
+        }
+      },
+      "medians": {
+        "fresh": 2.156118,
+        "cpu": 2.054688,
+        "cached": 0.009633,
+        "timeline": 1.836093
+      },
+      "trials": [
+        {
+          "fresh": 1.913612,
+          "cpu": 1.84375,
+          "cached": 0.009381,
+          "timeline": 1.077013
+        },
+        {
+          "fresh": 2.097155,
+          "cpu": 2.015625,
+          "cached": 0.009421,
+          "timeline": 1.094659
+        },
+        {
+          "fresh": 2.215081,
+          "cpu": 2.09375,
+          "cached": 0.010716,
+          "timeline": 2.577527
+        },
+        {
+          "fresh": 3.677842,
+          "cpu": 3.484375,
+          "cached": 0.009845,
+          "timeline": 2.621673
+        }
+      ]
+    },
+    "candidate": {
+      "hits": 16,
+      "reference": 4774,
+      "links": 10362,
+      "shared_label": 17,
+      "both_labelled": 17,
+      "unverified": 10345,
+      "incident": {
+        "episodes": 12,
+        "excluded": 6,
+        "eligible": 6,
+        "hit": 5,
+        "source_pairs": 6,
+        "reached_pairs": 5,
+        "eligible_events": 16291,
+        "covered_events": 17,
+        "labels": {
+          "assigned": 20921,
+          "ambiguous": 0,
+          "unmapped": 2
+        },
+        "links": {
+          "same_episode": 11,
+          "different_episode": 3,
+          "unresolved_label": 3,
+          "missing_label": 10345,
+          "outside_scope": 0
+        }
+      },
+      "medians": {
+        "fresh": 2.686164,
+        "cpu": 2.515625,
+        "cached": 0.002242,
+        "timeline": 1.717893
+      },
+      "trials": [
+        {
+          "fresh": 1.825517,
+          "cpu": 1.78125,
+          "cached": 0.002294,
+          "timeline": 1.053528
+        },
+        {
+          "fresh": 1.84228,
+          "cpu": 1.78125,
+          "cached": 0.002125,
+          "timeline": 1.124222
+        },
+        {
+          "fresh": 3.670381,
+          "cpu": 3.3125,
+          "cached": 0.002409,
+          "timeline": 2.545747
+        },
+        {
+          "fresh": 3.530049,
+          "cpu": 3.25,
+          "cached": 0.00219,
+          "timeline": 2.311563
+        }
+      ]
+    },
+    "inputs": {
+      "events": {
+        "apache": 329442,
+        "audit": 24042,
+        "auth": 844,
+        "dns": 149786,
+        "vpn": 241
+      },
+      "files": {
+        "apache": 23,
+        "audit": 7,
+        "auth": 20,
+        "dns": 2,
+        "vpn": 1
+      },
+      "fingerprint": "8648b9c14e741525ba77c0b729d2a134150ca42694d214c6dbd492487c4491c6"
+    },
+    "labels": {
+      "mapped": 20923,
+      "unmapped_lines": 26358,
+      "other_files": 0,
+      "unmapped_by_source": {
+        "dns": 26328,
+        "auth": 4,
+        "vpn": 26
+      },
+      "supporting_by_kind": {
+        "forwarded": 13116,
+        "reply": 13109,
+        "cached": 1,
+        "resolver_refused": 102
+      },
+      "without_record": 30,
+      "fingerprint": "94d3a2a1628e58a5d3b5983bf16037ffb1174a7474c2ba1519cdb935a64b93d1"
+    },
+    "transfers": {
+      "inventory_sha256": "0857e88e67eb4cae07a3d93d3b930c63ed839802df6789c61c2298d16aec7be4",
+      "activities": 1,
+      "seconds": 0.6386477999622002
+    },
+    "first_medians": {
+      "rc16": {
+        "fresh": 3.831768550007837,
+        "cpu": 3.4375,
+        "cached": 0.01563924999209121,
+        "timeline": 2.6328112500195857
+      },
+      "candidate": {
+        "fresh": 3.8715576000104193,
+        "cpu": 3.4921875,
+        "cached": 0.02191459998721257,
+        "timeline": 2.646832450001966
+      }
+    },
+    "new_episodes": [
+      {
+        "family": "dnsteal",
+        "sources": [
+          "audit",
+          "dns"
+        ],
+        "events": 12856,
+        "covered": 2
+      }
+    ],
+    "confirmation": {
+      "rc16": {
+        "samples": [
+          {
+            "fresh": 1.8816919999662787,
+            "cpu": 1.78125,
+            "cached": 0.013326100015547127,
+            "timeline": 1.0549511999706738
+          },
+          {
+            "fresh": 1.781949199968949,
+            "cpu": 1.75,
+            "cached": 0.009690099977888167,
+            "timeline": 1.0582684999681078
+          },
+          {
+            "fresh": 1.8223563999636099,
+            "cpu": 1.8125,
+            "cached": 0.009336099959909916,
+            "timeline": 1.0571247999905609
+          },
+          {
+            "fresh": 1.79972250002902,
+            "cpu": 1.765625,
+            "cached": 0.009426400007214397,
+            "timeline": 1.0582885999465361
+          },
+          {
+            "fresh": 1.78185010002926,
+            "cpu": 1.75,
+            "cached": 0.009493699995800853,
+            "timeline": 1.0607546999817714
+          },
+          {
+            "fresh": 1.8016019000206143,
+            "cpu": 1.78125,
+            "cached": 0.00968379998812452,
+            "timeline": 1.079643799981568
+          },
+          {
+            "fresh": 1.9133234999608248,
+            "cpu": 1.859375,
+            "cached": 0.011425299977418035,
+            "timeline": 1.0934718000353314
+          },
+          {
+            "fresh": 1.8193786999909207,
+            "cpu": 1.8125,
+            "cached": 0.009637400042265654,
+            "timeline": 1.060968900041189
+          }
+        ],
+        "medians": {
+          "fresh": 1.8104903000057675,
+          "cpu": 1.78125,
+          "cached": 0.009660600015195087,
+          "timeline": 1.0595216499641538
+        }
+      },
+      "candidate": {
+        "samples": [
+          {
+            "fresh": 1.7859629000304267,
+            "cpu": 1.796875,
+            "cached": 0.002375899988692254,
+            "timeline": 1.05538279999746
+          },
+          {
+            "fresh": 1.7676471999729984,
+            "cpu": 1.734375,
+            "cached": 0.0021874000085517764,
+            "timeline": 1.0611043000244536
+          },
+          {
+            "fresh": 1.790872399986256,
+            "cpu": 1.671875,
+            "cached": 0.0022569000138901174,
+            "timeline": 1.057297000021208
+          },
+          {
+            "fresh": 1.7707991999923252,
+            "cpu": 1.734375,
+            "cached": 0.002175099973101169,
+            "timeline": 1.0571287000202574
+          },
+          {
+            "fresh": 1.7846095000277273,
+            "cpu": 1.78125,
+            "cached": 0.0022385999909602106,
+            "timeline": 1.0518358999979682
+          },
+          {
+            "fresh": 1.7520688999793492,
+            "cpu": 1.6875,
+            "cached": 0.002196100016590208,
+            "timeline": 1.056082199967932
+          },
+          {
+            "fresh": 1.7682844000519253,
+            "cpu": 1.71875,
+            "cached": 0.002444499987177551,
+            "timeline": 1.0412400999921374
+          },
+          {
+            "fresh": 1.7554072000202723,
+            "cpu": 1.671875,
+            "cached": 0.002229600038845092,
+            "timeline": 1.0505288999993354
+          }
+        ],
+        "medians": {
+          "fresh": 1.7695418000221252,
+          "cpu": 1.7265625,
+          "cached": 0.0022341000149026513,
+          "timeline": 1.055732499982696
+        }
+      }
+    }
+  },
+  "harrison": {
+    "added": 1,
+    "removed": 0,
+    "new_pairs": {
+      "agreed": 1,
+      "disagreed": 0,
+      "unverified": 0
+    },
+    "events": 910336,
+    "rc16": {
+      "hits": 17,
+      "reference": 5937,
+      "links": 17021,
+      "shared_label": 17,
+      "both_labelled": 18,
+      "unverified": 17003,
+      "incident": {
+        "episodes": 12,
+        "excluded": 5,
+        "eligible": 7,
+        "hit": 3,
+        "source_pairs": 7,
+        "reached_pairs": 3,
+        "eligible_events": 439033,
+        "covered_events": 17,
+        "labels": {
+          "assigned": 439188,
+          "ambiguous": 0,
+          "unmapped": 2
+        },
+        "links": {
+          "same_episode": 12,
+          "different_episode": 3,
+          "unresolved_label": 3,
+          "missing_label": 17003,
+          "outside_scope": 0
+        }
+      },
+      "medians": {
+        "fresh": 5.810377,
+        "cpu": 5.125,
+        "cached": 0.037532,
+        "timeline": 3.995222
+      },
+      "trials": [
+        {
+          "fresh": 6.125663,
+          "cpu": 5.34375,
+          "cached": 0.038005,
+          "timeline": 3.617327
+        },
+        {
+          "fresh": 5.33305,
+          "cpu": 4.90625,
+          "cached": 0.03537,
+          "timeline": 4.186152
+        },
+        {
+          "fresh": 5.495091,
+          "cpu": 4.78125,
+          "cached": 0.03706,
+          "timeline": 3.804292
+        },
+        {
+          "fresh": 15.863002,
+          "cpu": 5.359375,
+          "cached": 0.093428,
+          "timeline": 7.11499
+        }
+      ]
+    },
+    "candidate": {
+      "hits": 18,
+      "reference": 5937,
+      "links": 17022,
+      "shared_label": 18,
+      "both_labelled": 19,
+      "unverified": 17003,
+      "incident": {
+        "episodes": 12,
+        "excluded": 5,
+        "eligible": 7,
+        "hit": 4,
+        "source_pairs": 7,
+        "reached_pairs": 4,
+        "eligible_events": 439033,
+        "covered_events": 19,
+        "labels": {
+          "assigned": 439188,
+          "ambiguous": 0,
+          "unmapped": 2
+        },
+        "links": {
+          "same_episode": 13,
+          "different_episode": 3,
+          "unresolved_label": 3,
+          "missing_label": 17003,
+          "outside_scope": 0
+        }
+      },
+      "medians": {
+        "fresh": 5.526772,
+        "cpu": 5.054688,
+        "cached": 0.006386,
+        "timeline": 4.165656
+      },
+      "trials": [
+        {
+          "fresh": 5.458775,
+          "cpu": 5.09375,
+          "cached": 0.006252,
+          "timeline": 4.238113
+        },
+        {
+          "fresh": 5.594769,
+          "cpu": 5.015625,
+          "cached": 0.003671,
+          "timeline": 4.0932
+        },
+        {
+          "fresh": 5.418216,
+          "cpu": 4.890625,
+          "cached": 0.009774,
+          "timeline": 3.992541
+        },
+        {
+          "fresh": 5.849898,
+          "cpu": 5.171875,
+          "cached": 0.00652,
+          "timeline": 7.411646
+        }
+      ]
+    },
+    "inputs": {
+      "events": {
+        "apache": 690840,
+        "audit": 25358,
+        "auth": 728,
+        "dns": 192876,
+        "vpn": 534
+      },
+      "files": {
+        "apache": 28,
+        "audit": 7,
+        "auth": 20,
+        "dns": 2,
+        "vpn": 1
+      },
+      "fingerprint": "eeb4ce45393b27fb415e3a5176117811d443eddb320a1e88a9bc58ff7fde3975"
+    },
+    "labels": {
+      "mapped": 439190,
+      "unmapped_lines": 47582,
+      "other_files": 0,
+      "unmapped_by_source": {
+        "dns": 47552,
+        "auth": 4,
+        "vpn": 26
+      },
+      "supporting_by_kind": {
+        "forwarded": 23776,
+        "reply": 23751,
+        "cached": 1,
+        "resolver_refused": 24
+      },
+      "without_record": 30,
+      "fingerprint": "b03950394be828024192a390c2dc6112683eef7786f9e48a2b0527b6c11d0255"
+    },
+    "transfers": {
+      "inventory_sha256": "2941841c3a6856720272685bfc607c04dbf8814cca02406c88e936886a6890cc",
+      "activities": 1,
+      "seconds": 2.093114899995271
+    },
+    "first_medians": {
+      "rc16": {
+        "fresh": 2.641267049999442,
+        "cpu": 2.5859375,
+        "cached": 0.016484149993630126,
+        "timeline": 1.678108100022655
+      },
+      "candidate": {
+        "fresh": 2.705818550020922,
+        "cpu": 2.6640625,
+        "cached": 0.016600450035184622,
+        "timeline": 1.6843406000116374
+      }
+    },
+    "new_episodes": [
+      {
+        "family": "dnsteal",
+        "sources": [
+          "audit",
+          "dns"
+        ],
+        "events": 23594,
+        "covered": 2
+      }
+    ]
+  },
+  "fox": {
+    "added": 0,
+    "removed": 0,
+    "new_pairs": {
+      "agreed": 0,
+      "disagreed": 0,
+      "unverified": 0
+    },
+    "events": 590583,
+    "rc16": {
+      "hits": 64,
+      "reference": 65,
+      "links": 1650,
+      "shared_label": 64,
+      "both_labelled": 64,
+      "unverified": 1586,
+      "incident": {
+        "episodes": 11,
+        "excluded": 8,
+        "eligible": 3,
+        "hit": 3,
+        "source_pairs": 3,
+        "reached_pairs": 3,
+        "eligible_events": 4830,
+        "covered_events": 54,
+        "labels": {
+          "assigned": 425711,
+          "ambiguous": 0,
+          "unmapped": 2
+        },
+        "links": {
+          "same_episode": 51,
+          "different_episode": 11,
+          "unresolved_label": 2,
+          "missing_label": 1586,
+          "outside_scope": 0
+        }
+      },
+      "medians": {
+        "fresh": 5.50441,
+        "cpu": 2.921875,
+        "cached": 0.075264,
+        "timeline": 4.487775
+      },
+      "trials": [
+        {
+          "fresh": 25.536248,
+          "cpu": 12.0625,
+          "cached": 0.06098,
+          "timeline": 4.231448
+        },
+        {
+          "fresh": 5.472386,
+          "cpu": 2.703125,
+          "cached": 0.089548,
+          "timeline": 5.055203
+        },
+        {
+          "fresh": 5.536434,
+          "cpu": 3.140625,
+          "cached": 0.099027,
+          "timeline": 4.744101
+        },
+        {
+          "fresh": 3.604692,
+          "cpu": 2.59375,
+          "cached": 0.042129,
+          "timeline": 2.46594
+        }
+      ]
+    },
+    "candidate": {
+      "hits": 64,
+      "reference": 65,
+      "links": 1650,
+      "shared_label": 64,
+      "both_labelled": 64,
+      "unverified": 1586,
+      "incident": {
+        "episodes": 11,
+        "excluded": 8,
+        "eligible": 3,
+        "hit": 3,
+        "source_pairs": 3,
+        "reached_pairs": 3,
+        "eligible_events": 4830,
+        "covered_events": 54,
+        "labels": {
+          "assigned": 425711,
+          "ambiguous": 0,
+          "unmapped": 2
+        },
+        "links": {
+          "same_episode": 51,
+          "different_episode": 11,
+          "unresolved_label": 2,
+          "missing_label": 1586,
+          "outside_scope": 0
+        }
+      },
+      "medians": {
+        "fresh": 4.683965,
+        "cpu": 2.679688,
+        "cached": 0.070774,
+        "timeline": 3.937383
+      },
+      "trials": [
+        {
+          "fresh": 3.02008,
+          "cpu": 2.640625,
+          "cached": 0.054433,
+          "timeline": 3.288293
+        },
+        {
+          "fresh": 4.83896,
+          "cpu": 3.0,
+          "cached": 0.087115,
+          "timeline": 4.586474
+        },
+        {
+          "fresh": 6.460646,
+          "cpu": 2.71875,
+          "cached": 0.093382,
+          "timeline": 5.328623
+        },
+        {
+          "fresh": 4.52897,
+          "cpu": 2.53125,
+          "cached": 0.045874,
+          "timeline": 2.441835
+        }
+      ]
+    },
+    "transfers": null,
+    "first_medians": {
+      "rc16": {
+        "fresh": 1.3861747499904595,
+        "cpu": 1.3359375,
+        "cached": 0.019424800033448264,
+        "timeline": 1.0887547000020277
+      },
+      "candidate": {
+        "fresh": 1.3451883000088856,
+        "cpu": 1.3046875,
+        "cached": 0.019416249997448176,
+        "timeline": 1.074390100024175
+      }
+    },
+    "new_episodes": []
+  },
+  "russell": {
+    "added": 1,
+    "removed": 0,
+    "new_pairs": {
+      "agreed": 1,
+      "disagreed": 0,
+      "unverified": 0
+    },
+    "events": 744582,
+    "rc16": {
+      "hits": 295,
+      "reference": 4661,
+      "links": 51056,
+      "shared_label": 295,
+      "both_labelled": 296,
+      "unverified": 50760,
+      "incident": {
+        "episodes": 12,
+        "excluded": 5,
+        "eligible": 7,
+        "hit": 6,
+        "source_pairs": 7,
+        "reached_pairs": 6,
+        "eligible_events": 25525,
+        "covered_events": 225,
+        "labels": {
+          "assigned": 25689,
+          "ambiguous": 0,
+          "unmapped": 2
+        },
+        "links": {
+          "same_episode": 219,
+          "different_episode": 74,
+          "unresolved_label": 3,
+          "missing_label": 50760,
+          "outside_scope": 0
+        }
+      },
+      "medians": {
+        "fresh": 7.487583,
+        "cpu": 7.164062,
+        "cached": 0.032378,
+        "timeline": 1.903813
+      },
+      "trials": [
+        {
+          "fresh": 15.376859,
+          "cpu": 13.46875,
+          "cached": 0.057575,
+          "timeline": 2.55955
+        },
+        {
+          "fresh": 7.030981,
+          "cpu": 6.78125,
+          "cached": 0.027268,
+          "timeline": 1.822532
+        },
+        {
+          "fresh": 6.927165,
+          "cpu": 6.578125,
+          "cached": 0.027219,
+          "timeline": 1.827318
+        },
+        {
+          "fresh": 7.944185,
+          "cpu": 7.546875,
+          "cached": 0.037489,
+          "timeline": 1.980307
+        }
+      ]
+    },
+    "candidate": {
+      "hits": 296,
+      "reference": 4661,
+      "links": 51057,
+      "shared_label": 296,
+      "both_labelled": 297,
+      "unverified": 50760,
+      "incident": {
+        "episodes": 12,
+        "excluded": 5,
+        "eligible": 7,
+        "hit": 7,
+        "source_pairs": 7,
+        "reached_pairs": 7,
+        "eligible_events": 25525,
+        "covered_events": 227,
+        "labels": {
+          "assigned": 25689,
+          "ambiguous": 0,
+          "unmapped": 2
+        },
+        "links": {
+          "same_episode": 220,
+          "different_episode": 74,
+          "unresolved_label": 3,
+          "missing_label": 50760,
+          "outside_scope": 0
+        }
+      },
+      "medians": {
+        "fresh": 6.819726,
+        "cpu": 6.578125,
+        "cached": 0.02726,
+        "timeline": 1.838276
+      },
+      "trials": [
+        {
+          "fresh": 9.742063,
+          "cpu": 9.3125,
+          "cached": 0.027389,
+          "timeline": 1.802143
+        },
+        {
+          "fresh": 6.586955,
+          "cpu": 6.421875,
+          "cached": 0.02716,
+          "timeline": 1.84154
+        },
+        {
+          "fresh": 6.714004,
+          "cpu": 6.453125,
+          "cached": 0.027207,
+          "timeline": 1.895468
+        },
+        {
+          "fresh": 6.925447,
+          "cpu": 6.703125,
+          "cached": 0.027313,
+          "timeline": 1.835012
+        }
+      ]
+    },
+    "transfers": {
+      "inventory_sha256": "13ce8860b43c7c0ee10adf9c0b86a422fb74358fabfa9fecd826f7fe8730b245",
+      "activities": 1,
+      "seconds": 2.2023992999456823
+    },
+    "first_medians": {
+      "rc16": {
+        "fresh": 6.823775700002443,
+        "cpu": 6.53125,
+        "cached": 0.027718700002878904,
+        "timeline": 1.7689184500195552
+      },
+      "candidate": {
+        "fresh": 6.975588550005341,
+        "cpu": 6.75,
+        "cached": 0.027927800023462623,
+        "timeline": 1.7990928999788594
+      }
+    },
+    "new_episodes": [
+      {
+        "family": "dnsteal",
+        "sources": [
+          "audit",
+          "dns"
+        ],
+        "events": 17695,
+        "covered": 2
+      }
+    ]
+  },
+  "hdfs": {
+    "26": {
+      "events": 20487,
+      "rc16": {
+        "hits": 7391,
+        "predicted": 7488,
+        "expected": 10229,
+        "precision": 0.9870459401709402,
+        "recall": 0.7225535242936748,
+        "f1": 0.8343398995315234,
+        "seconds": 0.05364709999412298,
+        "same_block": 7391,
+        "different_block": 97,
+        "unresolved": 0
+      },
+      "candidate": {
+        "hits": 7391,
+        "predicted": 7488,
+        "expected": 10229,
+        "precision": 0.9870459401709402,
+        "recall": 0.7225535242936748,
+        "f1": 0.8343398995315234,
+        "seconds": 0.04803970002103597,
+        "same_block": 7391,
+        "different_block": 97,
+        "unresolved": 0
+      },
+      "delta": {
+        "added_hits": 0,
+        "added_unmatched": 0,
+        "lost_hits": 0,
+        "removed_unmatched": 0
+      }
+    },
+    "27": {
+      "excluded": "No unique node/block references"
+    },
+    "28": {
+      "excluded": "No unique node/block references"
+    },
+    "29": {
+      "excluded": "No unique node/block references"
+    },
+    "30": {
+      "events": 3877,
+      "rc16": {
+        "hits": 1846,
+        "predicted": 2691,
+        "expected": 1930,
+        "precision": 0.6859903381642513,
+        "recall": 0.9564766839378238,
+        "f1": 0.7989612637957152,
+        "seconds": 0.013480150024406612,
+        "same_block": 1846,
+        "different_block": 845,
+        "unresolved": 0
+      },
+      "candidate": {
+        "hits": 1846,
+        "predicted": 2691,
+        "expected": 1930,
+        "precision": 0.6859903381642513,
+        "recall": 0.9564766839378238,
+        "f1": 0.7989612637957152,
+        "seconds": 0.013542600005166605,
+        "same_block": 1846,
+        "different_block": 845,
+        "unresolved": 0
+      },
+      "delta": {
+        "added_hits": 0,
+        "added_unmatched": 0,
+        "lost_hits": 0,
+        "removed_unmatched": 0
+      }
+    },
+    "31": {
+      "events": 6,
+      "rc16": {
+        "hits": 2,
+        "predicted": 2,
+        "expected": 3,
+        "precision": 1.0,
+        "recall": 0.6666666666666666,
+        "f1": 0.8,
+        "seconds": 2.7700007194653153e-05,
+        "same_block": 2,
+        "different_block": 0,
+        "unresolved": 0
+      },
+      "candidate": {
+        "hits": 2,
+        "predicted": 2,
+        "expected": 3,
+        "precision": 1.0,
+        "recall": 0.6666666666666666,
+        "f1": 0.8,
+        "seconds": 2.850001328624785e-05,
+        "same_block": 2,
+        "different_block": 0,
+        "unresolved": 0
+      },
+      "delta": {
+        "added_hits": 0,
+        "added_unmatched": 0,
+        "lost_hits": 0,
+        "removed_unmatched": 0
+      }
+    },
+    "32": {
+      "events": 73,
+      "rc16": {
+        "hits": 20,
+        "predicted": 24,
+        "expected": 20,
+        "precision": 0.8333333333333334,
+        "recall": 1.0,
+        "f1": 0.9090909090909091,
+        "seconds": 0.0001896499888971448,
+        "same_block": 20,
+        "different_block": 4,
+        "unresolved": 0
+      },
+      "candidate": {
+        "hits": 20,
+        "predicted": 24,
+        "expected": 20,
+        "precision": 0.8333333333333334,
+        "recall": 1.0,
+        "f1": 0.9090909090909091,
+        "seconds": 0.0001926500117406249,
+        "same_block": 20,
+        "different_block": 4,
+        "unresolved": 0
+      },
+      "delta": {
+        "added_hits": 0,
+        "added_unmatched": 0,
+        "lost_hits": 0,
+        "removed_unmatched": 0
+      }
+    },
+    "33": {
+      "events": 79,
+      "rc16": {
+        "hits": 22,
+        "predicted": 24,
+        "expected": 23,
+        "precision": 0.9166666666666666,
+        "recall": 0.9565217391304348,
+        "f1": 0.9361702127659575,
+        "seconds": 0.00019530000281520188,
+        "same_block": 22,
+        "different_block": 2,
+        "unresolved": 0
+      },
+      "candidate": {
+        "hits": 22,
+        "predicted": 24,
+        "expected": 23,
+        "precision": 0.9166666666666666,
+        "recall": 0.9565217391304348,
+        "f1": 0.9361702127659575,
+        "seconds": 0.00019959997734986246,
+        "same_block": 22,
+        "different_block": 2,
+        "unresolved": 0
+      },
+      "delta": {
+        "added_hits": 0,
+        "added_unmatched": 0,
+        "lost_hits": 0,
+        "removed_unmatched": 0
+      }
+    }
+  },
+  "account": {
+    "account_only": {
+      "events": 1191,
+      "typed": 0,
+      "accounts": 3,
+      "eligible_requests": 43,
+      "rc16": {
+        "hits": 43,
+        "predicted": 510,
+        "expected": 337,
+        "precision": 0.08431372549019608,
+        "recall": 0.12759643916913946,
+        "f1": 0.10153482880755609,
+        "seconds": 0.00406400000792928,
+        "different_request": 467,
+        "reached_requests": 43
+      },
+      "candidate": {
+        "hits": 43,
+        "predicted": 510,
+        "expected": 337,
+        "precision": 0.08431372549019608,
+        "recall": 0.12759643916913946,
+        "f1": 0.10153482880755609,
+        "seconds": 0.0038138499949127436,
+        "different_request": 467,
+        "reached_requests": 43
+      },
+      "delta": {
+        "added_hits": 0,
+        "added_unmatched": 0,
+        "lost_hits": 0,
+        "removed_unmatched": 0
+      }
+    },
+    "service_context": {
+      "events": 1191,
+      "typed": 1191,
+      "accounts": 3,
+      "eligible_requests": 43,
+      "rc16": {
+        "hits": 43,
+        "predicted": 510,
+        "expected": 337,
+        "precision": 0.08431372549019608,
+        "recall": 0.12759643916913946,
+        "f1": 0.10153482880755609,
+        "seconds": 0.004034200013848022,
+        "different_request": 467,
+        "reached_requests": 43
+      },
+      "candidate": {
+        "hits": 337,
+        "predicted": 337,
+        "expected": 337,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "seconds": 0.003503549989545718,
+        "different_request": 0,
+        "reached_requests": 43
+      },
+      "delta": {
+        "added_hits": 294,
+        "added_unmatched": 0,
+        "lost_hits": 0,
+        "removed_unmatched": 467
+      },
+      "import_verified": true
+    },
+    "openstack_normal1.log": {
+      "excluded_rows": 1195,
+      "events": 29882,
+      "typed": 29882,
+      "accounts": 3,
+      "eligible_requests": 1069,
+      "rc16": {
+        "hits": 1069,
+        "predicted": 12768,
+        "expected": 8553,
+        "precision": 0.0837249373433584,
+        "recall": 0.12498538524494329,
+        "f1": 0.10027672248018385,
+        "seconds": 0.15072330000111833,
+        "different_request": 11699,
+        "reached_requests": 1069
+      },
+      "candidate": {
+        "hits": 8553,
+        "predicted": 8553,
+        "expected": 8553,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "seconds": 0.11899335001362488,
+        "different_request": 0,
+        "reached_requests": 1069
+      },
+      "delta": {
+        "added_hits": 7484,
+        "added_unmatched": 0,
+        "lost_hits": 0,
+        "removed_unmatched": 11699
+      },
+      "import_verified": true
+    },
+    "openstack_normal2.log": {
+      "excluded_rows": 0,
+      "events": 73368,
+      "typed": 73368,
+      "accounts": 4,
+      "eligible_requests": 2625,
+      "rc16": {
+        "hits": 2623,
+        "predicted": 31239,
+        "expected": 21003,
+        "precision": 0.08396555587566823,
+        "recall": 0.12488692091605962,
+        "f1": 0.10041728877148655,
+        "seconds": 0.4440389000228606,
+        "different_request": 28616,
+        "reached_requests": 2623
+      },
+      "candidate": {
+        "hits": 21003,
+        "predicted": 21003,
+        "expected": 21003,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "seconds": 0.3216645500215236,
+        "different_request": 0,
+        "reached_requests": 2625
+      },
+      "delta": {
+        "added_hits": 18380,
+        "added_unmatched": 0,
+        "lost_hits": 0,
+        "removed_unmatched": 28616
+      },
+      "import_verified": true
+    },
+    "openstack_abnormal.log": {
+      "excluded_rows": 0,
+      "events": 11059,
+      "typed": 11059,
+      "accounts": 3,
+      "eligible_requests": 392,
+      "rc16": {
+        "hits": 392,
+        "predicted": 4670,
+        "expected": 3136,
+        "precision": 0.08394004282655246,
+        "recall": 0.125,
+        "f1": 0.10043556238790674,
+        "seconds": 0.050201800011564046,
+        "different_request": 4278,
+        "reached_requests": 392
+      },
+      "candidate": {
+        "hits": 3136,
+        "predicted": 3136,
+        "expected": 3136,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "seconds": 0.04079709999496117,
+        "different_request": 0,
+        "reached_requests": 392
+      },
+      "delta": {
+        "added_hits": 2744,
+        "added_unmatched": 0,
+        "lost_hits": 0,
+        "removed_unmatched": 4278
+      },
+      "import_verified": true
+    }
+  },
+  "lookup": {
+    "conditions": {
+      "wrong_site": 32,
+      "unconfirmed": 32,
+      "encoded": 32,
+      "different_name": 32,
+      "two_requests": 32,
+      "other_second": 32,
+      "competing_client": 32,
+      "different_answer": 32,
+      "old_assignment": 32,
+      "linked": 32
+    },
+    "positives": 64,
+    "controls": 256,
+    "rc16": {
+      "hits": 64,
+      "misses": 0,
+      "false_links": 0,
+      "outcomes": {
+        "linked": 32,
+        "encoded": 32
+      }
+    },
+    "candidate": {
+      "hits": 64,
+      "misses": 0,
+      "false_links": 0,
+      "outcomes": {
+        "linked": 32,
+        "encoded": 32
+      }
+    }
+  },
+  "zeek": {
+    "ctu-4-1": {
+      "events": 699,
+      "requests": 247,
+      "rc16": {
+        "hits": 245,
+        "predicted": 245,
+        "expected": 247,
+        "precision": 1.0,
+        "recall": 0.9919028340080972,
+        "f1": 0.9959349593495935,
+        "seconds": 0.001891849999083206
+      },
+      "candidate": {
+        "hits": 245,
+        "predicted": 245,
+        "expected": 247,
+        "precision": 1.0,
+        "recall": 0.9919028340080972,
+        "f1": 0.9959349593495935,
+        "seconds": 0.0018891999789047986
+      },
+      "delta": {
+        "added_hits": 0,
+        "added_unmatched": 0,
+        "lost_hits": 0,
+        "removed_unmatched": 0
+      }
+    },
+    "ctu-5-1": {
+      "events": 2566,
+      "requests": 1192,
+      "rc16": {
+        "hits": 578,
+        "predicted": 592,
+        "expected": 1192,
+        "precision": 0.9763513513513513,
+        "recall": 0.4848993288590604,
+        "f1": 0.647982062780269,
+        "seconds": 0.00565905001712963
+      },
+      "candidate": {
+        "hits": 578,
+        "predicted": 592,
+        "expected": 1192,
+        "precision": 0.9763513513513513,
+        "recall": 0.4848993288590604,
+        "f1": 0.647982062780269,
+        "seconds": 0.005601449985988438
+      },
+      "delta": {
+        "added_hits": 0,
+        "added_unmatched": 0,
+        "lost_hits": 0,
+        "removed_unmatched": 0
+      }
+    },
+    "proxy": {
+      "events": 1812,
+      "requests": 1349,
+      "rc16": {
+        "hits": 407,
+        "predicted": 407,
+        "expected": 407,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "seconds": 0.0033914000086952
+      },
+      "candidate": {
+        "hits": 407,
+        "predicted": 407,
+        "expected": 407,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "seconds": 0.003420699998969212
+      },
+      "delta": {
+        "added_hits": 0,
+        "added_unmatched": 0,
+        "lost_hits": 0,
+        "removed_unmatched": 0
+      }
+    }
+  }
+}
