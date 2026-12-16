@@ -1,0 +1,73 @@
+"""Read-only expansion of a saved DNS association. No label access."""
+from datetime import datetime
+import hashlib
+import json
+
+from core.transfers import _boundaries, _match, index
+
+
+def sequences(c, inv, rid, query=None):
+    from core.correlation import evidence_stamp
+
+    run = c.execute("""SELECT p.evidence_stamp,p.options FROM run_provenance p
+        JOIN correlation_runs r ON r.id=p.run_id WHERE r.investigation_id=? AND r.id=?""",
+                    (inv, rid)).fetchone()
+    if not run:
+        raise ValueError("Missing case or run provenance")
+    digest = json.loads(run[1]).get("inventory_sha256")
+    if not digest:
+        return []
+    current = index(c, inv, run[0])
+    if not current or current[0] != digest or evidence_stamp(c, inv) != run[0]:
+        raise ValueError("Evidence or inventory changed. Reindex and run correlation again.")
+    proofs = json.loads(current[1])
+    if not proofs:
+        return []
+    saved = {}
+    for a, b, raw in c.execute("""SELECT event_a_id,event_b_id,json_extract(matched_json,'$.dns_transfer')
+            FROM relationships WHERE investigation_id=? AND run_id=?
+            AND json_type(matched_json,'$.dns_transfer')='object'""", (inv, rid)):
+        proof = json.loads(raw)
+        if {a, b} != {proof["query"], proof["service"]} or proof not in proofs:
+            raise ValueError("Invalid transfer endpoints")
+        if query is None or proof["query"] == query:
+            saved[proof["query"]] = proof
+    if not saved:
+        return []
+    boundaries = {start: group for group in _boundaries(c, inv).values() for _, start, _ in group}
+    return [_expand(c, inv, p, boundaries.get(p["service"], [])) for p in saved.values()]
+
+
+def _expand(c, inv, proof, boundaries):
+    fid = proof["file"]
+    anchor = c.execute("""SELECT source_ip,extra_json FROM events WHERE investigation_id=?
+            AND evidence_file_id=? AND id=? AND event_type='dns_query'""",
+                       (inv, fid, proof["query"])).fetchone()
+    if not anchor:
+        raise ValueError("Missing DNS anchor")
+    suffix = json.loads(anchor[1])["domain"].rsplit(".", 2)[-2:]
+    until = c.execute("""SELECT MAX(timestamp) FROM events WHERE investigation_id=? AND evidence_file_id=?
+                        AND source_type='dns' AND event_type='dns_query'""", (inv, fid)).fetchone()[0]
+    rows = []
+    for eid, stamp, line, raw in c.execute("""SELECT id,timestamp,source_line,extra_json FROM events
+            WHERE investigation_id=? AND source_ip=? AND evidence_file_id=? AND event_type='dns_query'
+            ORDER BY timestamp,id""", (inv, anchor[0], fid)):
+        data = json.loads(raw)
+        name = data.get("domain") or ""
+        if (data.get("qtype") not in ("A", "AAAA") or name.count(".") < 2
+                or name.rsplit(".", 2)[-2:] != suffix):
+            continue
+        t = datetime.fromisoformat(stamp).timestamp()
+        if rows and t-rows[-1][0] > 60:
+            if rows[0][1] == proof["first"]:
+                break
+            rows.clear()
+        rows.append((t, eid, line, len(name) >= 128, hashlib.sha256(name.encode()).digest(), stamp))
+    if not rows or _match(c, rows, fid, boundaries, proof["snapshot"],
+                          datetime.fromisoformat(until).timestamp()) != proof:
+        raise ValueError("The recorded DNS sequence could not be reproduced")
+    result = [(t, eid, stamp, "DNS query", line) for t, eid, line, _, _, stamp in rows]
+    for eid, stamp, kind, line in c.execute("""SELECT id,timestamp,event_type,source_line FROM events
+            WHERE investigation_id=? AND id IN (?,?)""", (inv, proof["service"], proof["stop"])):
+        result.append((datetime.fromisoformat(stamp).timestamp(), eid, stamp, kind.replace("_", " "), line))
+    return sorted(result)

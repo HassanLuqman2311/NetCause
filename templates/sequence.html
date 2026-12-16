@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block body %}
+<h1>DNS and service timeline</h1>
+<p><a href="{{ url_for('reconstruct', inv=inv, run=run, transfers=1) }}">Back to run {{ run }}</a></p>
+<p>{{ count }} events · {{ first }} to {{ last }} · UTC</p>
+<p class="sub">One saved association anchors this sequence. Equal timestamps do not establish order. Query contents are available only in the original event view.</p>
+<table><thead><tr><th>Time (UTC)</th><th>Event</th><th>Observation</th><th>Source line</th></tr></thead>
+<tbody>{% for t,eid,stamp,kind,line in rows %}<tr><td>{{ stamp }}</td>
+<td><a href="{{ url_for('event_detail', inv=inv, run=run, event_id=eid) }}">#{{ eid }}</a></td>
+<td>{{ kind }}{% if eid==query %} · linked query{% endif %}</td><td>{{ line }}</td></tr>{% endfor %}</tbody></table>
+<p>{% if page>1 %}<a href="{{ url_for('reconstruct', inv=inv, run=run, series=query, page=page-1) }}">Previous</a>{% endif %}
+Page {{ page }} of {{ (count+99)//100 }}
+{% if page*100<count %}<a href="{{ url_for('reconstruct', inv=inv, run=run, series=query, page=page+1) }}">Next</a>{% endif %}</p>
+{% endblock %}

@@ -11,10 +11,13 @@ FAMILIES = frozenset(("service_scan", "dns_scan", "network_scan", "traceroute", 
 WINDOW = 300
 
 
-def evaluate(rows, links):
+def evaluate(rows, links, *, series=None):
     """Stream ordered labelled events and retain membership only for predicted endpoints."""
     edges = {tuple(sorted(pair)) for pair in links}
     wanted = {i for edge in edges for i in edge}
+    groups = [{row[1] for row in group} for group in series or ()]
+    for group in groups:
+        wanted.update(group)
     members, current, episodes = {}, {}, []
     labels = Counter()
     previous = None
@@ -65,6 +68,21 @@ def evaluate(rows, links):
                 left["reached"].add(tuple(sorted((src, dst))))
                 left["covered"].update((a, b))
 
+    # Validate a sequence as a unit, without manufacturing pair edges.
+    review = Counter()
+    for group in groups:
+        if not group or any(not members.get(i) for i in group):
+            review["unverified"] += 1
+            continue
+        episode = members[next(iter(group))][0]
+        if not episode["possible"] or any(members[i][0] is not episode for i in group):
+            review["conflicting"] += 1
+            continue
+        review["consistent"] += 1
+        episode.setdefault("sequence", set()).update(group)
+        if len(group) == episode["events"]:
+            episode["complete_sequence"] = True
+
     counts, detail = Counter(), []
     for g in episodes:
         eligible = bool(g["possible"])
@@ -80,7 +98,15 @@ def evaluate(rows, links):
                            eligible=eligible, links=g["links"], possible=sorted(g["possible"]),
                            reached=sorted(g["reached"])))
 
-    return dict(episodes=len(detail), excluded=len(detail)-counts["eligible"],
+        if series is not None:
+            accounted = len(g["covered"] | g.get("sequence", set()))
+            complete = bool(g.get("complete_sequence"))
+            detail[-1].update(accounted=accounted, complete_sequence=complete)
+            if eligible:
+                review["accounted"] += accounted
+                review["complete"] += complete
+
+    result = dict(episodes=len(detail), excluded=len(detail)-counts["eligible"],
                 eligible=counts["eligible"], hit=counts["hit"],
                 source_pairs=counts["source_pairs"], reached_pairs=counts["reached_pairs"],
                 eligible_events=counts["events"], covered_events=counts["covered"],
@@ -89,7 +115,13 @@ def evaluate(rows, links):
                        "unresolved_label", "missing_label", "outside_scope")}, detail=detail)
 
 
-def incident_report(c, inv, rid):
+    if series is not None:
+        result["reconstruction"] = {key: review[key] for key in
+                                    ("complete", "accounted", "consistent", "conflicting", "unverified")}
+    return result
+
+
+def incident_report(c, inv, rid, *, series=None):
     if not rid or not c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='run_provenance'").fetchone():
         raise ValueError("Choose a run with saved provenance for this investigation.")
     run = c.execute("""SELECT r.window_seconds,r.scope_start,r.scope_end,r.relationships,
@@ -111,7 +143,7 @@ def incident_report(c, inv, rid):
     if len(pairs) != run[3]:
         raise ValueError("Saved relationships are incomplete.")
     if not c.execute("SELECT 1 FROM event_labels LIMIT 1").fetchone():
-        return dict(run=rid, version=options.get("version"), **evaluate([], pairs))
+        return dict(run=rid, version=options.get("version"), **evaluate([], pairs, series=series))
     rows = c.execute("""SELECT e.id,e.timestamp,e.source_type,l.labels FROM events e
         JOIN event_labels l ON l.event_id=e.id WHERE e.investigation_id=? ORDER BY e.timestamp,e.id""", (inv,))
-    return dict(run=rid, version=options.get("version"), **evaluate(rows, pairs))
+    return dict(run=rid, version=options.get("version"), **evaluate(rows, pairs, series=series))

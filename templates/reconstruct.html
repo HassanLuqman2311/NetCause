@@ -29,6 +29,7 @@
 {% for label, key in [('First query','first'),('Last query','last'),('Nearest query','query'),('Service start','service'),('Service stop','stop')] %}
 <a href="{{ url_for('event_detail', inv=inv, run=trace.run.id, event_id=proof[key]) }}">{{ label }} #{{ proof[key] }}</a>{{ ' · ' if not loop.last }}
 {% endfor %}
+<p><a href="{{ url_for('reconstruct', inv=inv, run=trace.run.id, series=proof.query) }}">Inspect the full sequence</a></p>
 <p>Forwarding observed in file #{{ proof.file }} line {{ proof.line }}.</p>
 </div>
 {% else %}<p>No matches saved. This check requires an indexed host inventory and a full five-minute run.</p>{% endfor %}

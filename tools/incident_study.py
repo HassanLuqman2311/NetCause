@@ -134,7 +134,7 @@ def audit_reference(c, inv):
 
 
 def compare(c, inv, root, repeats):
-    result, runs = {}, {}
+    result, runs, groups = {}, {}, []
 
     def blind_check(ids):
         if c.execute("SELECT 1 FROM event_labels LIMIT 1").fetchone():
@@ -149,6 +149,10 @@ def compare(c, inv, root, repeats):
                 raise ValueError("Relationship output changed")
         if before:
             raise ValueError("Lost RC17 pairs")
+        from core.series import sequences
+        started = perf_counter()
+        groups.extend(sequences(c, inv, ids["candidate"]))
+        result["sequence_seconds"] = perf_counter()-started
         result["labels"] = attach_labels(c, inv, root)
 
     result["comparison"] = measure(c, inv, repeats, on_predictions=blind_check)
@@ -164,6 +168,7 @@ def compare(c, inv, root, repeats):
             raise ValueError("Incident reference changed")
     result["baseline_incident"], result["incident"] = scores
     result["seconds_per_report"] = (perf_counter()-start)/2
+    result["reconstruction"] = incident_report(c, inv, runs["candidate"], series=groups)["reconstruction"]
     return result
 
 

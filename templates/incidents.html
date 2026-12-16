@@ -11,7 +11,15 @@
 {% endif %}
 {% if error %}<p class="note" role="alert">{{ error }}</p>{% endif %}
 {% if report %}
-<p>Run {{ rid }} &middot; {{ report.version }} &middot; <a href="{{ url_for('incidents', inv=g.inv_name, run=rid, format='json') }}">Full evaluation (JSON)</a></p>
+<p>Run {{ rid }} &middot; {{ report.version }} &middot; <a href="{{ url_for('incidents', inv=g.inv_name, run=rid, format='json', series=request.args.get('series')) }}">Full evaluation (JSON)</a></p>
+{% if report.reconstruction is defined %}
+{% set review = report.reconstruction %}
+<h2>Reconstructed DNS sequences</h2>
+<p>{{ review.complete }} of {{ report.eligible }} eligible episodes have every labelled event in one verified sequence. Direct links and consistent sequences account for {{ review.accounted }} of {{ report.eligible_events }} eligible events.</p>
+<p>{{ review.consistent }} consistent sequences · {{ review.conflicting }} conflicting · {{ review.unverified }} with missing or ambiguous labels. Membership does not imply payload delivery or additional direct links.</p>
+{% else %}
+<p><a href="{{ url_for('incidents', inv=g.inv_name, run=rid, series=1) }}">Evaluate full DNS sequences</a></p>
+{% endif %}
 {% if report.eligible %}
 <div class="stats">
 {% for title, n, total in [('Episodes reached', report.hit, report.eligible), ('Source pairs reached across episodes', report.reached_pairs, report.source_pairs), ('Events linked within episodes', report.covered_events, report.eligible_events)] %}
@@ -30,10 +38,10 @@
 {% if report.detail %}
 <h2>Activity episodes</h2>
 {% if report.episodes > 200 %}<p>Showing the first 200 episodes. The JSON report includes all {{ report.episodes }}.</p>{% endif %}
-<table><thead><tr><th>Activity</th><th>Start (UTC)</th><th>Sources</th><th>Linked events</th><th>Links</th><th>Coverage</th></tr></thead>
+<table><thead><tr><th>Activity</th><th>Start (UTC)</th><th>Sources</th><th>Linked events</th>{% if report.reconstruction is defined %}<th>Events accounted for</th>{% endif %}<th>Links</th><th>Coverage</th></tr></thead>
 <tbody>{% for episode in report.detail[:200] %}
 <tr><td>{{ episode.family }}</td><td>{{ episode.start }}</td><td>{{ episode.sources|join(', ') }}</td>
-<td>{{ episode.covered }} / {{ episode.events }}</td><td>{{ episode.links }}</td>
+<td>{{ episode.covered }} / {{ episode.events }}</td>{% if report.reconstruction is defined %}<td>{{ episode.accounted }} / {{ episode.events }}{% if episode.complete_sequence %} · Complete sequence{% endif %}</td>{% endif %}<td>{{ episode.links }}</td>
 <td>{{ 'Excluded' if not episode.eligible else 'Reached' if episode.links else 'Missed' }}</td></tr>
 {% endfor %}</tbody></table>
 {% endif %}

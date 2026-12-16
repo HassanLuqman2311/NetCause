@@ -20,7 +20,9 @@ def register(app):
         rid = request.args.get("run", type=int) or (runs[0]["id"] if runs else None)
         report = error = None
         try:
-            report = incident_report(c, inv, rid)
+            from core.series import sequences
+            series = sequences(c, inv, rid) if request.args.get("series") == "1" else None
+            report = incident_report(c, inv, rid, series=series)
         except ValueError as exc:
             error = str(exc)
         if request.args.get("format") == "json":

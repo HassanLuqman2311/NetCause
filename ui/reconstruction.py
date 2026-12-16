@@ -41,6 +41,23 @@ def register(app):
                 WHERE investigation_id=? AND run_id=? AND json_valid(matched_json)
                 AND json_type(matched_json,'$.request_lookup')='text' ORDER BY id LIMIT 101""",
                                 (inv, run)).fetchall()
+        if "series" in request.args:
+            from core.series import sequences
+            query = request.args.get("series", type=int)
+            if not query:
+                abort(404)
+            try:
+                groups = sequences(c, inv, run, query)
+            except ValueError:
+                abort(409)
+            if len(groups) != 1:
+                abort(404)
+            group = groups[0]
+            page = max(1, request.args.get("page", 1, type=int))
+            if (page-1)*100 >= len(group):
+                abort(404)
+            return render_template("sequence.html", run=run, query=query, page=page, count=len(group),
+                                   first=group[0][2], last=group[-1][2], rows=group[(page-1)*100:page*100])
         transfers = None
         if request.args.get("transfers") == "1":
             rows = c.execute("""SELECT json_extract(r.matched_json,'$.dns_transfer'),e.timestamp
