@@ -8,6 +8,7 @@
 {% for f in files %}<tr><td><a href="{{ url_for('support_page', inv=inv, file=f.file_id) }}">#{{ f.file_id }} {{ f.filename }}</a></td>
 <td>{{ f.source_type }}</td><td>{{ "{:,}".format(f.total) }}</td><td>{% for k,v in f.counts.items() %}{{ k }} {{ "{:,}".format(v) }}{% if not loop.last %} · {% endif %}{% endfor %}</td></tr>{% endfor %}</table>
 {% endif %}
+<p class="sub">A resolver refusal identifies the upstream server. It supplies no client, hostname or verified query association.</p>
 {% if selected %}
 <h2>File #{{ selected.file_id }} · {{ selected.filename }}</h2>
 <form method="get"><input type="hidden" name="inv" value="{{ inv }}"><input type="hidden" name="file" value="{{ selected.file_id }}">

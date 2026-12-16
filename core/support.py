@@ -17,7 +17,7 @@ except ImportError:
 VERSION = 1
 DNS = re.compile(r"^(\w{3}\s+\d{1,2}\s+\d\d:\d\d:\d\d|\d{4}-\d\d-\d\dT\S+)\s+"
                  r"(?:(\S+)\s+)?dnsmasq(?:\[(\d+)\])?:\s+(?:(reply|cached) (\S+) is (\S+)"
-                 r"|forwarded (\S+) to (\S+))\s*$")
+                 r"|forwarded (\S+) to (\S+)|nameserver (\S+) refused to do a recursive query)\s*$")
 
 
 def ensure(conn):
@@ -131,12 +131,19 @@ class Collector:
         m = DNS.fullmatch(line)
         if not m:
             return
-        ts, sensor, pid, kind, name, value, forwarded, upstream = m.groups()
+        ts, sensor, pid, kind, name, value, forwarded, upstream, refused = m.groups()
         if ts != self.last:
             dt, assumed = parse_syslog_timestamp(ts, self.year)
             self.time = round(dt.timestamp()*1000), assumed
             self.last = ts
         ms, assumed = self.time
+        if refused:
+            # This diagnostic names a resolver, never a client or a specific question.
+            address = _ip(refused)
+            if not address:
+                return
+            return (ms, "resolver_refused", None, None, address,
+                    json.dumps(dict(sensor=sensor, pid=pid, assumed=assumed), separators=(",", ":")))
         name = _name(name or forwarded)
         value = value or upstream
         if not name or len(value) > 255:
@@ -169,7 +176,7 @@ class Collector:
                           (json.dumps(self.counts, sort_keys=True), self.fid))
 
 
-def backfill(conn, fid, year=None):
+def backfill(conn, fid, year=None, *, refresh_dns=False):
     """Atomically upgrade one original file. Never rewrite existing events."""
     from core.integrity import sha256_file
     from core.missing_context import _resolve_path
@@ -183,7 +190,10 @@ def backfill(conn, fid, year=None):
         ensure(conn)
         prior = conn.execute("SELECT * FROM support_files WHERE file_id=?", (fid,)).fetchone()
         if prior and prior["version"] == VERSION and prior["digest"] == f["sha256"]:
-            return dict(reused=True, counts=json.loads(prior["counts"]))
+            if not refresh_dns or f["source_type"] != "dns":
+                return dict(reused=True, counts=json.loads(prior["counts"]))
+            if year is None:
+                year = prior["year"]
         path = _resolve_path(f["path"])
         if not path or sha256_file(path) != f["sha256"]:
             raise ValueError(f"File {fid} unavailable or hash mismatch")

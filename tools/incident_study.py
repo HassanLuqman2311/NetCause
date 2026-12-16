@@ -60,7 +60,7 @@ def attach_labels(c, inv, root):
     files = {Path(path).relative_to(root/"gather").as_posix(): fid for fid, path in c.execute(
         "SELECT id,path FROM evidence_files WHERE investigation_id=?", (inv,))}
     loaded = unmatched = missing_files = 0
-    unmapped = Counter()
+    unmapped, supporting = Counter(), Counter()
     digest = hashlib.sha256()
     for path in sorted(base.rglob("*")):
         if not path.is_file() or not path.stat().st_size:
@@ -94,10 +94,17 @@ def attach_labels(c, inv, root):
         unmatched += len(labels)
         if labels:
             unmapped[source(key) or 'other'] += len(labels)
+            if source(key) == "dns":
+                # Exact line identity only. No promotion to a labelled primary event.
+                for line, kind in c.execute("SELECT line,kind FROM support_records WHERE file_id=?", (files[key],)):
+                    if line in labels:
+                        supporting[kind] += 1
+                        del labels[line]
     if not loaded:
         raise ValueError("No reference labels mapped to the imported logs")
     return dict(mapped=loaded, unmapped_lines=unmatched, other_files=missing_files,
-                unmapped_by_source=dict(unmapped), fingerprint=digest.hexdigest())
+                unmapped_by_source=dict(unmapped), supporting_by_kind=dict(supporting),
+                without_record=unmatched-sum(supporting.values()), fingerprint=digest.hexdigest())
 
 
 def audit_reference(c, inv):

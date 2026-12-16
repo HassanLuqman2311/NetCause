@@ -14,6 +14,8 @@ def main():
     parser.add_argument("database", type=Path)
     parser.add_argument("cases", nargs="+")
     parser.add_argument("--year", type=int, help="Override missing syslog year for unindexed DNS files")
+    parser.add_argument("--refresh-dns", action="store_true",
+                        help="Rebuild verified DNS supplements including resolver refusal records")
     args = parser.parse_args()
     with closing(db.connect(args.database.resolve(strict=True))) as c:
         for name in args.cases:
@@ -23,7 +25,7 @@ def main():
                 parser.error("No eligible evidence in " + name)
             for (fid,) in files:
                 start = perf_counter()
-                result = backfill(c, fid, args.year)
+                result = backfill(c, fid, args.year, refresh_dns=args.refresh_dns)
                 print(json.dumps(dict(case=name, file=fid, seconds=round(perf_counter()-start, 3), **result)), flush=True)
 
 
