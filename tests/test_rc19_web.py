@@ -30,13 +30,15 @@ def setup(c, inv, folder, fault):
     web = logs/"app.example-access.log"
     entries = [f'192.0.2.2 - - [01/Jan/2022:00:00:06 +0000] "GET /{n} HTTP/1.1" 404 1 "-" "Widget (widget.test)"'
                for n in range(1000)]
+    if fault == "vhost":
+        entries = ["other.example:80 " + line for line in entries]
     single = '192.0.2.2 - - [01/Jan/2022:00:00:17 +0000] "GET /?key=asset.example HTTP/1.1" 200 1 "-" "client"'
     entries.insert(500, '192.0.2.5 - - [01/Jan/2022:00:00:06 +0000] "GET / HTTP/1.1" 200 1 "-" "other"')
     web.write_text("\n".join(entries+[single]*(2 if fault=="duplicate" else 1)))
     import_evidence_file(c, inv, web, "apache", 2022)
 
 
-@pytest.mark.parametrize("fault", [None,"wrong","pid","duplicate"])
+@pytest.mark.parametrize("fault", [None,"wrong","pid","duplicate","vhost"])
 def test_web_members_are_exact_and_scoped(tmp_path, build_db, fault):
     c, inv = build_db([])
     setup(c, inv, tmp_path, fault)
@@ -48,11 +50,13 @@ def test_web_members_are_exact_and_scoped(tmp_path, build_db, fault):
     assert run_correlation(c, inv, reuse=True)["reused"]
     burst = saved(c, inv, rid)[0][0]
     assert burst["count"] == 1000
-    assert burst["kind"] == ("web" if fault=="wrong" else "agent")
+    assert burst["kind"] == ("web" if fault in ("wrong", "vhost") else "agent")
     assert page(c,inv,rid,burst["request"],6)[1][0]["source_line"] == 502
-    assert len(next(membership(c,inv,rid))) == (1000 if fault=="wrong" else 1002)
+    assert len(next(membership(c,inv,rid))) == (1000 if fault in ("wrong", "vhost") else 1002)
     for options in ({"window_seconds":60}, {"rules":{"weights":{"web_activity":0}}}):
         assert not saved(c, inv, run_correlation(c,inv,**options)["run_id"])
     c.execute("UPDATE web_activity SET spans='{}'")
     with pytest.raises(ValueError):
         saved(c, inv, rid)
+    with pytest.raises(ValueError, match="inconsistent"):
+        run_correlation(c, inv, reuse=True)

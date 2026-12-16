@@ -30,6 +30,15 @@ def system(build_db, monkeypatch, tmp_path):
     conn.close()
 
 
+def test_web_activity_requires_a_run_in_this_case(system):
+    client, c, inv, run = system
+    path = f"/web-activity?run={run}"
+    assert b"No indexed groups" in client.get(path+"&inv=T").data
+    assert client.get(path+"&inv=T&anchor=1").status_code == 404
+    assert client.get(path+"&inv=other").status_code == 404
+    assert client.get("/web-activity?inv=T").status_code == 404
+
+
 def test_incident_branches_and_packet_review(system):
     client, c, inv, run = system
     path = f"/incident-timeline?run={run}&seed=2"

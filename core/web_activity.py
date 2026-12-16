@@ -6,6 +6,8 @@ import json
 import re
 from urllib.parse import parse_qsl, urlsplit
 
+from orjson import loads as decode_request
+
 from core.activity_context import _names_domain
 from core.dns_context import _ACCESS
 from core.resolution import _PID
@@ -118,7 +120,7 @@ def _summaries(c, inv, addresses):
         active = {}
 
         def finish(key, group):
-            ip, agent, _ = key
+            ip, agent, vhost = key
             ids, paths, errors, stamp, end = group
             n = len(ids)
             if n < 1000 or errors < .9*n or len(paths) < .7*n:
@@ -126,7 +128,8 @@ def _summaries(c, inv, addresses):
             item = dict(kind="web", file=fid, request=ids[0], last=ids[-1], count=n, errors=errors,
                         start=stamp, end=end.isoformat(timespec="milliseconds"))
             domains = set(_DOMAIN.findall(agent.lower()))
-            if len(domains) == 1 and server:
+            if (len(domains) == 1 and server
+                    and (not vhost or vhost.split(":")[0].lower() == site[1].lower())):
                 product = next(iter(domains)).split(".")[0]
                 if re.match(re.escape(product)+r"(?![a-z0-9-])", agent.lower()):
                     witness = _witness(c, inv, files, ip, stamp, lambda name:
@@ -140,7 +143,7 @@ def _summaries(c, inv, addresses):
         for eid, stamp, ip, raw in c.execute("""SELECT id,timestamp,source_ip,extra_json FROM events
                 WHERE investigation_id=? AND evidence_file_id=? AND event_type='http_request'
                 ORDER BY source_line""", (inv, fid)):
-            data = json.loads(raw)
+            data = decode_request(raw)
             agent, url = data.get("user_agent"), data.get("url")
             if (not ip or not agent or agent == "-" or not url or len(url)>4096
                     or data.get("method") not in ("GET","HEAD","POST")):
@@ -226,14 +229,19 @@ def build(c, inv, path):
 
 def index(c, inv, stamp):
     if c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='web_activity'").fetchone():
-        row = c.execute("SELECT digest,items FROM web_activity WHERE investigation_id=? AND stamp=?",
+        row = c.execute("SELECT digest,items,origin,spans FROM web_activity WHERE investigation_id=? AND stamp=?",
                         (inv, stamp)).fetchone()
         if row:
-            return tuple(row)
+            digest, items, origin, spans = row
+            if hashlib.sha256((origin+items+spans).encode()).hexdigest() != digest:
+                raise ValueError("Web activity index is inconsistent. Rebuild it before correlation.")
+            return digest, items
 
 
 def saved(c, inv, run):
     from core.correlation import evidence_stamp
+    if not run or not c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='run_provenance'").fetchone():
+        raise ValueError("Unknown run")
     row = c.execute("""SELECT p.options,p.evidence_stamp FROM run_provenance p JOIN correlation_runs r
             ON r.id=p.run_id WHERE r.investigation_id=? AND r.id=?""", (inv, run)).fetchone()
     if not row:
