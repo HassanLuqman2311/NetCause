@@ -1410,7 +1410,7 @@ def run_correlation(conn, investigation_id, window_seconds=300, start=None, end=
             signature TEXT PRIMARY KEY, run_id INTEGER NOT NULL REFERENCES correlation_runs(id) ON DELETE CASCADE,
             result TEXT NOT NULL)""")
         # Bump the version whenever a rule, score or explanation changes.
-        config = [25, transfer, web, rules, investigation_id, stamp, window_seconds, start, end, sorted(set(sources or [])),
+        config = [26, transfer, web, rules, investigation_id, stamp, window_seconds, start, end, sorted(set(sources or [])),
                   per_type_cap, max_relationships, sorted(set(ips or [])), fan_in_cap, common_min_events]
         signature = hashlib.sha256(json.dumps(config, sort_keys=True).encode()).hexdigest()
         if not fresh:

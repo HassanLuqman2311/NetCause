@@ -6,7 +6,7 @@ from core.batch_gc import batch_indexes
 
 
 def _repeated(host, boundaries):
-    """Require a complete alternating stream on at least three clock ticks."""
+    """Require a complete alternating stream with increasing logon IDs."""
     ticks = []
     last_id = last_logon = 0
     for i in range(0, len(boundaries), 2):
@@ -27,24 +27,32 @@ def _repeated(host, boundaries):
         if not ticks or ticks[-1][0] != a["time"]:
             ticks.append((a["time"], []))
         ticks[-1][1].append(((host, sid), first, end, True))
-    return [pairs for _, pairs in ticks if len(pairs) > 1] if len(ticks) >= 3 else []
+    if len(ticks) >= 3:
+        return [(pairs, False) for _, pairs in ticks if len(pairs) > 1]
+    # Without three independent timestamps require an uninterrupted
+    # recording. A lone pair on a second tick cannot confirm a burst.
+    if all(len(pairs) >= 2 for _, pairs in ticks):
+        return [([pair for _, pairs in ticks for pair in pairs], True)]
+    return []
 
 
 def _adjacent(c, inv, ticks):
     """All pairs within a repeated tick must occupy adjacent source records."""
-    ids = [x["events"][0]["id"] for tick in ticks for _, a, b, _ in tick for x in (a, b)]
+    ids = [x["events"][0]["id"] for tick, _ in ticks for _, a, b, _ in tick for x in (a, b)]
     lines = {}
     for i in range(0, len(ids), 500):
         batch = ids[i:i+500]
         marks = ",".join("?" * len(batch))
         lines.update(c.execute(f"SELECT id,source_line FROM events WHERE investigation_id=? AND id IN ({marks})",
                                [inv, *batch]))
-    for tick in ticks:
+    for tick, contiguous in ticks:
         previous = 0
         for _, a, b, _ in tick:
             start = lines.get(a["events"][0]["id"])
             end = lines.get(b["events"][0]["id"])
             if not start or start <= previous or end != start+1:
+                break
+            if contiguous and previous and start != previous+1:
                 break
             previous = end
         else:
@@ -64,7 +72,7 @@ def sessions(c, inv, limit=20000):
     # A value of None disqualifies the entire host/account, including earlier ties.
     streams = {}
     truncated = False
-    previous_logoff = logoff_data = None
+    logoffs = {}
 
     def close(key, state):
         entry = active.pop(key)
@@ -77,25 +85,29 @@ def sessions(c, inv, limit=20000):
             truncated = True
             break
         eid, stamp, source, kind, node, fid, user, peer, raw = row
-        # Missing-ID logoffs can repeat identical metadata across many accounts.
-        # Keep only the last small read-only payload in this invocation.
-        if kind == "logout" and raw and raw == previous_logoff:
-            extra = logoff_data
+        host = node or ("file", fid)
+        if source == "evtx":
+            # Missing-ID ends often repeat the same metadata across accounts.
+            # Reuse only exact small payloads within this invocation.
+            cached = logoffs.get(raw) if kind == "logout" else None
+            if cached is not None:
+                ident, domain, mode = cached
+            else:
+                extra = loads(raw) if raw else {}
+                ident, domain, mode = extra.get("session_id"), extra.get("domain"), extra.get("logon_type")
+                if kind == "logout" and not ident and len(logoffs) < 64 and raw and len(raw) <= 512:
+                    logoffs[raw] = ident, domain, mode
         else:
             extra = loads(raw) if raw else {}
-            if kind == "logout" and raw and len(raw) <= 512 and not extra.get("session_id"):
-                previous_logoff, logoff_data = raw, extra
-        if source == "audit" and extra.get("audit_type") == "USER_AUTH":
-            continue  # successful credential check alone is not a session
-        host = node or ("file", fid)
-        ident = peer if source == "vpn" else extra.get("session_id")
+            if source == "audit" and extra.get("audit_type") == "USER_AUTH":
+                continue  # successful credential check alone is not a session
+            ident = peer if source == "vpn" else extra.get("session_id")
         event = {"id": eid, "time": stamp, "kind": kind}
         new = {"source": source, "host": node, "user": user, "identifier": ident,
                "address": None, "state": "missing start", "events": [event]}
         if source == "evtx":
             # Keep Windows session IDs local to their host and account. Collect
             # ties until the entire scope has been checked for competing events.
-            domain, mode = extra.get("domain"), extra.get("logon_type")
             account = host, user
             stream = streams.get(account, ())
             if ident and user:
@@ -136,7 +148,7 @@ def sessions(c, inv, limit=20000):
             active[key] = new
             items.append(new)
         elif kind == "vpn_address_assigned":
-            address = extra.get("vpn_ip")
+            address = extra.get("vpn_ip") if source == "vpn" else None
             if not address:
                 items.append(new)
                 continue
@@ -216,7 +228,7 @@ def sessions(c, inv, limit=20000):
             else:
                 if not checks:
                     ties.extend(candidates)
-                    if multiple and len(boundaries) >= 8:
+                    if multiple and len(boundaries) >= 6:
                         repeated.extend(_repeated(host, boundaries))
                     continue
                 # Only complete streams may lend support. Cap each bin since
@@ -235,6 +247,15 @@ def sessions(c, inv, limit=20000):
                 if len(exact) - (account in exact) >= 10:
                     continue
                 if extended:
+                    # At the rounding boundary, require corroboration in the
+                    # exact bin and ten distinct accounts across adjacent bins.
+                    if duration == 16 and len(exact) - (account in exact) >= 3:
+                        close_peers = set(exact)
+                        close_peers.update(cohorts.get((block, 15), ()))
+                        close_peers.update(cohorts.get((block, 17), ()))
+                        close_peers.discard(account)
+                        if len(close_peers) >= 10:
+                            continue
                     break
                 if len(exact) - (account in exact) >= 5:
                     continue
@@ -245,7 +266,7 @@ def sessions(c, inv, limit=20000):
                 if len(peers) >= 5:
                     continue
                 # A wider tolerance needs twice as many independent accounts.
-                # Above 15 seconds only the exact rounded duration qualifies.
+                # Longer intervals have already been checked above.
                 peers.update(cohorts.get((block, duration-2), ()))
                 peers.update(cohorts.get((block, duration+2), ()))
                 peers.discard(account)
@@ -254,13 +275,12 @@ def sessions(c, inv, limit=20000):
             else:
                 ties.extend(candidates)
     if ties and not truncated:
-        joined = set()
         for scope, first, last, inferred in ties:
             if (len(first["events"]) != 1 or len(last["events"]) != 1
                     or seen[scope] != (1 if inferred else 2)):
                 continue
             first["events"].append(last["events"][0])
             first["state"] = "possible end · missing ID" if inferred else "same timestamp"
-            joined.add(last["events"][0]["id"])
-        items = [s for s in items if s["events"][0]["id"] not in joined]
+            last["state"] = None  # absorbed into the preceding entry
+        items = [s for s in items if s["state"] is not None]
     return items, truncated

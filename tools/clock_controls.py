@@ -50,7 +50,7 @@ def benchmark(seed=62041, *, uneven=False):
             db.insert_events(c, inv, fid, rows)
         c.commit()
         result = {}
-        for version, module in (("rc24", frozen("timeintegrity")), ("candidate", timeintegrity)):
+        for version, module in (("rc25", frozen("timeintegrity")), ("candidate", timeintegrity)):
             run = module.run_analysis(c, inv)["run_id"]
             found = set(map(tuple, c.execute("""
                 SELECT e.evidence_file_id,e.source_line,a.kind FROM temporal_anomalies a
@@ -103,7 +103,7 @@ def paired_clocks(seed=91437):
                 db.insert_events(c, inv, fid, rows)
         c.commit()
         result = {}
-        for version, module in (("rc24", frozen("timeintegrity")), ("candidate", timeintegrity)):
+        for version, module in (("rc25", frozen("timeintegrity")), ("candidate", timeintegrity)):
             run = module.run_analysis(c, inv, params={"verify_sample": 0})["run_id"]
             found = set(map(tuple, c.execute("""
                 SELECT e.evidence_file_id,e.source_line,a.kind FROM temporal_anomalies a

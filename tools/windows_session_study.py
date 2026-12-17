@@ -59,7 +59,7 @@ def study(path, limit=100_000):
     result = dict(records=limit, sha256=digest.hexdigest(), boundaries=len(events),
                   multi_host_accounts=sum(len(h)>1 for h in hosts.values()), reference=len(truth),
                   multi_host_reference=sum(i in multi for i, j in truth), missing_ids=len(events)-len(ids))
-    engines = {"rc24": frozen("sessions"), "candidate": sessions}
+    engines = {"rc25": frozen("sessions"), "candidate": sessions}
     for mask in (False, True):
         trial = {}
         with closing(db.connect(":memory:")) as c:
@@ -98,9 +98,9 @@ def study(path, limit=100_000):
                 trial[name] = dict(hits=len(hits), predicted=len(predicted), wrong=len(wrong),
                                    unverified=len(predicted-hits-wrong),
                                    multi_host_hits=sum(i in multi for i,j in hits), seconds=median(times[name]), trials=times[name])
-            added = outputs["candidate"] - outputs["rc24"]
+            added = outputs["candidate"] - outputs["rc25"]
             trial["change"] = dict(added=len(added), verified=len(added & truth),
-                                   lost=len(outputs["rc24"] - outputs["candidate"]))
+                                   lost=len(outputs["rc25"] - outputs["candidate"]))
         result["masked" if mask else "original"] = trial
     return result
 

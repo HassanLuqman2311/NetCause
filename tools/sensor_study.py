@@ -106,7 +106,7 @@ def compare(rows, hour):
 
     engines = [frozen("correlation"), correlation]
     result = paired(engines, run, reference)
-    for engine, version in zip(engines, ("rc24", "candidate")):
+    for engine, version in zip(engines, ("rc25", "candidate")):
         result[version].update(adjudicate(rows, observed[engine], reference))
     return dict(events=len(events), **result)
 
