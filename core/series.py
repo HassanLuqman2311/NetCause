@@ -51,8 +51,11 @@ def _expand(c, inv, proof, boundaries):
     until = c.execute("""SELECT MAX(timestamp) FROM events WHERE investigation_id=? AND evidence_file_id=?
                         AND source_type='dns' AND event_type='dns_query'""", (inv, fid)).fetchone()[0]
     rows = []
+    # Match the DNS recorder scope of the inventory and the end-of-recording check.
+    # This also lets SQLite stream the DNS time index without scanning every source.
     events = c.execute("""SELECT id,timestamp,source_line,extra_json FROM events
-            WHERE investigation_id=? AND source_ip=? AND evidence_file_id=? AND event_type='dns_query'
+            WHERE investigation_id=? AND source_type='dns' AND source_ip=?
+            AND evidence_file_id=? AND event_type='dns_query'
             ORDER BY timestamp,id""", (inv, anchor[0], fid))
     events.row_factory = None
     for eid, stamp, line, raw in events:

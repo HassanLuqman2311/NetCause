@@ -1,4 +1,5 @@
 """Missing Evidence page."""
+from contextlib import closing
 import json
 
 from flask import Response, abort, g, jsonify, redirect, stream_template, request, url_for
@@ -39,15 +40,19 @@ def _analysis(scope=None):
     return dict(analyze(g.conn, g.inv_id, *scope)), scope[0]
 
 
-def page():
+def page(db_path):
     if g.inv_id is None:
         return redirect(url_for("import_page"))
     scope = _scope()
     run_id, _, _, gap, verify = scope
     cat = request.args.get("cat") or None
 
+    # Request teardown can close g.conn before the second chunk is read.
+    inv_id = g.inv_id
+
     def report():
-        a, _ = _analysis(scope)
+        with closing(db.connect(db_path)) as conn:
+            a = dict(analyze(conn, inv_id, *scope))
         return a, [x for x in a["gaps"] if not cat or x["category"] == cat]
 
     # Deliver navigation and the complete filter form before the cache miss.
@@ -108,7 +113,7 @@ def experiment_export(xid):
 
 
 def register(app, db_path):
-    app.add_url_rule("/missing", "missing_page", page)
+    app.add_url_rule("/missing", "missing_page", lambda: page(db_path))
     app.add_url_rule("/missing/export", "missing_export", export)
     app.add_url_rule("/missing/experiment", "missing_experiment", experiment, methods=["POST"])
     app.add_url_rule("/missing/experiment/<int:xid>/export", "missing_experiment_export", experiment_export)

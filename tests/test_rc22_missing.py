@@ -27,6 +27,7 @@ def test_filters_are_available_before_analysis(build_db, monkeypatch):
     monkeypatch.setattr(missing_page, "analyze", lambda *args: calls.append(args) or {"gaps":[]})
     with app.test_request_context("/missing"):
         g.conn, g.inv_id = c, inv
-        chunks = iter(missing_page.page().response)
+        path = c.execute('PRAGMA database_list').fetchone()[2]
+        chunks = iter(missing_page.page(path).response)
         assert "<form>" in next(chunks) and not calls
         assert next(chunks) == "done" and len(calls) == 1

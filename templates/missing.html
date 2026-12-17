@@ -15,7 +15,7 @@
 <a class="btn ghost" href="{{ url_for('missing_export', inv=inv, run=run_id or '', start=request.args.get('start'), end=request.args.get('end'), gap=gap, fmt='json') }}">Export JSON</a>
 <a class="btn ghost" href="{{ url_for('missing_export', inv=inv, run=run_id or '', start=request.args.get('start'), end=request.args.get('end'), gap=gap, fmt='md') }}">Export Markdown</a>
 </div></form>
-<p class="note" id="missing-progress" role="status">Checking source coverage and relationships…</p>
+<p class="note" id="missing-progress" role="status">Checking source coverage and relationships&hellip;</p>
 {% set a, gaps = report() %}
 <style>#missing-progress { display:none }</style>
 <p class="muted">{{ a.scope.events }} events in scope, {{ a.elapsed_seconds }} s.</p>

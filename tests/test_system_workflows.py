@@ -30,6 +30,20 @@ def system(build_db, monkeypatch, tmp_path):
     conn.close()
 
 
+def test_missing_stream_survives_request_teardown(system):
+    client, _, _, run = system
+    response = client.get(f"/missing?inv=T&run={run}", buffered=False)
+    assert response.status_code == 200
+    parts = iter(response.response)
+    head = next(parts)
+    assert b"Report silences" in head and b"missing-progress" in head
+    assert b"events in scope" not in head
+    assert b"2 events in scope" in b"".join(parts)
+    response.close()
+    assert client.get(f"/missing?inv=other&run={run}").status_code == 404
+    assert client.get(f"/missing/export?inv=T&run={run}").get_json()["scope"]["events"] == 2
+
+
 def test_service_context_review_is_scoped(system, tmp_path):
     from core.web_activity import build
     from tests.test_rc20_scan_context import logs
