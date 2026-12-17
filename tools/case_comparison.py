@@ -19,6 +19,28 @@ def web_snapshot(conn, inv):
     return tuple(conn.execute("SELECT * FROM web_activity WHERE investigation_id=?", (inv,)).fetchone())
 
 
+def replay(conn, inv, ids):
+    """Build both sets before labels are joined, alternating to balance read cache effects."""
+    from core.series import reconstruction_groups
+
+    dns = frozen("series").sequences
+    web = frozen("web_activity").membership
+
+    def previous(c, i, run):
+        return dns(c, i, run) + list(web(c, i, run))
+
+    methods = {"rc20": previous, "candidate": reconstruction_groups}
+    groups, times = {}, {key: [] for key in methods}
+    for n in range(4):
+        for name in (reversed(methods) if n%2 else methods):
+            started = perf_counter()
+            current = methods[name](conn, inv, ids[name])
+            times[name].append(perf_counter()-started)
+            if groups.setdefault(name, current) != current:
+                raise ValueError("Unstable reconstruction")
+    return groups, times
+
+
 def measure(conn, inv, repeats=2, start=None, end=None, *, on_predictions=None, baseline_web=None):
     if bool(start) != bool(end) or repeats < 1:
         raise ValueError("Use a positive repeat count and supply both time bounds or neither")
@@ -126,6 +148,7 @@ if __name__ == "__main__":
     parser.add_argument("--start", help="Inclusive UTC ISO timestamp")
     parser.add_argument("--end", help="Inclusive UTC ISO timestamp")
     parser.add_argument("--web-inventory", type=Path, help="One case only. Build a separate index per engine.")
+    parser.add_argument("--reconstruct", action="store_true", help="Compare on-demand reconstruction on labelled cases")
     args = parser.parse_args()
     if args.web_inventory and len(args.cases) != 1:
         parser.error("Specify one case per inventory")
@@ -145,5 +168,13 @@ if __name__ == "__main__":
                     frozen("web_activity").build(work, row[0], args.web_inventory)
                     baseline = web_snapshot(work, row[0])
                     build(work, row[0], args.web_inventory)
-                print(json.dumps({case: measure(work, row[0], args.repeats, args.start, args.end,
-                                                baseline_web=baseline)}), flush=True)
+                runs = {}
+                result = measure(work, row[0], args.repeats, args.start, args.end,
+                                 baseline_web=baseline, on_predictions=runs.update)
+                if args.reconstruct:
+                    from core.incidents import incident_report
+                    groups, result["replay_seconds"] = replay(work, row[0], runs)
+                    result["reconstruction"] = {
+                        key: incident_report(work, row[0], runs[key], series=members)["reconstruction"]
+                        for key, members in groups.items()}
+                print(json.dumps({case: result}), flush=True)

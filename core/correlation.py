@@ -193,6 +193,7 @@ def load_scope(conn, investigation_id, start=None, end=None, sources=None, ips=N
     previous = None
     repeats = pending = 0
     folded_ips = set()
+    assignments = []
     count = 0
     metadata = {}
     decode = json.JSONDecoder().decode
@@ -234,6 +235,11 @@ def load_scope(conn, investigation_id, start=None, end=None, sources=None, ips=N
             last_time = timestamp
         ev = {"id": eid, "ts": seconds, "source_type": source,
               "event_type": kind, "source_ip": ip, "dst": dst, "username": user}
+        if compact and not raw and source != "pcap" and kind in ("http_request", "dns_query"):
+            out.append(ev)
+            continue
+        if kind == "vpn_address_assigned" and raw and scope_stats is not None:
+            assignments.append(raw)
         if user and ip and kind == "login_success" and source in ("auth", "audit") and context_check:
             logins[eid] = ev
         if ips and kind == "vpn_address_assigned" and source == "vpn":
@@ -286,7 +292,7 @@ def load_scope(conn, investigation_id, start=None, end=None, sources=None, ips=N
     if logins:
         annotate(conn, investigation_id, logins, recover=not (start or end or sources or ips))
     if scope_stats is not None:
-        scope_stats.update(total=count, folded_ips=folded_ips)
+        scope_stats.update(total=count, folded_ips=folded_ips, assignments=assignments)
     return out
 
 
@@ -1430,16 +1436,15 @@ def run_correlation(conn, investigation_id, window_seconds=300, start=None, end=
         n = scope_stats["total"]
         # An assignment can add an independent link to every record for that tunnel address.
         if folded_ips:
-            for ev in events:
-                if ev["event_type"] == "vpn_address_assigned" and ev["extra_json"]:
-                    try:
-                        vip = json.loads(ev["extra_json"]).get("vpn_ip")
-                    except ValueError:
-                        continue
-                    if vip and vip in folded_ips:
-                        events = load(0)
-                        n = len(events)
-                        break
+            for raw in scope_stats["assignments"]:
+                try:
+                    vip = json.loads(raw).get("vpn_ip")
+                except ValueError:
+                    continue
+                if vip and vip in folded_ips:
+                    events = load(0)
+                    n = len(events)
+                    break
         stats = {}
         rels = correlate(events, window_seconds, per_type_cap, fan_in_cap=fan_in_cap, common_min_events=common_min_events,
                          stats=stats, progress=progress, dns_context=DNSContext(conn, investigation_id, end, sources, ips, start), **rules)

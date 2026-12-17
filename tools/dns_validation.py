@@ -38,13 +38,15 @@ def samples(current, original, additional):
                 yield entry["group"], entry["positive"], path, digest
 
 
-def compare(current, original, additional):
+def compare(current, original, additional, *, repeat_holdout=False):
     engines = {"rc20": (frozen("pcap_parser", folder="parsers").PcapParser, frozen("packet_series").review),
                "candidate": (PcapParser, review)}
     results = {}
     for n, (group, positive, path, digest) in enumerate(samples(current, original, additional)):
+        if repeat_holdout and group not in ("held", "external"):
+            continue
         sample = dict(positive=positive)
-        for name in (reversed(engines) if n % 2 else engines):
+        for name in (reversed(engines) if bool(n % 2) != repeat_holdout else engines):
             result = inspect_capture(path, *engines[name])
             if result.pop("sha256") != digest:
                 raise ValueError("Changed capture")
@@ -56,7 +58,7 @@ def compare(current, original, additional):
     for group, entries in results.items():
         summary = {}
         for name in engines:
-            totals = Counter()
+            totals = Counter(positive=0, negative=0, true_positive=0, false_positive=0)
             for item in entries.values():
                 row = item[name]
                 totals["positive" if item["positive"] else "negative"] += 1
@@ -73,5 +75,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     for key in ("current", "original", "additional"):
         parser.add_argument(key, type=Path)
+    parser.add_argument("--repeat-holdout", action="store_true", help="Reverse engine order on the held and external partitions")
     options = parser.parse_args()
     print(json.dumps(compare(**vars(options))))

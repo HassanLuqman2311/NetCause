@@ -3,6 +3,8 @@ from datetime import datetime
 import hashlib
 import json
 
+from orjson import loads as decode
+
 from core.transfers import _boundaries, _match, index
 
 
@@ -49,10 +51,15 @@ def _expand(c, inv, proof, boundaries):
     until = c.execute("""SELECT MAX(timestamp) FROM events WHERE investigation_id=? AND evidence_file_id=?
                         AND source_type='dns' AND event_type='dns_query'""", (inv, fid)).fetchone()[0]
     rows = []
-    for eid, stamp, line, raw in c.execute("""SELECT id,timestamp,source_line,extra_json FROM events
+    events = c.execute("""SELECT id,timestamp,source_line,extra_json FROM events
             WHERE investigation_id=? AND source_ip=? AND evidence_file_id=? AND event_type='dns_query'
-            ORDER BY timestamp,id""", (inv, anchor[0], fid)):
-        data = json.loads(raw)
+            ORDER BY timestamp,id""", (inv, anchor[0], fid))
+    events.row_factory = None
+    for eid, stamp, line, raw in events:
+        try:
+            data = decode(raw)
+        except ValueError:
+            data = json.loads(raw)  # Older evidence may contain non-standard JSON constants.
         name = data.get("domain") or ""
         if (data.get("qtype") not in ("A", "AAAA") or name.count(".") < 2
                 or name.rsplit(".", 2)[-2:] != suffix):

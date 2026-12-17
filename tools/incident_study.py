@@ -14,7 +14,7 @@ from core.perf import ensure_indexes
 from core.incidents import FAMILIES, WINDOW, incident_report
 from tools.full_reference import score
 from database import db
-from tools.case_comparison import measure, web_snapshot
+from tools.case_comparison import measure, replay, web_snapshot
 from tools.paired_benchmark import frozen
 
 
@@ -135,7 +135,7 @@ def audit_reference(c, inv):
 
 
 def compare(c, inv, root, repeats, *, baseline_web=None):
-    result, runs, groups = {}, {}, []
+    result, runs, groups = {}, {}, {}
 
     def blind_check(ids):
         if c.execute("SELECT 1 FROM event_labels LIMIT 1").fetchone():
@@ -150,10 +150,10 @@ def compare(c, inv, root, repeats, *, baseline_web=None):
                 raise ValueError("Relationship output changed")
         if before:
             raise ValueError("Lost RC20 pairs")
-        from core.series import reconstruction_groups
-        started = perf_counter()
-        groups.extend(reconstruction_groups(c, inv, ids["candidate"]))
-        result["sequence_seconds"] = perf_counter()-started
+        from statistics import median
+        members, result["replay_seconds"] = replay(c, inv, ids)
+        groups.update(members)
+        result["sequence_seconds"] = median(result["replay_seconds"]["candidate"])
         result["labels"] = attach_labels(c, inv, root)
 
     result["comparison"] = measure(c, inv, repeats, on_predictions=blind_check, baseline_web=baseline_web)
@@ -169,7 +169,8 @@ def compare(c, inv, root, repeats, *, baseline_web=None):
             raise ValueError("Incident reference changed")
     result["baseline_incident"], result["incident"] = scores
     result["seconds_per_report"] = (perf_counter()-start)/2
-    expanded = incident_report(c, inv, runs["candidate"], series=groups)
+    result["rc20_reconstruction"] = incident_report(c, inv, runs["rc20"], series=groups["rc20"])["reconstruction"]
+    expanded = incident_report(c, inv, runs["candidate"], series=groups["candidate"])
     result["reconstruction"] = expanded["reconstruction"]
     result["expanded"] = [{k: entry[k] for k in ("family","events","covered","accounted","complete_sequence")}
                           for entry in expanded["detail"] if entry["eligible"]]

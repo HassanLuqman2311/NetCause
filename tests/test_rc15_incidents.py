@@ -67,7 +67,8 @@ def test_labels_loaded_only_after_both_engines(build_db, tmp_path, monkeypatch):
     folder = tmp_path/"labels"
     folder.mkdir()
     (folder/"test.log").write_text('{"line":1,"labels":["dirb"]}\n{"line":2,"labels":["dirb"]}')
-    monkeypatch.setattr(case_comparison, "frozen", lambda name: getattr(case_comparison, name))
+    from importlib import import_module
+    monkeypatch.setattr(case_comparison, "frozen", lambda name: import_module(f"core.{name}"))
     calls = []
     def checked(conn, *args, **kwargs):
         assert conn.execute("SELECT count(*) FROM event_labels").fetchone()[0] == 0
