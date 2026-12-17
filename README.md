@@ -1,8 +1,8 @@
-# NetCause · 0.12.0-rc25
+# NetCause · 0.12.0-rc26
 
 NetCause is a local investigation and research dashboard for Windows. It links observations from logs and packet captures, shows where evidence is missing and records the assumptions behind candidate event sequences. A link is an association. No score establishes identity, intent or causation.
 
-**Missing Evidence** uses a per-file index for the default report in RC24 and RC25. The local database stores field counts, source addresses and account names for this purpose. Before background preparation finishes, a large case can compute the same counts in memory. On the 744,582-event RussellMitchell case, the RC25 comparison measured 2.07–2.11 seconds for a first report with the index ready. Without preparation it took 7.58–7.60 seconds. Time filters, unusually varied fields and machine load can increase the wait. Reopening the same run and scope reuses the completed report.
+**Missing Evidence** uses a per-file index for the default report. The local database stores field counts, source addresses and account names for this purpose. RC26 can scan large unprepared cases using up to four temporary read-only workers. On the 744,582-event RussellMitchell case, the first complete response took about 1.65 seconds without the index and 0.80-0.83 seconds with it ready. Time filters, unusually varied fields, available cores and machine load can increase the wait. Reopening the same run and scope reuses the completed report.
 
 ## Install on Windows
 
@@ -73,7 +73,7 @@ With the application idle, index a case using its matching inventory folder or Z
 
 Run an unrestricted 300-second correlation. Open **Incident reconstruction** to review web groups and inspect up to 100 requests per page. The index groups high-volume request bursts from the same client with matching user agents and sites. It adds a DNS link only with independent supporting observations. One address or agent may represent several people. Rebuild after importing evidence or changing inventories. Older runs need a matching index for replay. Set `{"weights":{"web_activity":0}}` to disable the index for a run.
 
-RC23 shows when a different client at the same site made matching requests before the indexed activity and after the DNS query. RC25 checks whether that other client also made the same IPv6 lookup and matching POST requests outside the group. When both lookups have a verified no-data response, the review links the second occurrence and lists both resolver log lines. These links are for manual review only.
+RC23 shows when a different client at the same site made matching requests before the indexed activity and after the DNS query. RC25 checks whether that other client also made the same IPv6 lookup and matching POST requests outside the group. When both lookups have a verified no-data response, the review links the second occurrence and lists both resolver log lines. RC26 also shows the dated inventory assignments when the clients map to distinct hosts in the same recent snapshot. These links are for manual review only.
 
 RC22 can extend service probes with supporting DNS and web observations and follow an audited user-manager startup across contiguous command sessions. These groups explain more of an incident without adding pairwise links. Start a fresh unrestricted five-minute run and use the detailed reconstruction view. Queries from another client stay separate unless the evidence supports grouping them.
 
@@ -83,7 +83,7 @@ RC20 can also connect failed web service checks to a reciprocal DNS exchange whe
 
 ### Reviewing Windows sessions
 
-Open **VPN and host sessions** to inspect Windows logons and logoffs. RC20 checks domain and logon type on newly imported Security records. A unique pair with matching host, account and session ID can be grouped even when records with the same timestamp were written in reverse order. A **possible end** requires an isolated network logon and a logoff missing its identifier in the same file, host, domain and account. The timestamps can match. RC23 also allows up to 15 seconds between isolated boundaries in recorder order if five other accounts on that host, domain and recorder show similar durations in the same five-minute block. RC24 requires ten other accounts to extend the tolerance from one to two rounded seconds. Delays over 15 and up to 20 seconds require ten other accounts with the same rounded duration. RC25 also checks repeated logons within one timestamp. This requires a fully alternating stream with increasing Windows logon IDs across at least three timestamps and adjacent recorder lines for every pair in the repeated timestamp. Overlapping sessions remain unresolved. A reused ID, unbalanced stream or truncated scope prevents inference. This provisional grouping adds no saved relationship. A shared account cannot establish individual identity.
+Open **VPN and host sessions** to inspect Windows logons and logoffs. RC20 checks domain and logon type on newly imported Security records. A unique pair with matching host, account and session ID can be grouped even when records with the same timestamp were written in reverse order. A **possible end** requires an isolated network logon and a logoff missing its identifier in the same file, host, domain and account. The timestamps can match. RC23 also allows up to 15 seconds between isolated boundaries in recorder order if five other accounts on that host, domain and recorder show similar durations in the same five-minute block. RC24 requires ten other accounts to extend the tolerance from one to two rounded seconds. Delays over 15 and up to 20 seconds require ten other accounts with the same rounded duration. RC25 also checks repeated logons within one timestamp. This requires a fully alternating stream with increasing Windows logon IDs across at least three timestamps and adjacent recorder lines for every pair in the repeated timestamp. RC26 accepts one or two timestamps only when at least three pairs occupy uninterrupted lines with at least two pairs per timestamp. For delays rounding to 16 seconds, three exact matches and ten total within one rounded second also qualify. Overlapping sessions remain unresolved. A reused ID, unbalanced stream or truncated scope prevents inference. This provisional grouping adds no saved relationship. A shared account cannot establish individual identity.
 
 ### Reviewing shared SSH accounts
 
@@ -112,6 +112,7 @@ In **Hypotheses**, open **Evaluate incident coverage against AIT labels** for a 
 
 On **Incident reconstruction**, use **Review requests with corroborated DNS lookups** to see the paired event IDs and supporting file and line references for a run. This check requires an unfiltered run, two DNS recorders and a prior address for the web host. The evidence supports concurrent activity. It cannot establish which process initiated a lookup.
 
+- [RC26 session recovery, independent DNS evaluation, Harrison and Missing Evidence](docs/validation-rc26.md)
 - [RC25 missing session IDs, dual-stack DNS review and Harrison evidence](docs/validation-rc25.md)
 - [RC24 independent DNS recall, masked logoff recovery and Missing Evidence timings](docs/validation-rc24.md)
 - [RC23 session recall, Harrison review, independent DNS results and page speed](docs/validation-rc23.md)
