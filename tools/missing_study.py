@@ -26,13 +26,16 @@ def trial(path, inv, rid, mode):
         elif mode == "upgrade":
             with c:
                 c.execute("DELETE FROM analysis_cache WHERE investigation_id=? AND kind='missing'", (inv,))
-        values = []
+        values, digests = [], []
         for _ in range(2):
             t = perf_counter()
             a = dict(analyze(c, inv, rid))
             values.append(perf_counter()-t)
-        a.pop("elapsed_seconds", None)
-        digest = sha256(json.dumps(a, sort_keys=True, default=str).encode()).hexdigest()
+            a.pop("elapsed_seconds", None)
+            digests.append(sha256(json.dumps(a, sort_keys=True, default=str).encode()).hexdigest())
+        if digests[0] != digests[1]:
+            raise ValueError("Repeat analysis differs from first response")
+        digest = digests[0]
         return dict(first=values[0], repeat=values[1], digest=digest, gaps=len(a["gaps"]))
 
 

@@ -609,18 +609,41 @@ def _prime_field_stats(ctx, specs):
     fields = sorted(fields)
     sql, params = ctx._filter()
     columns = "".join(f", COUNT({field_expr(f)}) AS f{i}" for i, f in enumerate(fields))
+    # Count file IDs while visiting the grouped rows. A second wide join
+    # and sort of every event is expensive on large investigations.
+    combine_files = ctx.conn.execute(
+        "SELECT 1 FROM pragma_function_list WHERE name='netcause_file_counts'").fetchone()
+    if combine_files:
+        columns += ", netcause_file_counts(e.evidence_file_id) AS file_counts"
+    reused = {}
     if ctx.include_visibility:
-        # Keep the same SQL null semantics, including multi-field COALESCE.
+        # A one-field visibility attribute has the same null semantics
+        # as the field count. Keep COALESCE for multi-field attributes.
         from core.visibility import ATTRIBUTES, attr_sql
-        columns += "".join(f", SUM({attr_sql(a)}) AS v{i}" for i, a in enumerate(ATTRIBUTES))
+        for i, attr in enumerate(ATTRIBUTES):
+            names = attr.get("fields", ())
+            if len(names) == 1 and names[0] in fields:
+                reused[i] = f"f{fields.index(names[0])}"
+            else:
+                columns += f", SUM({attr_sql(attr)}) AS v{i}"
     rows = ctx.conn.execute(
         "SELECT e.source_type AS s, e.event_type AS kind, COUNT(*) AS n, COALESCE(SUM(e.tz_assumed),0) AS tz"
         + columns + " FROM events e WHERE e.investigation_id=?" + sql +
         " GROUP BY e.source_type,e.event_type ORDER BY e.source_type,e.event_type", [ctx.inv] + params)
     ctx._cache["groups"] = [dict(r) for r in rows]
     ctx._cache["fields"] = fields
+    if combine_files:
+        metadata = {r["id"]: dict(r) for r in ctx.conn.execute(
+            "SELECT id,filename,path,source_type AS stype FROM evidence_files WHERE investigation_id=?", (ctx.inv,))}
+        groups = []
+        for row in ctx._cache["groups"]:
+            for fid, count in json.loads(row.pop("file_counts")).items():
+                if int(fid) in metadata:
+                    groups.append(dict(metadata[int(fid)], source=row["s"], kind=row["kind"], n=count))
+        ctx._cache[json.dumps(("file_groups",))] = sorted(groups, key=lambda g: (g["id"], g["source"], g["kind"]))
     if ctx.include_visibility:
         combined = [dict(s=row["s"], t=row["kind"], n=row["n"],
-                         a={a["id"]: row.pop(f"v{i}") for i, a in enumerate(ATTRIBUTES)})
+                         a={a["id"]: row[reused[i]] if i in reused else row.pop(f"v{i}")
+                            for i, a in enumerate(ATTRIBUTES)})
                     for row in ctx._cache["groups"]]
         ctx._cache["visibility"] = sorted(combined, key=lambda g: -g["n"])
