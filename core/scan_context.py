@@ -208,6 +208,98 @@ def recurring_requests(c, inv, item, other):
     return []
 
 
+def _negative_lookup(c, inv, fid, stamp, site, peer, pid):
+    """One unambiguous AAAA question and a same-process no-data reply."""
+    when = datetime.fromisoformat(stamp)
+    start = (when - timedelta(seconds=2)).isoformat(timespec="milliseconds")
+    end = (when + timedelta(seconds=2)).isoformat(timespec="milliseconds")
+    rows = c.execute("""SELECT id,timestamp,source_ip,source_line,extra_json,raw_evidence FROM events
+        WHERE investigation_id=? AND source_type='dns' AND timestamp BETWEEN ? AND ?
+        AND +evidence_file_id=? AND event_type='dns_query' LIMIT 257""", (inv, start, end, fid)).fetchall()
+    if len(rows) > 256:
+        return
+    matches = [r for r in rows if json.loads(r[4]).get("domain") == site]
+    if len(matches) != 1:
+        return
+    eid, at, client, line, data, raw = matches[0]
+    process = _PID.search(raw)
+    if (at != stamp or peer != client or not process or process[1] != pid
+            or json.loads(data).get("qtype") != "AAAA"):
+        return
+    ms = round(when.timestamp()*1000)
+    support = c.execute("""SELECT ms,line,kind,detail FROM support_records
+        WHERE file_id=? AND ms BETWEEN ? AND ? AND name=? ORDER BY ms,line LIMIT 3""",
+        (fid, ms-2000, ms+2000, site)).fetchall()
+    if ([r[2] for r in support] != ["forwarded", "reply"]
+            or not line < support[0][1] < support[1][1] <= line+24
+            or any(t != ms or json.loads(detail).get("pid") != pid for t, _, _, detail in support)
+            or json.loads(support[1][3]).get("value") != "NODATA-IPv6"):
+        return
+    return dict(dns=eid, reply_line=support[1][1])
+
+
+def repeated_negative_lookup(c, inv, item, other):
+    """Look for the same DNS and browser pattern outside a web group, for review only."""
+    from urllib.parse import urlsplit
+    from core.support import inventory
+
+    if len(other["requests"]) != 2:
+        return
+    row = c.execute("""SELECT timestamp,source_ip,evidence_file_id,extra_json,raw_evidence
+        FROM events WHERE investigation_id=? AND id=? AND source_type='dns' AND event_type='dns_query'""",
+        (inv, other["dns"])).fetchone()
+    if not row:
+        return
+    stamp, peer, fid, raw, original = row
+    site = json.loads(raw).get("domain")
+    pid = _PID.search(original)
+    if not site or not pid or not peer or fid not in {s["file_id"] for s in inventory(c, inv)}:
+        return
+    anchor = c.execute("""SELECT source_ip FROM events WHERE investigation_id=? AND id=? AND evidence_file_id=?
+        AND source_type='apache' AND event_type='http_request' AND timestamp=?""",
+        (inv, item["request"], item["file"], item["start"])).fetchone()
+    if not anchor or not anchor[0] or anchor[0] == peer or not item["start"] <= stamp <= item["end"]:
+        return
+    current = _negative_lookup(c, inv, fid, stamp, site, peer, pid[1])
+    if not current or current["dns"] != other["dns"]:
+        return
+    when = datetime.fromisoformat(stamp)
+    rows = c.execute("""SELECT id,timestamp,extra_json FROM events WHERE investigation_id=? AND source_ip=?
+        AND +evidence_file_id=? AND +source_type='apache' AND event_type='http_request'
+        AND +timestamp BETWEEN ? AND ? LIMIT 513""", (inv, peer, item["file"],
+        (when-timedelta(hours=6)).isoformat(timespec="milliseconds"),
+        (when+timedelta(hours=6)).isoformat(timespec="milliseconds"))).fetchall()
+    if len(rows) > 512:
+        return
+    posts = defaultdict(dict)
+    for eid, at, data in rows:
+        request = json.loads(data)
+        if request.get("method") == "POST":
+            posts[at][eid] = tuple(request.get(k) for k in ("url", "user_agent", "status", "vhost", "referer"))
+    if set(posts[stamp]) != set(other["requests"]):
+        return
+    pattern = posts[stamp][other["requests"][0]]
+    url, agent, status, vhost, ref = pattern
+    if not url or not agent or agent == "-" or status != 200 or vhost and vhost != site:
+        return
+    try:
+        if not ref or urlsplit(ref).hostname != site:
+            return
+    except ValueError:
+        return
+    if any(value != pattern for value in posts[stamp].values()):
+        return
+    matches = [at for at, group in posts.items()
+               if (at < item["start"] or at > item["end"]) and len(group) == 2
+               and all(value == pattern for value in group.values())]
+    if len(matches) > 16:
+        return
+    for at in sorted(matches):
+        witness = _negative_lookup(c, inv, fid, at, site, peer, pid[1])
+        if witness:
+            return dict(witness, time=at, requests=sorted(posts[at]), original_reply=current["reply_line"])
+
+
 def repeated_queries(c, inv, item):
     """Replay whole, balanced PTR/A/AAAA exchanges by the corroborating peer.
 

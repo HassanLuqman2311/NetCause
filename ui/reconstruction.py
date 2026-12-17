@@ -45,10 +45,12 @@ def register(app):
                 groups = [item for item, spans in saved(g.conn, g.inv_id, run)]
         except ValueError:
             abort(404)
-        from core.scan_context import recurring_requests
+        from core.scan_context import recurring_requests, repeated_negative_lookup
         for item in groups:
             for other in item.get("other_clients", ()):
                 other["recurring"] = recurring_requests(g.conn, g.inv_id, item, other)
+                if other["recurring"]:
+                    other["outside"] = repeated_negative_lookup(g.conn, g.inv_id, item, other)
         return render_template("web_activity.html", run=run, groups=groups,
                                selected=selected, rows=rows, number=number)
 

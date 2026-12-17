@@ -31,7 +31,12 @@
 {% if x.recurring %}<br>The same client address, method, URL and user agent also appear
 <a href="{{ url_for('event_detail',inv=inv,run=run,event_id=x.recurring[0]) }}">before this group began</a>
 and <a href="{{ url_for('event_detail',inv=inv,run=run,event_id=x.recurring[1]) }}">after the lookup</a>.
-This recurring request pattern gives a separate explanation for the DNS query. Its cause remains uncertain.{% endif %}</p>{% endfor %}
+{% if x.outside %}<br><strong>Matching activity outside this group</strong> · {{ x.outside.time }}<br>
+The same address made another <a href="{{ url_for('event_detail', inv=inv, run=run, event_id=x.outside.dns) }}">AAAA lookup #{{ x.outside.dns }}</a>
+and two matching POST requests in that second.
+{% for eid in x.outside.requests %}<a href="{{ url_for('event_detail', inv=inv, run=run, event_id=eid) }}">Request #{{ eid }}</a> {% endfor %}
+The resolver returned no IPv6 address on either occasion (DNS log lines {{ x.outside.original_reply }} and {{ x.outside.reply_line }}).
+{% endif %}This recurring request pattern gives a separate explanation for the DNS query. Its cause remains uncertain.{% endif %}</p>{% endfor %}
 {% endif %}
 {% if not selected %}<a href="{{ url_for('web_activity',inv=inv,run=run,anchor=item.request) }}">Review requests</a>{% endif %}
 </div>
