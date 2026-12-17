@@ -165,6 +165,49 @@ def site_context(c, inv, files, client, site, servers, item):
         item["same_client"] = same
 
 
+def recurring_requests(c, inv, item, other):
+    """Find independent request context for a different client, without changing membership."""
+    query = c.execute("""SELECT timestamp,source_ip FROM events WHERE investigation_id=? AND id=?
+                         AND source_type='dns' AND event_type='dns_query'""", (inv, other["dns"])).fetchone()
+    if not query or not query[1] or not other["requests"]:
+        return []
+    stamp, peer = query
+    start = datetime.fromisoformat(item["start"])
+    when = datetime.fromisoformat(stamp)
+    if not 0 <= (when-start).total_seconds() <= 15:
+        return []
+    # A busy client may have many unrelated records. Abstain on an incomplete window.
+    # Prefer the client index over an entire high-volume web burst.
+    rows = c.execute("""SELECT id,timestamp,extra_json FROM events WHERE investigation_id=? AND source_ip=?
+        AND evidence_file_id=? AND event_type='http_request' AND +source_type='apache'
+        AND +timestamp BETWEEN ? AND ? LIMIT 513""",
+        (inv, peer, item["file"], (start-timedelta(minutes=30)).isoformat(timespec="milliseconds"),
+         (when+timedelta(minutes=5)).isoformat(timespec="milliseconds"))).fetchall()
+    if len(rows) > 512:
+        return []
+    keys = ("method", "url", "user_agent", "status", "vhost", "referer")
+    def signature(raw):
+        data = json.loads(raw)
+        return tuple(data.get(k) for k in keys)
+
+    current = {eid: signature(raw) for eid, t, raw in rows if t == stamp}
+    if set(current) != set(other["requests"]):
+        return []
+    pattern = current[other["requests"][0]]
+    if not all(pattern[:3]) or "-" in pattern[:3] or any(p != pattern for p in current.values()):
+        return []
+    before, after = [], []
+    for eid, t, raw in rows:
+        if signature(raw) == pattern:
+            if t < item["start"]:
+                before.append((t, eid))
+            elif t > stamp:
+                after.append((t, eid))
+    if before and after:
+        return [max(before)[1], min(after)[1]]
+    return []
+
+
 def repeated_queries(c, inv, item):
     """Replay whole, balanced PTR/A/AAAA exchanges by the corroborating peer.
 

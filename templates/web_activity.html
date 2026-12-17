@@ -27,7 +27,11 @@
 {% for eid in item.same_client %}<a href="{{ url_for('event_detail', inv=inv, run=run, event_id=eid) }}">DNS #{{ eid }}</a> {% endfor %}</p>{% endif %}
 {% for x in item.other_clients %}<p>A different client queried the same site and made its own requests in that second.
 <a href="{{ url_for('event_detail', inv=inv, run=run, event_id=x.dns) }}">DNS #{{ x.dns }}</a>
-{% for eid in x.requests %}<a href="{{ url_for('event_detail', inv=inv, run=run, event_id=eid) }}">Request #{{ eid }}</a> {% endfor %}</p>{% endfor %}
+{% for eid in x.requests %}<a href="{{ url_for('event_detail', inv=inv, run=run, event_id=eid) }}">Request #{{ eid }}</a> {% endfor %}
+{% if x.recurring %}<br>The same client address, method, URL and user agent also appear
+<a href="{{ url_for('event_detail',inv=inv,run=run,event_id=x.recurring[0]) }}">before this group began</a>
+and <a href="{{ url_for('event_detail',inv=inv,run=run,event_id=x.recurring[1]) }}">after the lookup</a>.
+This recurring request pattern gives a separate explanation for the DNS query. Its cause remains uncertain.{% endif %}</p>{% endfor %}
 {% endif %}
 {% if not selected %}<a href="{{ url_for('web_activity',inv=inv,run=run,anchor=item.request) }}">Review requests</a>{% endif %}
 </div>
