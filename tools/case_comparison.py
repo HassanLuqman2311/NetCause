@@ -1,4 +1,4 @@
-"""Compare RC19 and current engines on a disposable database copy. Output contains counts only."""
+"""Compare RC20 and current engines on a disposable database copy. Output contains counts only."""
 import argparse
 import gc
 import json
@@ -22,17 +22,17 @@ def web_snapshot(conn, inv):
 def measure(conn, inv, repeats=2, start=None, end=None, *, on_predictions=None, baseline_web=None):
     if bool(start) != bool(end) or repeats < 1:
         raise ValueError("Use a positive repeat count and supply both time bounds or neither")
-    engines = {"rc19": (frozen("correlation"), frozen("timeintegrity")),
+    engines = {"rc20": (frozen("correlation"), frozen("timeintegrity")),
                "candidate": (correlation, timeintegrity)}
-    pairs, samples, last = {}, {"rc19": [], "candidate": []}, {}
+    pairs, samples, last = {}, {"rc20": [], "candidate": []}, {}
     if baseline_web:
         if baseline_web[0] != inv:
             raise ValueError("Wrong case for baseline web activity")
-        indexes = {"rc19": baseline_web, "candidate": web_snapshot(conn, inv)}
+        indexes = {"rc20": baseline_web, "candidate": web_snapshot(conn, inv)}
     elif conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='web_activity'").fetchone():
         row = conn.execute("SELECT items FROM web_activity WHERE investigation_id=?", (inv,)).fetchone()
         if row and any(item.get("kind") == "service" for item in json.loads(row[0])):
-            raise ValueError("Provide the inventory to build a separate RC19 web index")
+            raise ValueError("Provide the inventory to build a separate RC20 web index")
     for n in range(repeats):
         for version in (reversed(engines) if n % 2 else engines):
             matcher, clock = engines[version]
@@ -100,8 +100,8 @@ def measure(conn, inv, repeats=2, start=None, end=None, *, on_predictions=None, 
                                burst_events=run.get("burst_events", 0),
                                normalization={k: {field: v[field] for field in ("match", "unparsed", "mismatch")}
                                               for k, v in timeline["normalization"].items()})
-    added = pairs["candidate"] - pairs["rc19"]
-    result.update(added=len(added), removed=len(pairs["rc19"] - pairs["candidate"]))
+    added = pairs["candidate"] - pairs["rc20"]
+    result.update(added=len(added), removed=len(pairs["rc20"] - pairs["candidate"]))
     # Separate coverage of the changes from agreement on the original links.
     # The labels are read only after both engines finish.
     assessed = shared = 0

@@ -1,4 +1,4 @@
-"""Alternate candidate and frozen RC19 analysis on one disposable standalone copy."""
+"""Alternate candidate and frozen RC20 analysis on one disposable standalone copy."""
 import argparse
 import json
 import shutil
@@ -16,15 +16,19 @@ from database import db
 from database.migrations import migrate
 from tools.compare_baseline import START, END
 
-RC19 = "0c3d92caf4ac909742b70b57695e4fd176653480"
+RC20 = "afc8cca789b681e1eed3e6460e2eec8ea9c269bb"
 
 
 def frozen(name, *, folder="core"):
     # Freeze the parser and sensor helpers too. Both engines use the same database helpers.
     path = folder + "/" + name + ".py"
-    source = subprocess.check_output(["git", "show", RC19 + ":" + path])
-    module = ModuleType("rc19_" + name)
+    source = subprocess.check_output(["git", "show", RC20 + ":" + path])
+    module = ModuleType("rc20_" + name)
     exec(compile(source, path, "exec"), module.__dict__)
+    if name == "web_activity":
+        scan = frozen("scan_context")
+        module.repeated_queries = scan.repeated_queries
+        module.site_context, module.service_scan = scan.site_context, scan.service_scan
     if name == "correlation":
         ssh = frozen("ssh_context")
         module.annotate, module.unique_logins = ssh.annotate, ssh.unique_logins
@@ -51,7 +55,7 @@ def frozen(name, *, folder="core"):
         module.command_pairs = context.command_pairs
         module.activity_groups = activity.activity_groups
         module.batch_indexes = frozen("batch_gc").batch_indexes
-        module.VERSION = "0.12.0-rc19"
+        module.VERSION = "0.12.0-rc20"
         observations = frozen("observations")
         module.flow_observation = observations.flow_observation
         module.compatible_request = observations.compatible_request
@@ -102,7 +106,7 @@ def measure(c, inv, task, repeats):
                 outputs[i] = result
     medians = [{key: median(r[key] for r in group) for key in group[0]} for group in timings]
     before, after = outputs
-    return dict(rc19=medians[0], candidate=medians[1], common=len(before & after),
+    return dict(rc20=medians[0], candidate=medians[1], common=len(before & after),
                 added=len(after-before), removed=len(before-after), samples=timings)
 
 

@@ -59,7 +59,7 @@ def study(path, limit=100_000):
     result = dict(records=limit, sha256=digest.hexdigest(), boundaries=len(events),
                   multi_host_accounts=sum(len(h)>1 for h in hosts.values()), reference=len(truth),
                   multi_host_reference=sum(i in multi for i, j in truth), missing_ids=len(events)-len(ids))
-    engines = {"rc19": frozen("sessions"), "candidate": sessions}
+    engines = {"rc20": frozen("sessions"), "candidate": sessions}
     for mask in (False, True):
         trial = {}
         with closing(db.connect(":memory:")) as c:
