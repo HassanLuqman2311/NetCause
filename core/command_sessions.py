@@ -114,17 +114,23 @@ def stages(c, inv, run):
     options = json.loads(row[0])
     if not options.get("command_replay"):
         return []
+    # Both nine-event proofs involve the previous sudo command. Find it
+    # through the event index before decoding any saved relationship.
+    pairs = {}
+    for endpoint in ("event_a_id", "event_b_id"):
+        rows = c.execute(f"""SELECT r.event_a_id,r.event_b_id,json_extract(r.matched_json,'$.command_session')
+            FROM events e CROSS JOIN relationships r ON r.{endpoint}=e.id
+            WHERE e.investigation_id=? AND e.source_type='auth' AND e.event_type='sudo_command'
+            AND r.investigation_id=? AND r.run_id=?""", (inv, inv, run))
+        for a, b, raw in rows:
+            if isinstance(raw, str):
+                pairs.setdefault(raw, set()).add(frozenset((a, b)))
+    if not pairs:
+        return []
     if evidence_stamp(c, inv) != row[1]:
         raise ValueError("Command evidence changed. Run correlation again.")
 
     ctx = DNSContext(c, inv, None, None, None)
-    pairs = {}
-    for a, b, raw in c.execute("""SELECT event_a_id,event_b_id,json_extract(matched_json,'$.command_session')
-        FROM relationships WHERE investigation_id=? AND run_id=? AND matched_json LIKE '%command_session%'""",
-        (inv, run)):
-        if isinstance(raw, str):
-            pairs.setdefault(raw, set()).add(frozenset((a, b)))
-
     results = []
     for raw, saved in pairs.items():
         if not re.fullmatch(r"[1-9]\d*(?:, [1-9]\d*){8}", raw):
