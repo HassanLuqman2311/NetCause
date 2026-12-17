@@ -53,14 +53,41 @@ def _rapid(run, paired):
         return False
     names, widths = set(), [0]*17
     previous = run[0][0]
+    interrupted = False
     for t, _, name, _, reply, _, qtype, width in run:
-        if kind != qtype or t-previous > 5:
+        if kind != qtype or t-previous > 30:
             return False
+        if t-previous > 5:
+            interrupted = True
         previous = t
         names.add(name)
         if reply and 8 <= width <= 16 and len(set(name.rsplit(".", 2)[0].replace(".", ""))) >= 5:
             widths[width] += 1
-    return len(names) >= .98*n and max(widths) >= .90*n
+    if len(names) < .98*n or max(widths) < .90*n:
+        return False
+    if not interrupted:
+        return True
+    # A pause can separate unrelated bursts. Require additional evidence
+    # for continuity on both sides, including a stable short label format.
+    if paired < .99*n or len(names) < .99*n:
+        return False
+    width = widths.index(max(widths))
+    prefixes = Counter(q[2][:2] for q in run if q[7] == width and q[4])
+    if not prefixes:
+        return False
+    prefix, count = prefixes.most_common(1)[0]
+    if count < .98*n:
+        return False
+    # Every substantial fragment must agree, even if a larger one dominates.
+    start = 0
+    for end in range(1, n+1):
+        if end < n and run[end][0]-run[end-1][0] <= 5:
+            continue
+        if end-start >= 16 and sum(q[7] == width and q[2].startswith(prefix) and bool(q[4])
+                                   for q in run[start:end]) < .90*(end-start):
+            return False
+        start = end
+    return True
 
 
 def _compact(rows):

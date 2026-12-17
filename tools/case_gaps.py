@@ -42,7 +42,7 @@ def observations(c, inv, window):
 
 
 def compare(c, inv, jump=30):
-    engines = {"rc22": frozen("timeintegrity"), "candidate": ti}
+    engines = {"rc23": frozen("timeintegrity"), "candidate": ti}
     p = ti.clean_params()
     stats = {name: Counter() for name in engines}
     gaps = []

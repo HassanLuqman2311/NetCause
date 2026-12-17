@@ -1,4 +1,4 @@
-"""Compare Missing Evidence on a disposable backup, including an RC22 upgrade."""
+"""Compare Missing Evidence on a disposable backup, including an RC23 upgrade."""
 from contextlib import closing
 from hashlib import sha256
 import json
@@ -79,7 +79,7 @@ def trial(path, inv, rid, mode):
 
 
 def study(source, inv, rid, pages=False):
-    from tools.paired_benchmark import RC22
+    from tools.paired_benchmark import RC23
     from database.health import read_only
     import sqlite3
 
@@ -88,16 +88,16 @@ def study(source, inv, rid, pages=False):
         path = Path(tmp)/"comparison.db"
         with closing(read_only(source)) as src, closing(sqlite3.connect(path)) as dest:
             src.backup(dest)
-        archive = Path(tmp)/"rc22.zip"
-        old = Path(tmp)/"rc22"
-        subprocess.run(["git", "archive", "--format=zip", "-o", str(archive), RC22], cwd=current, check=True)
+        archive = Path(tmp)/"rc23.zip"
+        old = Path(tmp)/"rc23"
+        subprocess.run(["git", "archive", "--format=zip", "-o", str(archive), RC23], cwd=current, check=True)
         with ZipFile(archive) as z:
             z.extractall(old)
         result = {}
         modes = ("page", "page_reverse") if pages else ("upgrade", "cold", "cold_reverse")
         for mode in modes:
             pair = {}
-            engines = [("rc22", old), ("candidate", current)]
+            engines = [("rc23", old), ("candidate", current)]
             for label, folder in (reversed(engines) if mode.endswith("_reverse") else engines):
                 code = ("import runpy,sys,json; f=runpy.run_path(sys.argv[1])['trial'];"
                         "print(json.dumps(f(sys.argv[2],int(sys.argv[3]),int(sys.argv[4]),sys.argv[5])))")

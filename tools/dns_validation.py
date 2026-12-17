@@ -1,4 +1,4 @@
-"""Reproduce the registered RC22 DNS evaluation. No packet contents are exported."""
+"""Reproduce the registered RC23 DNS evaluation. No packet contents are exported."""
 import argparse
 from collections import Counter
 import hashlib
@@ -13,7 +13,7 @@ from pathlib import Path
 from core.packet_series import review
 from parsers.pcap_parser import PcapParser
 from tools.dns_study import HOLDOUT, POSITIVE, NEGATIVE, inspect_capture
-from tools.paired_benchmark import RC22, frozen
+from tools.paired_benchmark import RC23, frozen
 
 DOCS = Path(__file__).resolve().parents[1]/"docs"
 
@@ -43,12 +43,16 @@ def samples(current, original, additional):
                 yield entry["group"], entry["positive"], path, digest
 
 
-def independent_samples(folder, check=False):
+def independent_samples(folder, check=False, reserved=False):
     """Read only the selected capture. Never unpack archived paths or scripts."""
     seen = {sha for group in json.loads((DOCS/"rc22-results.json").read_bytes())["dns"].values()
             for sha in group["files"]}
     manifest = "rc23-dns-check.json" if check else "rc23-dns-manifest.json"
-    if check:
+    if reserved:
+        manifest = "rc24-dns-manifest.json"
+        seen = {sha for group in json.loads((DOCS/"rc23-results.json").read_bytes())["dns"].values()
+                for sha in group["files"]}
+    elif check:
         seen.update(r["pcap_sha256"] for r in json.loads((DOCS/"rc23-dns-manifest.json").read_bytes()))
     for entry in json.loads((DOCS/manifest).read_bytes()):
         archive = entry["path"].endswith(".tar.gz")
@@ -72,7 +76,7 @@ def independent_samples(folder, check=False):
                 path.write_bytes(data)
             digest = hashlib.sha256(data).hexdigest()
             del data
-            if digest != entry["pcap_sha256"]:
+            if not reserved and digest != entry["pcap_sha256"]:
                 raise ValueError("Changed capture inside DNS evaluation input")
             if digest in seen:
                 raise ValueError("Repeated capture in independent evaluation")
@@ -102,15 +106,16 @@ def shared_review(path, engines, reverse, digest):
                        paired=row["paired"], candidates=len(row["candidates"])) for name,row in outputs.items()}
 
 
-def compare(current, original, additional, *, repeat_holdout=False, shared_parser=False, independent=False, check=False):
+def compare(current, original, additional, *, repeat_holdout=False, shared_parser=False, independent=False, check=False, reserved=False):
     if shared_parser:
-        subprocess.run(["git","diff","--quiet",RC22,"--","parsers/pcap_parser.py"],cwd=DOCS.parent,check=True)
-    engines = {"rc22": (frozen("pcap_parser", folder="parsers").PcapParser, frozen("packet_series").review),
+        subprocess.run(["git","diff","--quiet",RC23,"--","parsers/pcap_parser.py"],cwd=DOCS.parent,check=True)
+    engines = {"rc23": (frozen("pcap_parser", folder="parsers").PcapParser, frozen("packet_series").review),
                "candidate": (PcapParser, review)}
     results = {}
-    if (independent or check) and repeat_holdout:
-        raise ValueError("RC22 normal replay and RC23 evaluation use separate inputs")
-    inputs = independent_samples(current, check) if independent or check else samples(current, original, additional)
+    if (independent or check or reserved) and repeat_holdout:
+        raise ValueError("RC23 normal replay and RC23 evaluation use separate inputs")
+    inputs = (independent_samples(current, check, reserved) if independent or check or reserved
+              else samples(current, original, additional))
     for n, (group, positive, path, digest) in enumerate(inputs):
         if repeat_holdout and group != "fresh":
             continue
@@ -124,7 +129,7 @@ def compare(current, original, additional, *, repeat_holdout=False, shared_parse
             if result.pop("sha256") != digest:
                 raise ValueError("Changed capture")
             sample[name] = result
-        if sample["rc22"]["packets"] != sample["candidate"]["packets"]:
+        if sample["rc23"]["packets"] != sample["candidate"]["packets"]:
             raise ValueError("Changed packet scope")
         results.setdefault(group, {})[digest] = sample
     report = {}
@@ -149,9 +154,10 @@ if __name__ == "__main__":
     for key in ("current", "original", "additional"):
         parser.add_argument(key, type=Path)
     split = parser.add_mutually_exclusive_group()
+    split.add_argument("--reserved", action="store_true", help="Evaluate the RC24 manifest in current only")
     split.add_argument("--check", action="store_true", help="Evaluate the second RC23 manifest in current only")
     split.add_argument("--independent", action="store_true", help="Evaluate the RC23 manifest in current only")
     parser.add_argument("--repeat-holdout", action="store_true", help="Reverse engine order on the fresh normal controls")
-    parser.add_argument("--shared-parser", action="store_true", help="Parse once when the parser matches RC22")
+    parser.add_argument("--shared-parser", action="store_true", help="Parse once when the parser matches RC23")
     options = parser.parse_args()
     print(json.dumps(compare(**vars(options))))
