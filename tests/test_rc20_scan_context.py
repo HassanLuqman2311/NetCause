@@ -93,7 +93,7 @@ def test_comparison_does_not_feed_new_proofs_to_baseline(build_db, tmp_path, mon
     logs(c, inv, tmp_path, None)
     build(c, inv, tmp_path)
     current = study.web_snapshot(c, inv)
-    with pytest.raises(ValueError, match="separate RC20"):
+    with pytest.raises(ValueError, match="separate RC21"):
         study.measure(c, inv, 1)
     # Recreate the absence of a previous index by making the saved stamp stale.
     previous = (current[0], "stale", *current[2:])

@@ -39,7 +39,7 @@ def samples(current, original, additional):
 
 
 def compare(current, original, additional, *, repeat_holdout=False):
-    engines = {"rc20": (frozen("pcap_parser", folder="parsers").PcapParser, frozen("packet_series").review),
+    engines = {"rc21": (frozen("pcap_parser", folder="parsers").PcapParser, frozen("packet_series").review),
                "candidate": (PcapParser, review)}
     results = {}
     for n, (group, positive, path, digest) in enumerate(samples(current, original, additional)):
@@ -51,7 +51,7 @@ def compare(current, original, additional, *, repeat_holdout=False):
             if result.pop("sha256") != digest:
                 raise ValueError("Changed capture")
             sample[name] = result
-        if sample["rc20"]["packets"] != sample["candidate"]["packets"]:
+        if sample["rc21"]["packets"] != sample["candidate"]["packets"]:
             raise ValueError("Changed packet scope")
         results.setdefault(group, {})[digest] = sample
     report = {}

@@ -1,0 +1,110 @@
+[
+  {
+    "repository": "ggyggy666/DNS-Tunnel-Datasets",
+    "revision": "e3dccb8a9481cc984592bcc6a018a376dc8e5fac",
+    "path": "normal/normal/normal_00036_20230806110924.pcap",
+    "sha": "fb72f0da2235ceeae8aa06ad912ade21104abbfa",
+    "size": 3634448,
+    "group": "fresh",
+    "positive": false
+  },
+  {
+    "repository": "ggyggy666/DNS-Tunnel-Datasets",
+    "revision": "e3dccb8a9481cc984592bcc6a018a376dc8e5fac",
+    "path": "normal/normal/normal_00037_20230806111651.pcap",
+    "sha": "d788a92ea800a652b7d15b8687747eb7c3dfe1f4",
+    "size": 3617084,
+    "group": "fresh",
+    "positive": false
+  },
+  {
+    "repository": "ggyggy666/DNS-Tunnel-Datasets",
+    "revision": "e3dccb8a9481cc984592bcc6a018a376dc8e5fac",
+    "path": "normal/normal/normal_00038_20230806112421.pcap",
+    "sha": "8ff958a616ad43935b1ee98d58395b4314e27464",
+    "size": 3638184,
+    "group": "fresh",
+    "positive": false
+  },
+  {
+    "repository": "ggyggy666/DNS-Tunnel-Datasets",
+    "revision": "e3dccb8a9481cc984592bcc6a018a376dc8e5fac",
+    "path": "normal/normal/normal_00039_20230806113145.pcap",
+    "sha": "3e9e977fa678edc13d74d019a5f0d0dd424fd937",
+    "size": 3660284,
+    "group": "fresh",
+    "positive": false
+  },
+  {
+    "repository": "ggyggy666/DNS-Tunnel-Datasets",
+    "revision": "e3dccb8a9481cc984592bcc6a018a376dc8e5fac",
+    "path": "normal/normal/normal_00040_20230806114153.pcap",
+    "sha": "d525d996b7eaa7c5713009b7eabbffa5108c1f39",
+    "size": 3685128,
+    "group": "fresh",
+    "positive": false
+  },
+  {
+    "repository": "ggyggy666/DNS-Tunnel-Datasets",
+    "revision": "e3dccb8a9481cc984592bcc6a018a376dc8e5fac",
+    "path": "normal/normal/normal_00041_20230806114902.pcap",
+    "sha": "237340b55fe8af8d85d5eaf8c5bbe857e8eab57b",
+    "size": 3619356,
+    "group": "fresh",
+    "positive": false
+  },
+  {
+    "repository": "ggyggy666/DNS-Tunnel-Datasets",
+    "revision": "e3dccb8a9481cc984592bcc6a018a376dc8e5fac",
+    "path": "normal/normal/normal_00042_20230806115543.pcap",
+    "sha": "1e0f80582b4b2318af4be004fbe5b5f1ef39d051",
+    "size": 3677980,
+    "group": "fresh",
+    "positive": false
+  },
+  {
+    "repository": "ggyggy666/DNS-Tunnel-Datasets",
+    "revision": "e3dccb8a9481cc984592bcc6a018a376dc8e5fac",
+    "path": "normal/normal/normal_00043_20230806120251.pcap",
+    "sha": "8f8830d362215889c3ef23dfd878f46c49dbb463",
+    "size": 3690620,
+    "group": "fresh",
+    "positive": false
+  },
+  {
+    "repository": "ggyggy666/DNS-Tunnel-Datasets",
+    "revision": "e3dccb8a9481cc984592bcc6a018a376dc8e5fac",
+    "path": "normal/normal/normal_00044_20230806121012.pcap",
+    "sha": "67e3c88b0e3dcdf89d758dfe608d71d0209b2c2b",
+    "size": 3656380,
+    "group": "fresh",
+    "positive": false
+  },
+  {
+    "repository": "ggyggy666/DNS-Tunnel-Datasets",
+    "revision": "e3dccb8a9481cc984592bcc6a018a376dc8e5fac",
+    "path": "normal/normal/normal_00045_20230806121741.pcap",
+    "sha": "f409b9f928c7cd7c98e8b2f0a9e3444fb505e4e9",
+    "size": 3641560,
+    "group": "fresh",
+    "positive": false
+  },
+  {
+    "repository": "ggyggy666/DNS-Tunnel-Datasets",
+    "revision": "e3dccb8a9481cc984592bcc6a018a376dc8e5fac",
+    "path": "normal/normal/normal_00046_20230806122528.pcap",
+    "sha": "b036d5ff4834000a707cb7fb951fa130efbfc351",
+    "size": 3634272,
+    "group": "fresh",
+    "positive": false
+  },
+  {
+    "repository": "ggyggy666/DNS-Tunnel-Datasets",
+    "revision": "e3dccb8a9481cc984592bcc6a018a376dc8e5fac",
+    "path": "normal/normal/normal_00047_20230806123846.pcap",
+    "sha": "afb4c95a86d6d83c19c750849b3ad1534a48a86e",
+    "size": 3620800,
+    "group": "fresh",
+    "positive": false
+  }
+]
