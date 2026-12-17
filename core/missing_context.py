@@ -228,7 +228,7 @@ def _resolvers(attr_ids, own, present):
 # ---------------------------------------------------------------- analysis
 
 def analyze(conn, inv, run_id=None, start=None, end=None, gap_minutes=30, verify_hashes=False,
-            max_hash_mb=300, limitations=None, catalog=None, *, counts_index=None):
+            max_hash_mb=300, limitations=None, catalog=None, *, counts_index=None, spans=None):
     t0 = time.perf_counter()
     gap_minutes = min(max(int(gap_minutes), 5), 10080)
     if catalog is None:
@@ -241,16 +241,17 @@ def analyze(conn, inv, run_id=None, start=None, end=None, gap_minutes=30, verify
     qinfo = {q["id"]: q for q in ans["questions"]}
     stats = ctx.source_stats(None, None)
     present = set(stats)
-    sc, sp = _scope(start, end)
     files = {r["s"]: dict(r) for r in conn.execute(
         "SELECT source_type AS s, COUNT(*) AS files, COALESCE(SUM(lines_total), 0) AS lines, "
         "COALESCE(SUM(events_parsed), 0) AS parsed, COALESCE(SUM(lines_unrecognized), 0) AS unparsed "
         "FROM evidence_files WHERE investigation_id = ? GROUP BY source_type", (inv,))}
     from core.support import adjust_coverage
     adjust_coverage(conn, inv, files)
-    spans = {r["s"]: (r["a"], r["b"]) for r in conn.execute(
-        "SELECT source_type AS s, MIN(timestamp) AS a, MAX(timestamp) AS b FROM events WHERE investigation_id = ?" + sc +
-        " GROUP BY source_type", [inv] + sp)}
+    if spans is None:
+        sc, sp = _scope(start, end)
+        spans = {r["s"]: (r["a"], r["b"]) for r in conn.execute(
+            "SELECT source_type AS s, MIN(timestamp) AS a, MAX(timestamp) AS b FROM events WHERE investigation_id = ?" + sc +
+            " GROUP BY source_type", [inv] + sp)}
     o_first = min((v[0] for v in spans.values()), default=None)
     o_last = max((v[1] for v in spans.values()), default=None)
     if limitations is None:

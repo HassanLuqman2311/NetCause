@@ -108,7 +108,9 @@ def _gaps(conn, inv, source, start, end, threshold):
     sc, sp = _scope(start, end)
     keys = [r["k"] for r in conn.execute(
         "SELECT DISTINCT substr(timestamp, 1, 16) AS k FROM events WHERE investigation_id = ? AND source_type = ?" +
-        sc + " ORDER BY k", [inv, source] + sp)]
+        sc, [inv, source] + sp)]
+    # Sort distinct minutes only. SQLite may otherwise sort every event before deduplicating.
+    keys.sort()
     found, prev = [], None
     for k in keys:
         cur = datetime.fromisoformat(k)

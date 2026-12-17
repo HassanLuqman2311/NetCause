@@ -56,14 +56,16 @@ def integrity_gap(source, filename, recorded, now, questions=None):
 def _base_findings_analyze(conn, inv, run_id=None, start=None, end=None, gap_minutes=30, verify_hashes=False, max_hash_mb=300,
             limitations=None, catalog=None, collection_periods=None):
     counts_index = mc.RelationshipCounts(conn, run_id)
-    a = mc.analyze(conn, inv, run_id, start, end, gap_minutes, verify_hashes, max_hash_mb, limitations, catalog,
-                   counts_index=counts_index)
-    gm = a["params"]["gap_minutes"]
+    gm = min(max(int(gap_minutes), 5), 10080)
     if collection_periods is None:
         cov = perf.cached(conn, inv, "source_coverage", [start, end, gm],
                           lambda: source_coverage(conn, inv, start, end, gm))
     else:
         cov = source_coverage(conn, inv, start, end, gm, collection_periods)
+    # Coverage already measured the same time bounds. Omit files with no events in scope.
+    spans = {r["source"]: (r["first"], r["last"]) for r in cov["sources"] if r["events"]}
+    a = mc.analyze(conn, inv, run_id, start, end, gm, verify_hashes, max_hash_mb, limitations, catalog,
+                   counts_index=counts_index, spans=spans)
     no_events = {i["source"] for i in a["inventory"] if i["status"] == "files_no_events"}
     ex = {e["source"]: e["questions"] for e in a["expected"]}
     gaps = []
