@@ -3,12 +3,15 @@ from collections import Counter, defaultdict
 from hashlib import sha256
 import json
 import sqlite3
+from threading import BoundedSemaphore
 
 import orjson
 
 _COLUMNS = ("source_ip", "destination_ip", "username", "host")
 _SHARED = ("source_ip", "username")
 _MAX_BYTES = 8 << 20
+_PARALLEL_MIN = 200000
+_SCAN_GATE = BoundedSemaphore(1)
 
 
 class _Profile:
@@ -106,10 +109,55 @@ def build(conn, inv):
     return built
 
 
+def _parallel(conn, inv, files):
+    """Balance whole files among at most four short-lived, read-only workers."""
+    todo = [(fid, n) for fid, _, n, raw, _ in files if raw is None and n]
+    if len(todo) < 2 or sum(n for _, n in todo) < _PARALLEL_MIN or conn.in_transaction:
+        return {}
+    import os
+    import subprocess
+    import sys
+    from concurrent.futures import ThreadPoolExecutor
+    from pathlib import Path
+
+    path = conn.execute("PRAGMA database_list").fetchone()[2]
+    count = min(4, len(todo), (os.cpu_count() or 1) - 1)
+    if not path or count < 2 or getattr(sys, "frozen", False) or not _SCAN_GATE.acquire(False):
+        return {}
+
+    def run(batch):
+        data = orjson.dumps([path, inv, batch])
+        output = subprocess.run([sys.executable, "-m", "core.field_worker"], input=data,
+                                cwd=Path(__file__).resolve().parents[1], capture_output=True,
+                                timeout=30, check=True, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        return orjson.loads(output.stdout)
+
+    try:
+        batches = [[] for _ in range(count)]
+        loads = [0] * count
+        for fid, n in sorted(todo, key=lambda x: -x[1]):
+            i = loads.index(min(loads))
+            batches[i].append((fid, n))
+            loads[i] += n
+        result = {}
+        with ThreadPoolExecutor(max_workers=count) as pool:
+            for batch, profiles in zip(batches, pool.map(run, batches)):
+                if not profiles:
+                    return {}
+                for fid, _ in batch:
+                    result[fid] = profiles[str(fid)].encode()
+        return result
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError):
+        return {}  # Continue with the original connection.
+    finally:
+        _SCAN_GATE.release()
+
+
 def _load(conn, inv):
     rows = []
     size = 0
     try:
+        version = conn.execute('PRAGMA data_version').fetchone()[0]
         indexed = conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='file_field_index'").fetchone()
         query = _FILES if indexed else """SELECT id,sha256,events_parsed,NULL,NULL FROM evidence_files
                                           WHERE investigation_id=? ORDER BY id"""
@@ -119,9 +167,10 @@ def _load(conn, inv):
         transient = sum(f[2] for f in files) >= 10000 and any(f[3] is None for f in files)
         if transient:
             conn.create_aggregate("netcause_profile", 3, _Profile)
+            profiles = _parallel(conn, inv, files)
         for fid, _, parsed, raw, checksum in files:
             if raw is None and transient:
-                raw = _scan(conn, inv, fid, parsed)
+                raw = profiles.get(fid) or _scan(conn, inv, fid, parsed)
                 if raw is None:
                     return None
             elif not isinstance(raw, bytes) or sha256(raw).digest() != checksum:
@@ -133,6 +182,9 @@ def _load(conn, inv):
     except (sqlite3.OperationalError, ValueError):
         return None
     total = conn.execute("SELECT COUNT(*) FROM events WHERE investigation_id=?", (inv,)).fetchone()[0]
+    # Never combine snapshots if another connection committed during the scan.
+    if conn.execute("PRAGMA data_version").fetchone()[0] != version:
+        return None
     if sum(r["n"] for _, r in rows) == total:
         return rows
 

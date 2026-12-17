@@ -80,7 +80,8 @@ def test_only_changed_files_rebuilt_and_oversized_shapes_use_sql(evidence):
     assert not field_index.prime(Ctx(c, inv), [])
 
 
-def test_first_large_report_works_without_preparation_or_writes(evidence):
+@pytest.mark.parametrize("mode", ["serial", "parallel", "failure", "changed"])
+def test_first_large_report_works_without_preparation_or_writes(evidence, monkeypatch, mode):
     c, inv = evidence
     with c:
         c.execute("""WITH RECURSIVE lines(n) AS (VALUES(10) UNION ALL SELECT n+1 FROM lines WHERE n<10009)
@@ -88,6 +89,28 @@ def test_first_large_report_works_without_preparation_or_writes(evidence):
                 description,raw_evidence,source_file,source_line)
             SELECT 1,1,'t','dns','query','','','',n FROM lines""")
         c.execute("UPDATE evidence_files SET events_parsed=events_parsed+10000 WHERE id=1")
+    if mode != "serial":
+        monkeypatch.setattr(field_index, "_PARALLEL_MIN", 1)
+        monkeypatch.setattr("os.cpu_count", lambda: 4)
+    if mode == "failure":
+        def fail(*args, **kwargs):
+            raise OSError("Worker unavailable")
+        monkeypatch.setattr("subprocess.run", fail)
+    elif mode == "parallel":
+        def unexpected(*args):
+            pytest.fail("Unexpected serial fallback")
+        monkeypatch.setattr(field_index, "_scan", unexpected)
+    elif mode == "changed":
+        from contextlib import closing
+        scan = field_index._parallel
+        def concurrent(*args):
+            result = scan(*args)
+            with closing(db.connect(c.execute("PRAGMA database_list").fetchone()[2])) as writer, writer:
+                writer.execute("UPDATE events SET username='changed' WHERE id=1")
+            return result
+        monkeypatch.setattr(field_index, "_parallel", concurrent)
+        assert not field_index.prime(Ctx(c, inv), [])
+        return
     c.execute("PRAGMA query_only=ON")
     ctx = Ctx(c, inv)
     assert field_index.prime(ctx, ["extra.flag"])
