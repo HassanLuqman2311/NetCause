@@ -78,7 +78,7 @@ def trial(path, inv, rid, mode):
         return dict(first=values[0], repeat=values[1], digest=digest, gaps=len(a["gaps"]))
 
 
-def study(source, inv, rid, pages=False):
+def study(source, inv, rid, pages=False, indexed=False):
     from tools.paired_benchmark import RC23
     from database.health import read_only
     import sqlite3
@@ -93,6 +93,17 @@ def study(source, inv, rid, pages=False):
         subprocess.run(["git", "archive", "--format=zip", "-o", str(archive), RC23], cwd=current, check=True)
         with ZipFile(archive) as z:
             z.extractall(old)
+        from database import db
+        with closing(db.connect(path)) as c:
+            # A backup may already have been prepared by the dashboard.
+            with c:
+                if c.execute("SELECT 1 FROM sqlite_master WHERE name='file_field_index'").fetchone():
+                    c.execute("DELETE FROM file_field_index WHERE inv=?", (inv,))
+            if indexed:
+                from core.field_index import build
+                start = perf_counter()
+                count = build(c, inv)
+                prep = dict(files=count, seconds=perf_counter()-start)
         result = {}
         modes = ("page", "page_reverse") if pages else ("upgrade", "cold", "cold_reverse")
         for mode in modes:
@@ -108,6 +119,8 @@ def study(source, inv, rid, pages=False):
             result[mode] = pair
         if not pages and len({v["digest"] for pair in result.values() for v in pair.values()}) != 1:
             raise ValueError(f"Missing Evidence output changed {result}")
+        if indexed:
+            result["preparation"] = prep
         return result
 
 
@@ -117,5 +130,6 @@ if __name__ == "__main__":
     parser.add_argument("source", type=Path)
     parser.add_argument("inv", type=int)
     parser.add_argument("rid", type=int)
+    parser.add_argument("--indexed", action="store_true", help="Measure preparation separately")
     parser.add_argument("--pages", action="store_true", help="Time unbuffered page and repeat in both orders")
     print(json.dumps(study(**vars(parser.parse_args()))))

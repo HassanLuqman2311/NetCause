@@ -201,6 +201,7 @@ def warm_all(db_path):
     """Build the default cached results, smallest investigation first, one at a time.
     Covers the Overview, Missing evidence, Visibility and the Report, so the first click is already cached."""
     from database import db
+    from core.field_index import build as index_fields
     conn = db.connect(db_path)
     try:
         sizes = [(r["id"], r["name"], conn.execute("SELECT COALESCE(SUM(events_parsed), 0) FROM evidence_files "
@@ -213,6 +214,7 @@ def warm_all(db_path):
             run = latest_run_id(conn, inv)
             steps = (
                 ("summary", lambda: summary(conn, inv)),
+                ("field index", lambda: index_fields(conn, inv)),
                 ("answerability", lambda: __import__("core.shared", fromlist=["x"]).answerability(conn, inv, run, None, None)),
                 ("visibility", lambda: __import__("core.visibility", fromlist=["x"]).visibility_report(conn, inv, None, None, "all")),
                 ("missing evidence", lambda: __import__("core.findings", fromlist=["x"]).analyze(conn, inv, run, None, None, 30, False)),

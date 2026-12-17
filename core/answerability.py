@@ -81,6 +81,7 @@ class Ctx:
         self.conn, self.inv, self.run_id, self.start, self.end = conn, inv, run_id, start, end
         self._cache = {}
         self.include_visibility = False
+        self._identifiers = {}
 
     def _filter(self, sources=None, etypes=None):
         sql, params = "", []
@@ -141,6 +142,10 @@ class Ctx:
 
     def shared_values(self, field, sources, etypes, min_sources):
         def run():
+            index = self._identifiers.get(field)
+            if index is not None and not sources and not etypes:
+                pairs = ((v, len(src)) for v, src in index.items() if len(src) >= min_sources)
+                return sorted(pairs, key=lambda p: (-p[1], p[0]))[:3]
             expr = field_expr(field)
             sql, params = self._filter(sources, etypes)
             rows = self.conn.execute(
@@ -181,7 +186,10 @@ class Ctx:
             return []
         per = max(1, -(-limit // len(present)))
         out = []
+        index = self._identifiers.get(field)
         for s in present:
+            if index is not None and isinstance(value, str) and s not in index.get(value, ()):
+                continue
             sql, params = self._filter([s], etypes)
             extra = ""
             if field:
@@ -607,6 +615,9 @@ def _prime_field_stats(ctx, specs):
     if len(fields) > 64:
         return
     fields = sorted(fields)
+    from core.field_index import prime
+    if all(_FIELD_OK.fullmatch(f) for f in fields) and prime(ctx, fields):
+        return
     sql, params = ctx._filter()
     columns = "".join(f", COUNT({field_expr(f)}) AS f{i}" for i, f in enumerate(fields))
     # Count file IDs while visiting the grouped rows. A second wide join
