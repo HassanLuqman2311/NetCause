@@ -2,6 +2,8 @@
 
 NetCause is a local investigation and research dashboard for Windows. It links observations from logs and packet captures, shows where evidence is missing and records the assumptions behind candidate event sequences. A link is an association. No score establishes identity, intent or causation.
 
+**[How NetCause works](docs/how-netcause-works.md)** follows a VPN assignment through correlation and reconstruction, explains the score and shows how to read Sufficiency alongside Missing Evidence.
+
 **Missing Evidence** uses a per-file index for the default report. The local database stores field counts, source addresses and account names for this purpose. RC26 can scan large unprepared cases using up to four temporary read-only workers. RC27 queues default Missing Evidence builds on the same database when at least 200,000 events need scanning. Reports with prepared field indexes and memory cache hits skip this queue. In RC26 testing on the 744,582-event RussellMitchell case, the first complete response took about 1.65 seconds without the index and 0.80-0.83 seconds with it ready. Time filters, unusually varied fields, available cores and machine load can increase the wait. Reopening the same run and scope reuses the completed report.
 
 ## Install on Windows
