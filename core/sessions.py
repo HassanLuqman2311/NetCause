@@ -5,6 +5,52 @@ from orjson import loads
 from core.batch_gc import batch_indexes
 
 
+def _repeated(host, boundaries):
+    """Require a complete alternating stream on at least three clock ticks."""
+    ticks = []
+    last_id = last_logon = 0
+    for i in range(0, len(boundaries), 2):
+        first, end = boundaries[i:i+2]
+        a, b = first["events"][0], end["events"][0]
+        sid = first["identifier"]
+        if (not sid or end["identifier"] or a["time"] != b["time"]
+                or not last_id < a["id"] < b["id"] or not isinstance(sid, str)
+                or not sid.startswith("0x") or not 3 <= len(sid) <= 18):
+            return []
+        try:
+            logon = int(sid, 16)
+        except ValueError:
+            return []
+        if logon <= last_logon:
+            return []
+        last_id, last_logon = b["id"], logon
+        if not ticks or ticks[-1][0] != a["time"]:
+            ticks.append((a["time"], []))
+        ticks[-1][1].append(((host, sid), first, end, True))
+    return [pairs for _, pairs in ticks if len(pairs) > 1] if len(ticks) >= 3 else []
+
+
+def _adjacent(c, inv, ticks):
+    """All pairs within a repeated tick must occupy adjacent source records."""
+    ids = [x["events"][0]["id"] for tick in ticks for _, a, b, _ in tick for x in (a, b)]
+    lines = {}
+    for i in range(0, len(ids), 500):
+        batch = ids[i:i+500]
+        marks = ",".join("?" * len(batch))
+        lines.update(c.execute(f"SELECT id,source_line FROM events WHERE investigation_id=? AND id IN ({marks})",
+                               [inv, *batch]))
+    for tick in ticks:
+        previous = 0
+        for _, a, b, _ in tick:
+            start = lines.get(a["events"][0]["id"])
+            end = lines.get(b["events"][0]["id"])
+            if not start or start <= previous or end != start+1:
+                break
+            previous = end
+        else:
+            yield from tick
+
+
 @batch_indexes()
 def sessions(c, inv, limit=20000):
     rows = c.execute("""
@@ -18,6 +64,7 @@ def sessions(c, inv, limit=20000):
     # A value of None disqualifies the entire host/account, including earlier ties.
     streams = {}
     truncated = False
+    previous_logoff = logoff_data = None
 
     def close(key, state):
         entry = active.pop(key)
@@ -30,7 +77,14 @@ def sessions(c, inv, limit=20000):
             truncated = True
             break
         eid, stamp, source, kind, node, fid, user, peer, raw = row
-        extra = loads(raw) if raw else {}
+        # Missing-ID logoffs can repeat identical metadata across many accounts.
+        # Keep only the last small read-only payload in this invocation.
+        if kind == "logout" and raw and raw == previous_logoff:
+            extra = logoff_data
+        else:
+            extra = loads(raw) if raw else {}
+            if kind == "logout" and raw and len(raw) <= 512 and not extra.get("session_id"):
+                previous_logoff, logoff_data = raw, extra
         if source == "audit" and extra.get("audit_type") == "USER_AUTH":
             continue  # successful credential check alone is not a session
         host = node or ("file", fid)
@@ -42,13 +96,12 @@ def sessions(c, inv, limit=20000):
             # Keep Windows session IDs local to their host and account. Collect
             # ties until the entire scope has been checked for competing events.
             domain, mode = extra.get("domain"), extra.get("logon_type")
-            context = (domain, mode)
             account = host, user
             stream = streams.get(account, ())
             if ident and user:
                 scope = host, ident
                 seen[scope] = seen.get(scope, 0) + 1
-                key = (source, host, user, ident, context)
+                key = (source, host, user, ident, domain, mode)
                 if kind == "logout":
                     if key not in active:
                         early[key] = new
@@ -109,18 +162,17 @@ def sessions(c, inv, limit=20000):
         else:
             items.append(new)
     if not truncated:
-        cohorts, pending = {}, []
+        cohorts, pending, repeated = {}, [], []
         for (host, account), stream in streams.items():
             if not stream or len(stream[2]) % 2:
                 continue
             boundaries = stream[2]
-            # A multi-session tick can balance without an identifiable
-            # pairing. Never assign its ends. Only isolated ticks are eligible.
+            # A balanced tick is still ambiguous when two starts overlap.
             candidates = []
             # Permit a short delay only across two isolated timestamps. A
             # second start or a tied boundary invalidates the delayed stream.
             begin = balance = 0
-            delayed = False
+            multiple = delayed = False
             checks = []
             for index, item in enumerate(boundaries):
                 ident = item["identifier"]
@@ -158,10 +210,14 @@ def sessions(c, inv, limit=20000):
                         checks.append((block, round(gap), gap > 15))
                         delayed = False
                     candidates.append(((host, first["identifier"]), first, item, True))
+                else:
+                    multiple = True
                 begin = index+1
             else:
                 if not checks:
                     ties.extend(candidates)
+                    if multiple and len(boundaries) >= 8:
+                        repeated.extend(_repeated(host, boundaries))
                     continue
                 # Only complete streams may lend support. Cap each bin since
                 # one account can contribute at most one vote to a duration.
@@ -170,6 +226,9 @@ def sessions(c, inv, limit=20000):
                     if len(bucket) < 11:
                         bucket.add(account)
                 pending.append((account, checks, candidates))
+        if repeated:
+            # Only read original recorder positions for eligible ticks.
+            ties.extend(_adjacent(c, inv, repeated))
         for account, checks, candidates in pending:
             for block, duration, extended in checks:
                 exact = cohorts.get((block, duration), ())

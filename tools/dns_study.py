@@ -42,12 +42,12 @@ def compare(folder, holdout=False):
     from tools.paired_benchmark import frozen
     old = frozen("pcap_parser", folder="parsers").PcapParser, frozen("packet_series").review
     pos, neg = HOLDOUT if holdout else (POSITIVE, NEGATIVE)
-    runs = {"rc23": {}, "candidate": {}}
+    runs = {"rc24": {}, "candidate": {}}
     for n, i in enumerate(sorted(pos+neg)):
         for key in (reversed(runs) if n%2 else runs):
-            versions = old if key == "rc23" else (PcapParser, review)
+            versions = old if key == "rc24" else (PcapParser, review)
             runs[key][i] = inspect_capture(folder/f"{i}.pcap", *versions)
-        if runs["rc23"][i]["sha256"] != runs["candidate"][i]["sha256"]:
+        if runs["rc24"][i]["sha256"] != runs["candidate"][i]["sha256"]:
             raise ValueError("Capture changed")
     report = {}
     for key, items in runs.items():
