@@ -11,6 +11,7 @@
 {% else %}<p>Import a packet capture to review DNS traffic.</p>{% endif %}
 {% if result %}
 <p>{{ result.questions }} parsed questions · {{ result.paired }} eligible questions with matching responses · {{ result.candidates|length }} candidate sequences</p>
+{% if result.questions < 64 %}<p class="note">Insufficient DNS evidence. This recording has fewer than 64 readable questions in the review window. A transfer cannot be ruled out.</p>{% endif %}
 {% if result.candidates %}
 <table><thead><tr><th>First query</th><th>Last query</th><th>Duration</th><th>Queries</th><th>Matched replies</th></tr></thead>
 <tbody>{% for row in result.candidates %}<tr>

@@ -34,6 +34,29 @@ def _sustained(run, paired):
             and sum(q[4] and q[3] and q[7] >= 48 for q in run) >= .95*n)
 
 
+def _compact(rows):
+    """Review a single short-label stream with brief recording interruptions."""
+    n = len(rows)
+    if n < 256 or rows[-1][0]-rows[0][0] < 300:
+        return False
+    kind = rows[0][6]
+    if kind not in ("25", "TXT") and not (
+            isinstance(kind, str) and len(kind) == 5 and kind.isdecimal() and 65280 <= int(kind) < 65535):
+        return False
+    widths, names = Counter(), set()
+    paired = varied = 0
+    for q in rows:
+        if q[6] != kind:
+            return False
+        paired += bool(q[4])
+        widths[q[7]] += 1
+        if 8 <= q[7] <= 16 and len(set(q[2].rsplit(".", 2)[0].replace(".", ""))) >= 5:
+            varied += 1
+        names.add(q[2])
+    return (paired >= .875*n and len(names) >= (.95 if n < 1000 else .90)*n
+            and varied >= .95*n and max(widths.values()) >= .95*n)
+
+
 def review(records):
     """One recorder in packet order. Compare names in memory, never return query text."""
     pending, groups = {}, defaultdict(list)
@@ -78,6 +101,7 @@ def review(records):
         if len(rows) < 64:
             continue
         rows.sort()
+        before = len(candidates)
         first = 0
         for end in range(1, len(rows)+1):
             if end < len(rows) and rows[end][0]-rows[end-1][0] <= 60:
@@ -92,10 +116,23 @@ def review(records):
                 continue
             varied = (sum(q[3] for q in run) >= .6*n or
                       (n >= 1000 and run[-1][0]-run[0][0] >= 120
-                       and sum(q[5] and q[4] for q in run) >= .95*n))
+                       and sum(q[5] and bool(q[4]) for q in run) >= .95*n))
             if (varied and len({q[2] for q in run}) >= .6*n) or _sustained(run, paired):
                 candidates.append(dict(first=run[0][1], last=run[-1][1], queries=n, replies=paired,
                                        seconds=round(run[-1][0]-run[0][0], 3)))
+        # Leave accepted RC21 series intact. Retry only one homogeneous
+        # stream at a time, never joining gaps over two minutes.
+        if len(candidates) == before and len(rows) >= 256:
+            first = 0
+            for end in range(1, len(rows)+1):
+                if end < len(rows) and rows[end][0]-rows[end-1][0] <= 120:
+                    continue
+                block = rows[first:end]
+                first = end
+                if _compact(block):
+                    candidates.append(dict(first=block[0][1], last=block[-1][1], queries=len(block),
+                                           replies=sum(bool(q[4]) for q in block),
+                                           seconds=round(block[-1][0]-block[0][0], 3)))
     return dict(questions=questions, paired=replies, candidates=sorted(candidates, key=lambda g: g["first"]))
 
 

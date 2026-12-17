@@ -24,8 +24,8 @@ def samples(current, original, additional):
                 raise ValueError("Repeated RC20 file")
             seen.add(digest)
             yield "regression", n in pos, base/f"{n}.pcap", digest
-    for name in ("manifest", "supplement"):
-        for entry in json.loads((DOCS/f"rc21-dns-{name}.json").read_bytes()):
+    for name in ("rc21-dns-manifest", "rc21-dns-supplement", "rc22-dns-controls"):
+        for entry in json.loads((DOCS/f"{name}.json").read_bytes()):
             path = current/(entry["sha"]+".pcap")
             data = path.read_bytes()
             blob = hashlib.sha1(b"blob %d\0" % len(data)+data).hexdigest()
@@ -43,7 +43,7 @@ def compare(current, original, additional, *, repeat_holdout=False):
                "candidate": (PcapParser, review)}
     results = {}
     for n, (group, positive, path, digest) in enumerate(samples(current, original, additional)):
-        if repeat_holdout and group not in ("held", "external"):
+        if repeat_holdout and group != "fresh":
             continue
         sample = dict(positive=positive)
         for name in (reversed(engines) if bool(n % 2) != repeat_holdout else engines):
@@ -75,6 +75,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     for key in ("current", "original", "additional"):
         parser.add_argument(key, type=Path)
-    parser.add_argument("--repeat-holdout", action="store_true", help="Reverse engine order on the held and external partitions")
+    parser.add_argument("--repeat-holdout", action="store_true", help="Reverse engine order on the fresh normal controls")
     options = parser.parse_args()
     print(json.dumps(compare(**vars(options))))
