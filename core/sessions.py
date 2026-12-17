@@ -35,7 +35,6 @@ def sessions(c, inv, limit=20000):
             continue  # successful credential check alone is not a session
         host = node or ("file", fid)
         ident = peer if source == "vpn" else extra.get("session_id")
-        key = (source, host, user, ident)
         event = {"id": eid, "time": stamp, "kind": kind}
         new = {"source": source, "host": node, "user": user, "identifier": ident,
                "address": None, "state": "missing start", "events": [event]}
@@ -50,11 +49,13 @@ def sessions(c, inv, limit=20000):
                 scope = host, ident
                 seen[scope] = seen.get(scope, 0) + 1
                 key = (source, host, user, ident, context)
-                if kind == "logout" and key not in active:
-                    early[key] = new
-                elif kind == "login_success":
-                    if key in early and early[key]["events"][0]["time"] == stamp:
-                        ties.append((scope, new, early[key], False))
+                if kind == "logout":
+                    if key not in active:
+                        early[key] = new
+                elif early and kind == "login_success":
+                    prior = early.get(key)
+                    if prior and prior["events"][0]["time"] == stamp:
+                        ties.append((scope, new, prior, False))
             if stream is not None:
                 # Keep each account in one recorder/domain. Reject the whole
                 # stream on incomplete scopes or any known logoff identifier.
@@ -69,6 +70,8 @@ def sessions(c, inv, limit=20000):
                     streams[account] = (fid, domain, [new]) if ident else None
                 else:
                     stream[2].append(new)
+        else:
+            key = (source, host, user, ident)
         if not user or not ident:
             new["state"] = "insufficient identifiers"
             items.append(new)
@@ -148,11 +151,11 @@ def sessions(c, inv, limit=20000):
                             gap = (datetime.fromisoformat(end["time"]) - at).total_seconds()
                         except (ValueError, TypeError):
                             break
-                        if not 0 < gap <= 15 or start["id"] >= end["id"]:
+                        if not 0 < gap <= 20 or start["id"] >= end["id"]:
                             break
                         # UTC timestamps are stored in normalized ISO format.
                         block = (stream[0], host, stream[1], at.date(), at.hour, at.minute//5)
-                        checks.append((block, round(gap)))
+                        checks.append((block, round(gap), gap > 15))
                         delayed = False
                     candidates.append(((host, first["identifier"]), first, item, True))
                 begin = index+1
@@ -162,18 +165,32 @@ def sessions(c, inv, limit=20000):
                     continue
                 # Only complete streams may lend support. Cap each bin since
                 # one account can contribute at most one vote to a duration.
-                for block, duration in checks:
+                for block, duration, _ in checks:
                     bucket = cohorts.setdefault((block, duration), set())
-                    if len(bucket) < 6:
+                    if len(bucket) < 11:
                         bucket.add(account)
                 pending.append((account, checks, candidates))
         for account, checks, candidates in pending:
-            for block, duration in checks:
+            for block, duration, extended in checks:
+                exact = cohorts.get((block, duration), ())
+                if len(exact) - (account in exact) >= 10:
+                    continue
+                if extended:
+                    break
+                if len(exact) - (account in exact) >= 5:
+                    continue
                 peers = set()
                 for seconds in (duration-1, duration, duration+1):
                     peers.update(cohorts.get((block, seconds), ()))
                 peers.discard(account)
-                if len(peers) < 5:
+                if len(peers) >= 5:
+                    continue
+                # A wider tolerance needs twice as many independent accounts.
+                # Above 15 seconds only the exact rounded duration qualifies.
+                peers.update(cohorts.get((block, duration-2), ()))
+                peers.update(cohorts.get((block, duration+2), ()))
+                peers.discard(account)
+                if len(peers) < 10:
                     break
             else:
                 ties.extend(candidates)
