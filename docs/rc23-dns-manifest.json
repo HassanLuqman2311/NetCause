@@ -6,7 +6,8 @@
     "sha": "c4d25faaa480787175083841baa9bfa05394d4d4",
     "size": 4950710,
     "group": "korving",
-    "positive": true
+    "positive": true,
+    "pcap_sha256": "409c8a7102fb228ffd905acf1e8abf660d71f9d75272d938a627179b4b12ad33"
   },
   {
     "repository": "Korving-F/dns-tunnel-dataset",
@@ -15,7 +16,8 @@
     "sha": "00040241d9209ba0055b058ff4311578c19584ba",
     "size": 16990116,
     "group": "korving",
-    "positive": true
+    "positive": true,
+    "pcap_sha256": "56ad78e289a018436861b5506bae921a0cf8c4f4ce46f447d0958fd05438308d"
   },
   {
     "repository": "Korving-F/dns-tunnel-dataset",
@@ -24,7 +26,8 @@
     "sha": "2c46cd53c480c64a7672d3a3d9bea72b7d485bca",
     "size": 3296541,
     "group": "korving",
-    "positive": true
+    "positive": true,
+    "pcap_sha256": "5dc7c5b6a1d8bea5054f1765ed9053a0e9d1b8e7351a80070181fa4c41a8ed78"
   },
   {
     "repository": "Korving-F/dns-tunnel-dataset",
@@ -33,7 +36,8 @@
     "sha": "075db751dd4f4a94d809ac350b6c36ab1e111b1c",
     "size": 13772975,
     "group": "korving",
-    "positive": true
+    "positive": true,
+    "pcap_sha256": "fa188b4e6721ab958993e8d8ec0c18b5492edcdebf533b5b19d9f5bc3dd858ed"
   },
   {
     "repository": "Korving-F/dns-tunnel-dataset",
@@ -42,7 +46,8 @@
     "sha": "fea1b63d15550166858b065aa54f7e125a0517ae",
     "size": 18995504,
     "group": "korving",
-    "positive": true
+    "positive": true,
+    "pcap_sha256": "d3f11d31ac2fb49a71582402f9d7050a2827240ff7397bb68fab57c11fe6c525"
   },
   {
     "repository": "Korving-F/dns-tunnel-dataset",
@@ -51,7 +56,8 @@
     "sha": "3536a477e789ff175bd352b8827cbcbbb3767ad1",
     "size": 2592544,
     "group": "korving",
-    "positive": true
+    "positive": true,
+    "pcap_sha256": "1c6b08fafbc393f025007c233da48a70503505ae7230accaf4b84511917819eb"
   },
   {
     "repository": "Korving-F/dns-tunnel-dataset",
@@ -60,7 +66,8 @@
     "sha": "5eef82a23c2d22ecc047606ec8cea60bd57d640e",
     "size": 3132594,
     "group": "korving",
-    "positive": true
+    "positive": true,
+    "pcap_sha256": "d678ddfb9a6111cdb0ba7c914aa07404dd01a0d2b807b52a828b9419d8bb61af"
   },
   {
     "repository": "Korving-F/dns-tunnel-dataset",
@@ -69,7 +76,8 @@
     "sha": "a0438d6c895d820820747d6e4a3a46c95f11ec09",
     "size": 3341246,
     "group": "korving",
-    "positive": true
+    "positive": true,
+    "pcap_sha256": "67f37a641350c67ee1abc1d565f4ef680c3a72b0ac14bebe00f182922bb95517"
   },
   {
     "repository": "Korving-F/dns-tunnel-dataset",
@@ -78,7 +86,8 @@
     "sha": "33d9a15c747a80c0d130499237667f06779e839f",
     "size": 3100530,
     "group": "korving",
-    "positive": true
+    "positive": true,
+    "pcap_sha256": "f54a31659d3b8c36cff41cceaa91546a408141065c13630b32359251c2c1268b"
   },
   {
     "repository": "Korving-F/dns-tunnel-dataset",
@@ -87,7 +96,8 @@
     "sha": "593a7dc81767d211b309f0673516dc6032aea8fa",
     "size": 7811761,
     "group": "korving",
-    "positive": true
+    "positive": true,
+    "pcap_sha256": "5f7d1280176ff436148d299665c0901df3f00b949163c4f4972ac02e7b601854"
   },
   {
     "repository": "Korving-F/dns-tunnel-dataset",
@@ -96,7 +106,8 @@
     "sha": "ecfdd96a3de0c30ea5de017b71f472386d2c325d",
     "size": 13440281,
     "group": "korving",
-    "positive": true
+    "positive": true,
+    "pcap_sha256": "2126b0e45da0dd5914ef6932029d75015be04d0d52650bc72a354e806e8ec612"
   },
   {
     "repository": "Korving-F/dns-tunnel-dataset",
@@ -105,7 +116,8 @@
     "sha": "26aebcab3cea22848390a9c5994c12e0c5ba6c0c",
     "size": 2591786,
     "group": "korving",
-    "positive": true
+    "positive": true,
+    "pcap_sha256": "462b08f060a0d4a614f03bf5b7c227c7f3a6b81cfb60a0caba7cb99cd738ec46"
   },
   {
     "repository": "Korving-F/dns-tunnel-dataset",
@@ -114,7 +126,8 @@
     "sha": "c061d953b9e21068031d604b9c1001ddcd1cfa53",
     "size": 3178726,
     "group": "korving",
-    "positive": true
+    "positive": true,
+    "pcap_sha256": "b9c5ec5b6a50facb8719ffe47656d2cda0f0704ed08d91130c8b48a3e0ddf102"
   },
   {
     "repository": "Korving-F/dns-tunnel-dataset",
@@ -123,7 +136,8 @@
     "sha": "c088928010f8a0b95946c405e9b02516f6d5e0c4",
     "size": 4391878,
     "group": "korving",
-    "positive": true
+    "positive": true,
+    "pcap_sha256": "ca7d45967c8fa67d74362cb25a1a39e7c61beedf1295481699b186bba103bb11"
   },
   {
     "repository": "Korving-F/dns-tunnel-dataset",
@@ -132,7 +146,8 @@
     "sha": "3c9583b10a0db46a13ce8274f87cffedc4b7c6fb",
     "size": 3264304,
     "group": "korving",
-    "positive": true
+    "positive": true,
+    "pcap_sha256": "001a139d3f5e388dd50543dab7f64201590192c50db516ace8ac73cd6dcb77e7"
   },
   {
     "repository": "Korving-F/dns-tunnel-dataset",
@@ -141,7 +156,8 @@
     "sha": "244ccf6da86bf2504128a038476eca0526c2a345",
     "size": 4784107,
     "group": "korving",
-    "positive": true
+    "positive": true,
+    "pcap_sha256": "5a81d4dc1eee326b3a80a73747db423d74df534276a71adda6d99ee5e5fa5da6"
   },
   {
     "repository": "Korving-F/dns-tunnel-dataset",
@@ -150,7 +166,8 @@
     "sha": "b5fed9e0bd0ce272f4b6a9fe82088ded68294f4a",
     "size": 3095063,
     "group": "korving",
-    "positive": true
+    "positive": true,
+    "pcap_sha256": "07956d53d7ef51b562a88c8f3889eab436d298907e19fb1ac6edbdf63817e5f7"
   },
   {
     "repository": "Korving-F/dns-tunnel-dataset",
@@ -159,7 +176,8 @@
     "sha": "e8af0d27e43c859bfce1b3e81d38ce7cae3ffb14",
     "size": 3103697,
     "group": "korving",
-    "positive": true
+    "positive": true,
+    "pcap_sha256": "c4fda09bde66ddf869adf7004173d6aaada8f081bd39c8f4003633662c82f9dc"
   },
   {
     "repository": "Korving-F/dns-tunnel-dataset",
@@ -168,7 +186,8 @@
     "sha": "3f2a09fd86f1b7ac16adab963967c153b3e707fa",
     "size": 3065396,
     "group": "korving",
-    "positive": true
+    "positive": true,
+    "pcap_sha256": "2c10be55a84f7920909993434615d97bdde1d9bfc53491ddfda076d412a7a07f"
   },
   {
     "repository": "Korving-F/dns-tunnel-dataset",
@@ -177,7 +196,8 @@
     "sha": "6bc7be6f3f64a3c386cc7a291e701b35ef2bb069",
     "size": 2593024,
     "group": "korving",
-    "positive": true
+    "positive": true,
+    "pcap_sha256": "4521ae58e944b0afd07c32ff9cb070d0ba17201475ac80184edf77d6a038deac"
   },
   {
     "repository": "Korving-F/dns-tunnel-dataset",
@@ -186,7 +206,8 @@
     "sha": "0bc4f3d4bfd2e8b758449d1114ba1c89fe8de8ad",
     "size": 3120522,
     "group": "korving",
-    "positive": true
+    "positive": true,
+    "pcap_sha256": "2e94202e8acb100460f97a3ab8a9b19c6ceb727839b8e9b4874e5fe271cbd5c0"
   },
   {
     "repository": "Korving-F/dns-tunnel-dataset",
@@ -195,7 +216,8 @@
     "sha": "6e7799557b269538ce06836bec4a6236f42ce2ef",
     "size": 3292544,
     "group": "korving",
-    "positive": true
+    "positive": true,
+    "pcap_sha256": "43c35e2fd2cec5c6f0c58fd4ff5216c6df19b234c1321ac863ec887bd887949a"
   },
   {
     "repository": "Korving-F/dns-tunnel-dataset",
@@ -204,7 +226,8 @@
     "sha": "58b78f050b38d8d36dc07ff539d6075e5c61e7d2",
     "size": 3021470,
     "group": "korving",
-    "positive": true
+    "positive": true,
+    "pcap_sha256": "f960cc874aa14e43f61b55b19f610109a0ca4e12e0388523bd08aa74560a0196"
   },
   {
     "repository": "Korving-F/dns-tunnel-dataset",
@@ -213,7 +236,8 @@
     "sha": "30a95551e751d5b62a72ca3cd0af5d1982d157eb",
     "size": 3854745,
     "group": "korving",
-    "positive": true
+    "positive": true,
+    "pcap_sha256": "34c8331eb7af89bb11f17e2b77c5cddc86c61bf19968da4fd43ce910d5a0e5ab"
   },
   {
     "repository": "ggyggy666/DNS-Tunnel-Datasets",
@@ -222,7 +246,8 @@
     "sha": "cd9872c694362fe6a2a4f435818cf6644953c07f",
     "size": 3639984,
     "group": "normal23",
-    "positive": false
+    "positive": false,
+    "pcap_sha256": "342476c7269316262af4e58670bf2bdde3765d536cecae837de4a64e02a5e167"
   },
   {
     "repository": "ggyggy666/DNS-Tunnel-Datasets",
@@ -231,7 +256,8 @@
     "sha": "b5facbc2f23ac9174f59109a17a2d99599dae6b2",
     "size": 3669208,
     "group": "normal23",
-    "positive": false
+    "positive": false,
+    "pcap_sha256": "ee37c7d68a583b6dfd01d4acfa561d8b33f7e2b625b2825289862a468317e6ce"
   },
   {
     "repository": "ggyggy666/DNS-Tunnel-Datasets",
@@ -240,7 +266,8 @@
     "sha": "858c6d2417b5bd3b5d48ae08bd147b1fe01ea9f9",
     "size": 3667932,
     "group": "normal23",
-    "positive": false
+    "positive": false,
+    "pcap_sha256": "cacc896bb4588ede64a8f22a7791f6e22f9daa1984b621cce4c02b97fe32d7a4"
   },
   {
     "repository": "ggyggy666/DNS-Tunnel-Datasets",
@@ -249,7 +276,8 @@
     "sha": "00b2374c87b2d1800dc4250b58a4f2f173ad86ea",
     "size": 3631548,
     "group": "normal23",
-    "positive": false
+    "positive": false,
+    "pcap_sha256": "1b1215569756f25ff104f8e1a1ebe0d358bec9afb578b5b50d17994c543474c5"
   },
   {
     "repository": "ggyggy666/DNS-Tunnel-Datasets",
@@ -258,7 +286,8 @@
     "sha": "f0f9b0ee28e6e1230e8be41927c1bd51138e312a",
     "size": 3622684,
     "group": "normal23",
-    "positive": false
+    "positive": false,
+    "pcap_sha256": "1889253d3808da34c317c80c0fece8d0c04f5d3164e899b0d010b44bc625d0b3"
   },
   {
     "repository": "ggyggy666/DNS-Tunnel-Datasets",
@@ -267,7 +296,8 @@
     "sha": "cc19e80056d9cb6c6e6d025b29a205ed0e012e71",
     "size": 3653648,
     "group": "normal23",
-    "positive": false
+    "positive": false,
+    "pcap_sha256": "f3753dafe8bc01971d1fc132b54f5d6c4d9d3fb8f3cfff1a056630fede0326be"
   },
   {
     "repository": "ggyggy666/DNS-Tunnel-Datasets",
@@ -276,7 +306,8 @@
     "sha": "9739a3c233fb37b027fc799332ba5f1af9f72e31",
     "size": 3637756,
     "group": "normal23",
-    "positive": false
+    "positive": false,
+    "pcap_sha256": "edf7a98879f1441b9eeb3e546b73c064f0fe8e9c0109f2c8e6ce7d357fcb4362"
   },
   {
     "repository": "ggyggy666/DNS-Tunnel-Datasets",
@@ -285,7 +316,8 @@
     "sha": "c6cf468c9d4f21375170ca2981e72b34219169fd",
     "size": 3652380,
     "group": "normal23",
-    "positive": false
+    "positive": false,
+    "pcap_sha256": "7c3f61bd18bb23a86845f37de16a44bdbc8732bb3ad21c5b5470e6f3f99466a9"
   },
   {
     "repository": "ggyggy666/DNS-Tunnel-Datasets",
@@ -294,7 +326,8 @@
     "sha": "d1c41fac6273f457e44ce0b822cad3dc36e17023",
     "size": 3660204,
     "group": "normal23",
-    "positive": false
+    "positive": false,
+    "pcap_sha256": "9c41d55e2b407e6087ce62c6bc6a4a665238c2833c7fcdada16fd81b8e76f217"
   },
   {
     "repository": "ggyggy666/DNS-Tunnel-Datasets",
@@ -303,7 +336,8 @@
     "sha": "7f11851f3c05b643740b2ed42763793741110de6",
     "size": 3644184,
     "group": "normal23",
-    "positive": false
+    "positive": false,
+    "pcap_sha256": "2e2bcdadc1a21879d4323f6cbc2ef96a1d8908e4d188ea1251a16b60bc774882"
   },
   {
     "repository": "ggyggy666/DNS-Tunnel-Datasets",
@@ -312,7 +346,8 @@
     "sha": "534ce9bf4b8334136f1c91cfafff8beddb3c3f9b",
     "size": 3641300,
     "group": "normal23",
-    "positive": false
+    "positive": false,
+    "pcap_sha256": "06be9224e5f71b196f3eba236a1f30086d429ddb8c7a949aaac34a8abc35f800"
   },
   {
     "repository": "ggyggy666/DNS-Tunnel-Datasets",
@@ -321,6 +356,7 @@
     "sha": "9866724172aeb6c40f079952aeb875042b91fde9",
     "size": 3624048,
     "group": "normal23",
-    "positive": false
+    "positive": false,
+    "pcap_sha256": "17c28d07134833121970462e2b8eb4580f922c3e67d0aa848bd08c02b6ece545"
   }
 ]

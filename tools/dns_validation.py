@@ -48,9 +48,13 @@ def independent_samples(folder, check=False):
     seen = {sha for group in json.loads((DOCS/"rc22-results.json").read_bytes())["dns"].values()
             for sha in group["files"]}
     manifest = "rc23-dns-check.json" if check else "rc23-dns-manifest.json"
+    if check:
+        seen.update(r["pcap_sha256"] for r in json.loads((DOCS/"rc23-dns-manifest.json").read_bytes()))
     for entry in json.loads((DOCS/manifest).read_bytes()):
         archive = entry["path"].endswith(".tar.gz")
         path = folder/(entry["sha"] + (".tar.gz" if archive else ".pcap"))
+        if path.stat().st_size != entry["size"]:
+            raise ValueError("Unexpected DNS input size")
         data = path.read_bytes()
         if (len(data) != entry["size"] or
                 hashlib.sha1(b"blob %d\0" % len(data)+data).hexdigest() != entry["sha"]):
@@ -68,6 +72,8 @@ def independent_samples(folder, check=False):
                 path.write_bytes(data)
             digest = hashlib.sha256(data).hexdigest()
             del data
+            if digest != entry["pcap_sha256"]:
+                raise ValueError("Changed capture inside DNS evaluation input")
             if digest in seen:
                 raise ValueError("Repeated capture in independent evaluation")
             seen.add(digest)
