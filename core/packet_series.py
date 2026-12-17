@@ -37,9 +37,26 @@ def _sustained(run, paired):
                         for q in run) >= .55*n)
     # Retries may halve the distinct-name fraction. Require near-uniform
     # duplication, many independently paired observations and long labels.
-    return (n >= 1000 and .45*n <= len(names) < .6*n
+    if not (n >= 1000 and .45*n <= len(names) < .6*n
             and sum(v == 2 for v in names.values()) >= .90*len(names)
-            and sum(q[4] and q[3] and q[7] >= 48 for q in run) >= .95*n)
+            and sum(q[4] and q[3] and q[7] >= 48 for q in run) >= .95*n):
+        return False
+    # A and AAAA for the same name are separate questions, not retries.
+    # Abstain only on consistently paired dual-stack lookups. Preserve
+    # repeated queries of one type and opaque-response evidence.
+    first = {}
+    dual = 0
+    for t, _, name, _, reply, _, kind, _ in run:
+        if kind not in ("A", "AAAA") or reply == 2:
+            return True
+        if not reply or names[name] != 2:
+            continue
+        prior = first.pop(name, None)
+        if prior is None:
+            first[name] = (t, kind)
+        elif prior[1] != kind and t - prior[0] <= 2:
+            dual += 1
+    return dual < .95*len(names)
 
 
 def _rapid(run, paired):
@@ -137,6 +154,7 @@ def review(records):
     """One recorder in packet order. Compare names in memory, never return query text."""
     pending, groups = {}, defaultdict(list)
     questions = replies = 0
+    last_long = None
     for eid, t, kind, src, dst, data in records:
         packet = data.get("packet")
         if type(packet) is not int or not 1 <= packet <= LIMIT:
@@ -151,9 +169,13 @@ def review(records):
                 # The pending question already passed UDP/53 validation.
                 # Compare the usual normalized answer directly before folding.
                 query, client, resolver, port, ident = item
-                if (dst == client and src == resolver and data.get("dst_port") == port
-                        and data.get("src_port") == 53 and data.get("dns_id") == ident
-                        and data.get("qtype") == query[6]
+                try:
+                    matches = (dst == client and src == resolver and data["dst_port"] == port
+                               and data["src_port"] == 53 and data["dns_id"] == ident
+                               and data["qtype"] == query[6])
+                except KeyError:
+                    continue
+                if (matches
                         and (name == query[2] or name.lower().rstrip(".") == query[2])
                         and 0 <= t-query[0] <= 60):
                     query[4] = 2 if data.get("opaque_answer") else 1
@@ -177,7 +199,14 @@ def review(records):
             prefix = prefix.replace(".", "")
         # Strictly sustained TXT activity may have shorter, highly varied names.
         width = len(prefix)
-        varied = (width >= 32 or qtype == "TXT" and width >= 24) and len(set(prefix)) >= 10
+        if width >= 32:
+            # Back-to-back A and AAAA questions often share a long prefix.
+            if prefix != last_long:
+                last_long = prefix
+                long_varied = len(set(prefix)) >= 10
+            varied = long_varied
+        else:
+            varied = qtype == "TXT" and width >= 24 and len(set(prefix)) >= 10
         row = [t, eid, name, varied and width >= 32, False, varied and qtype == "TXT", qtype, width]
         groups[src, dst, labels[1], labels[2]].append(row)
         pending[packet] = row, src, dst, sp, ident
