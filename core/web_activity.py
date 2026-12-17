@@ -153,7 +153,7 @@ def _summaries(c, inv, addresses):
                         if reply:
                             item.update(witness, kind="agent", site_reply=reply)
             if item["kind"] == "web" and server and (not vhost or vhost.split(":")[0].lower() == site[1].lower()):
-                site_context(c, inv, files, ip, site[1].lower(), server, item)
+                site_context(c, inv, files, ip, site[1].lower(), server, item, addresses)
             candidates.append((item, ids))
 
         for eid, stamp, ip, raw in c.execute("""SELECT id,timestamp,source_ip,extra_json FROM events

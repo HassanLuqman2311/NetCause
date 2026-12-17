@@ -129,7 +129,19 @@ def service_scan(c, inv, files, client, site, servers, addresses, stamp):
                         answers=[received[0][0], names[0][0], answers[0][0]])
 
 
-def site_context(c, inv, files, client, site, servers, item):
+def _distinct_hosts(addresses, client, peer, day):
+    """Compare unique assignments from the same recent inventory day."""
+    a, b = addresses.get(client), addresses.get(peer)
+    if not a or not b or a[1] != b[1] or a[0].casefold() == b[0].casefold():
+        return
+    try:
+        if abs((day - date.fromisoformat(a[1])).days) <= 1:
+            return dict(day=a[1], group_host=a[0], peer_host=b[0])
+    except (TypeError, ValueError):
+        return
+
+
+def site_context(c, inv, files, client, site, servers, item, addresses=None):
     """Separate concurrent activity from other clients and same-client repeat lookups."""
     start, end = map(datetime.fromisoformat, (item["start"], item["end"]))
     until = min(end, start+timedelta(seconds=15)).isoformat(timespec="milliseconds")
@@ -152,7 +164,12 @@ def site_context(c, inv, files, client, site, servers, item):
                 AND timestamp=? AND evidence_file_id=? AND source_ip=? AND event_type='http_request'
                 ORDER BY id LIMIT 3""", (inv, stamp, item["file"], peer)).fetchall()
             if matches and len(separate)<3:
-                separate.append(dict(dns=eid, requests=[r[0] for r in matches]))
+                other = dict(dns=eid, requests=[r[0] for r in matches])
+                if addresses:
+                    hosts = _distinct_hosts(addresses, client, peer, datetime.fromisoformat(stamp).date())
+                    if hosts:
+                        other["inventory"] = hosts
+                separate.append(other)
         elif data.get("qtype") == "A" and len(same)<3:
             pid = _PID.search(original)
             if pid:

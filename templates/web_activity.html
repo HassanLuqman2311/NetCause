@@ -27,6 +27,8 @@
 {% for eid in item.same_client %}<a href="{{ url_for('event_detail', inv=inv, run=run, event_id=eid) }}">DNS #{{ eid }}</a> {% endfor %}</p>{% endif %}
 {% for x in item.other_clients %}<p>A different client queried the same site and made its own requests in that second.
 <a href="{{ url_for('event_detail', inv=inv, run=run, event_id=x.dns) }}">DNS #{{ x.dns }}</a>
+{% if x.inventory %}The {{ x.inventory.day }} inventory assigns the group address to <strong>{{ x.inventory.group_host }}</strong>
+and the other address to <strong>{{ x.inventory.peer_host }}</strong>. These distinct inventory entries cannot establish who made either request.{% endif %}
 {% for eid in x.requests %}<a href="{{ url_for('event_detail', inv=inv, run=run, event_id=eid) }}">Request #{{ eid }}</a> {% endfor %}
 {% if x.recurring %}<br>The same client address, method, URL and user agent also appear
 <a href="{{ url_for('event_detail',inv=inv,run=run,event_id=x.recurring[0]) }}">before this group began</a>

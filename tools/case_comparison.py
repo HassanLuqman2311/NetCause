@@ -19,7 +19,7 @@ def web_snapshot(conn, inv):
     return tuple(conn.execute("SELECT * FROM web_activity WHERE investigation_id=?", (inv,)).fetchone())
 
 
-def replay(conn, inv, ids):
+def replay(conn, inv, ids, baseline_web=None):
     """Build both sets before labels are joined, alternating to balance read cache effects."""
     from core.series import reconstruction_groups
 
@@ -36,9 +36,19 @@ def replay(conn, inv, ids):
     groups, times = {}, {key: [] for key in methods}
     for n in range(4):
         for name in (reversed(methods) if n%2 else methods):
-            started = perf_counter()
-            current = methods[name](conn, inv, ids[name])
-            times[name].append(perf_counter()-started)
+            swap = name == "rc25" and baseline_web is not None
+            if swap:
+                conn.execute("SAVEPOINT replay_index")
+            try:
+                if swap:
+                    conn.execute("INSERT OR REPLACE INTO web_activity VALUES(?,?,?,?,?,?)", baseline_web)
+                started = perf_counter()
+                current = methods[name](conn, inv, ids[name])
+                times[name].append(perf_counter()-started)
+            finally:
+                if swap:
+                    conn.execute("ROLLBACK TO replay_index")
+                    conn.execute("RELEASE replay_index")
             if groups.setdefault(name, current) != current:
                 raise ValueError("Unstable reconstruction")
     return groups, times
@@ -56,7 +66,7 @@ def measure(conn, inv, repeats=2, start=None, end=None, *, on_predictions=None, 
         indexes = {"rc25": baseline_web, "candidate": web_snapshot(conn, inv)}
     elif conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='web_activity'").fetchone():
         row = conn.execute("SELECT items FROM web_activity WHERE investigation_id=?", (inv,)).fetchone()
-        if row and any(item.get("kind") == "service" for item in json.loads(row[0])):
+        if row and any(item.get("kind") == "service" or item.get("other_clients") for item in json.loads(row[0])):
             raise ValueError("Provide the inventory to build a separate RC25 web index")
     for n in range(repeats):
         for version in (reversed(engines) if n % 2 else engines):
@@ -176,7 +186,7 @@ if __name__ == "__main__":
                                  baseline_web=baseline, on_predictions=runs.update)
                 if args.reconstruct:
                     from core.incidents import incident_report
-                    groups, result["replay_seconds"] = replay(work, row[0], runs)
+                    groups, result["replay_seconds"] = replay(work, row[0], runs, baseline)
                     result["reconstruction"] = {
                         key: incident_report(work, row[0], runs[key], series=members)["reconstruction"]
                         for key, members in groups.items()}

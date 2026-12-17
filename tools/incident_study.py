@@ -151,7 +151,7 @@ def compare(c, inv, root, repeats, *, baseline_web=None):
         if before:
             raise ValueError("Lost RC25 pairs")
         from statistics import median
-        members, result["replay_seconds"] = replay(c, inv, ids)
+        members, result["replay_seconds"] = replay(c, inv, ids, baseline_web)
         groups.update(members)
         result["sequence_seconds"] = median(result["replay_seconds"]["candidate"])
         result["labels"] = attach_labels(c, inv, root)
