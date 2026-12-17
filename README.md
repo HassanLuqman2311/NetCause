@@ -1,8 +1,8 @@
-# NetCause · 0.12.0-rc22
+# NetCause · 0.12.0-rc23
 
 NetCause is a local investigation and research dashboard for Windows. It links observations from logs and packet captures, shows where evidence is missing and records the assumptions behind candidate event sequences. A link is an association. No score establishes identity, intent or causation.
 
-**Missing Evidence** now displays its filters and a progress message while the first report is computed. The message disappears when the results arrive. On large cases, the first calculation can still take several seconds. Returning to the same run and scope reuses the completed analysis.
+**Missing Evidence** collects file totals and field coverage together in RC23. It displays its filters and a progress message while the first report is computed. The message disappears when the results arrive. On large cases, the first calculation can still take several seconds. Returning to the same run and scope reuses the completed analysis.
 
 ## Install on Windows
 
@@ -61,7 +61,7 @@ In **Incident reconstruction**, choose a run and an event ID. Select **Review al
 
 For an indexed DNS association, select **Inspect the full sequence** to replay the qualifying query series and both service boundaries against the stored observations. Old RC17 associations can be reviewed when the current inventory and evidence still match. In **Incident coverage**, select **Evaluate full DNS sequences and web groups** to compare those memberships with AIT labels. Coverage of a sequence is a separate measure from the number of direct correlations.
 
-For captures without audit or inventory evidence, select **Review DNS traffic in packet captures**. Choose one file to inspect up to 100,000 packets. Reimport older captures into a separate case to include private-use replies and newly supported non-text answers. RC22 checks response structure without interpreting opaque content. Review includes repeated long names and sustained streams of short KEY, TXT or private-use queries, including brief recording gaps. Sparse captures may be inconclusive. This optional check requires matching UDP responses and displays aggregate activity with links to the first and last query. It has no effect on correlation scores. Neither a match nor a lack of matches establishes whether data was transferred.
+For captures without audit or inventory evidence, select **Review DNS traffic in packet captures**. Choose one file to inspect up to 100,000 packets. Reimport older captures into a separate case to include private-use replies and newly supported non-text answers. RC22 checks response structure without interpreting opaque content. Review includes repeated long names and sustained streams of short KEY, TXT or private-use queries, including brief recording gaps. RC23 also checks short, rapid bursts of nearly unique, similarly sized names with consistently matched responses. Sparse captures may be inconclusive. This optional check requires matching UDP responses and displays aggregate activity with links to the first and last query. It has no effect on correlation scores. Neither a match nor a lack of matches establishes whether data was transferred.
 
 ### Reviewing indexed web activity
 
@@ -73,6 +73,8 @@ With the application idle, index a case using its matching inventory folder or Z
 
 Run an unrestricted 300-second correlation. Open **Incident reconstruction** to review web groups and inspect up to 100 requests per page. The index groups high-volume request bursts from the same client with matching user agents and sites. It adds a DNS link only with independent supporting observations. One address or agent may represent several people. Rebuild after importing evidence or changing inventories. Older runs need a matching index for replay. Set `{"weights":{"web_activity":0}}` to disable the index for a run.
 
+RC23 shows when a different client at the same site made matching requests before the indexed activity and after the DNS query. These links are for manual review only.
+
 RC22 can extend service probes with supporting DNS and web observations and follow an audited user-manager startup across contiguous command sessions. These groups explain more of an incident without adding pairwise links. Start a fresh unrestricted five-minute run and use the detailed reconstruction view. Queries from another client stay separate unless the evidence supports grouping them.
 
 RC21 adds **Review command stages** under Reconstruction for new full five-minute runs. It separates corroborated account transitions from privileged commands. **Review indexed web activity** can recover request groups associated with a single parameter and show narrowly supported continuations after a one-second clock reversal. It preserves recorded times. A current RC20 web index can be reused. Start a new correlation run to enable these views.
@@ -81,7 +83,7 @@ RC20 can also connect failed web service checks to a reciprocal DNS exchange whe
 
 ### Reviewing Windows sessions
 
-Open **VPN and host sessions** to inspect Windows logons and logoffs. RC20 checks domain and logon type on newly imported Security records. A unique pair with matching host, account and session ID can be grouped even when records with the same timestamp were written in reverse order. A **possible end** requires an isolated network logon and a logoff missing its identifier in the same file, host, domain, account and timestamp. RC22 can suggest isolated pairs even when a different timestamp contains multiple balanced logons and logoffs. It leaves those overlapping sessions unresolved. A reused ID, unbalanced stream or truncated scope prevents inference. This provisional grouping adds no saved relationship. A shared account cannot establish individual identity.
+Open **VPN and host sessions** to inspect Windows logons and logoffs. RC20 checks domain and logon type on newly imported Security records. A unique pair with matching host, account and session ID can be grouped even when records with the same timestamp were written in reverse order. A **possible end** requires an isolated network logon and a logoff missing its identifier in the same file, host, domain and account. The timestamps can match. RC23 also allows up to 15 seconds between isolated boundaries in recorder order if five other accounts on that host, domain and recorder show similar durations in the same five-minute block. Overlapping sessions remain unresolved. A reused ID, unbalanced stream or truncated scope prevents inference. This provisional grouping adds no saved relationship. A shared account cannot establish individual identity.
 
 ### Reviewing shared SSH accounts
 
@@ -110,6 +112,7 @@ In **Hypotheses**, open **Evaluate incident coverage against AIT labels** for a 
 
 On **Incident reconstruction**, use **Review requests with corroborated DNS lookups** to see the paired event IDs and supporting file and line references for a run. This check requires an unfiltered run, two DNS recorders and a prior address for the web host. The evidence supports concurrent activity. It cannot establish which process initiated a lookup.
 
+- [RC23 session recall, Harrison review, independent DNS results and page speed](docs/validation-rc23.md)
 - [RC22 incident coverage, session recall, DNS review and Missing Evidence timings](docs/validation-rc22.md)
 - [RC21 incident reconstruction, missing session IDs and independent DNS validation](docs/validation-rc21.md)
 - [RC20 DNS formats, independent Windows sessions and incident evidence](docs/validation-rc20.md)
