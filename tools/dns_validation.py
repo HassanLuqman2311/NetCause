@@ -1,4 +1,4 @@
-"""Reproduce the registered RC23 DNS evaluation. No packet contents are exported."""
+"""Reproduce the registered RC24 DNS evaluation. No packet contents are exported."""
 import argparse
 from collections import Counter
 import hashlib
@@ -76,7 +76,7 @@ def independent_samples(folder, check=False, reserved=False):
                 path.write_bytes(data)
             digest = hashlib.sha256(data).hexdigest()
             del data
-            if not reserved and digest != entry["pcap_sha256"]:
+            if digest != entry["pcap_sha256"]:
                 raise ValueError("Changed capture inside DNS evaluation input")
             if digest in seen:
                 raise ValueError("Repeated capture in independent evaluation")
@@ -113,7 +113,7 @@ def compare(current, original, additional, *, repeat_holdout=False, shared_parse
                "candidate": (PcapParser, review)}
     results = {}
     if (independent or check or reserved) and repeat_holdout:
-        raise ValueError("RC23 normal replay and RC23 evaluation use separate inputs")
+        raise ValueError("Normal replay and independent evaluation use separate inputs")
     inputs = (independent_samples(current, check, reserved) if independent or check or reserved
               else samples(current, original, additional))
     for n, (group, positive, path, digest) in enumerate(inputs):

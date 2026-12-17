@@ -2,6 +2,7 @@
 from collections import Counter, defaultdict
 from datetime import datetime
 import json
+from operator import countOf, itemgetter
 
 from core.batch_gc import batch_indexes
 
@@ -13,7 +14,7 @@ def _sustained(run, paired):
     n = len(run)
     if n < 256 or run[-1][0]-run[0][0] < 120 or paired < .80*n:
         return False
-    names = Counter(q[2] for q in run)
+    names = Counter(map(itemgetter(2), run))
     if len(names) >= .95*n:
         # Allow a minority of missing responses only for a long series
         # with independently paired opaque answers.
@@ -24,7 +25,7 @@ def _sustained(run, paired):
         if (n >= 1000 and paired >= .95*n and len(names) == n
                 and sum(q[4] == 2 and q[5] for q in run) >= .50*n):
             return True
-        kind, count = Counter(q[6] for q in run).most_common(1)[0]
+        kind, count = Counter(map(itemgetter(6), run)).most_common(1)[0]
         if kind == "A":
             if sum(q[4] == 2 for q in run) < .9*n:
                 return False
@@ -53,19 +54,23 @@ def _rapid(run, paired):
         return False
     names, widths = set(), [0]*17
     previous = run[0][0]
-    interrupted = False
-    for t, _, name, _, reply, _, qtype, width in run:
+    pauses = []
+    for idx, (t, _, name, _, reply, _, qtype, width) in enumerate(run):
         if kind != qtype or t-previous > 30:
             return False
         if t-previous > 5:
-            interrupted = True
+            pauses.append(idx)
         previous = t
         names.add(name)
-        if reply and 8 <= width <= 16 and len(set(name.rsplit(".", 2)[0].replace(".", ""))) >= 5:
-            widths[width] += 1
+        if reply and 8 <= width <= 16:
+            prefix = name[:width]
+            if "." in prefix:
+                prefix = name.rsplit(".", 2)[0].replace(".", "")
+            if len(set(prefix)) >= 5:
+                widths[width] += 1
     if len(names) < .98*n or max(widths) < .90*n:
         return False
-    if not interrupted:
+    if not pauses:
         return True
     # A pause can separate unrelated bursts. Require additional evidence
     # for continuity on both sides, including a stable short label format.
@@ -80,9 +85,7 @@ def _rapid(run, paired):
         return False
     # Every substantial fragment must agree, even if a larger one dominates.
     start = 0
-    for end in range(1, n+1):
-        if end < n and run[end][0]-run[end-1][0] <= 5:
-            continue
+    for end in (*pauses, n):
         if end-start >= 16 and sum(q[7] == width and q[2].startswith(prefix) and bool(q[4])
                                    for q in run[start:end]) < .90*(end-start):
             return False
@@ -111,6 +114,22 @@ def _compact(rows):
         names.add(q[2])
     return (paired >= .875*n and len(names) >= (.95 if n < 1000 else .90)*n
             and varied >= .95*n and max(widths.values()) >= .95*n)
+
+
+def _blocks(rows, gap):
+    """Sorted rows in a dense span cannot contain a larger adjacent gap."""
+    start = i = 0
+    n = len(rows)
+    while i + 1 < n:
+        end = min(i + 128, n - 1)
+        if rows[end][0] - rows[i][0] <= gap:
+            i = end
+            continue
+        i += 1
+        if rows[i][0] - rows[i-1][0] > gap:
+            yield rows[start:i]
+            start = i
+    yield rows[start:] if start else rows
 
 
 @batch_indexes()
@@ -145,12 +164,17 @@ def review(records):
             continue
         questions += 1
         name = name.lower().rstrip(".")
-        ident, qtype, sp = data.get("dns_id"), data.get("qtype"), data.get("src_port")
+        try:
+            ident, qtype, sp = data["dns_id"], data["qtype"], data["src_port"]
+        except KeyError:
+            continue
         labels = name.rsplit(".", 2)
-        if (len(labels) != 3 or not all(labels) or not sp or data.get("dst_port") != 53 or ident is None
+        if (len(labels) != 3 or not labels[0] or not labels[1] or not labels[2] or not sp or data.get("dst_port") != 53 or ident is None
                 or not qtype or data.get("proto") != "UDP"):
             continue
-        prefix = labels[0].replace(".", "")
+        prefix = labels[0]
+        if "." in prefix:
+            prefix = prefix.replace(".", "")
         # Strictly sustained TXT activity may have shorter, highly varied names.
         width = len(prefix)
         varied = (width >= 32 or qtype == "TXT" and width >= 24) and len(set(prefix)) >= 10
@@ -164,37 +188,27 @@ def review(records):
             continue
         rows.sort()
         before = len(candidates)
-        first = 0
-        for end in range(1, len(rows)+1):
-            if end < len(rows) and rows[end][0]-rows[end-1][0] <= 60:
-                continue
-            run = rows[first:end]
-            first = end
+        for run in _blocks(rows, 60):
             n = len(run)
             if n < 64:
                 continue
-            paired = sum(q[4] != 0 for q in run)
+            paired = n - countOf(map(itemgetter(4), run), 0)
             if paired < 16:
                 continue
-            varied = (sum(q[3] for q in run) >= .6*n or
+            varied = (sum(map(itemgetter(3), run)) >= .6*n or
                       (n >= 1000 and run[-1][0]-run[0][0] >= 120
                        and sum(q[5] and bool(q[4]) for q in run) >= .95*n))
-            if (varied and len({q[2] for q in run}) >= .6*n) or _sustained(run, paired) or _rapid(run, paired):
+            if (varied and len(set(map(itemgetter(2), run))) >= .6*n) or _sustained(run, paired) or _rapid(run, paired):
                 candidates.append(dict(first=run[0][1], last=run[-1][1], queries=n, replies=paired,
                                        seconds=round(run[-1][0]-run[0][0], 3)))
         # Leave accepted RC21 series intact. Retry only one homogeneous
         # stream at a time, never joining gaps over two minutes.
         if (len(candidates) == before and len(rows) >= 256
                 and rows[0][6] not in ("A","AAAA","PTR","MX","CNAME")):
-            first = 0
-            for end in range(1, len(rows)+1):
-                if end < len(rows) and rows[end][0]-rows[end-1][0] <= 120:
-                    continue
-                block = rows[first:end]
-                first = end
+            for block in _blocks(rows, 120):
                 if _compact(block):
                     candidates.append(dict(first=block[0][1], last=block[-1][1], queries=len(block),
-                                           replies=sum(bool(q[4]) for q in block),
+                                           replies=len(block) - countOf(map(itemgetter(4), block), 0),
                                            seconds=round(block[-1][0]-block[0][0], 3)))
     return dict(questions=questions, paired=replies, candidates=sorted(candidates, key=lambda g: g["first"]))
 
