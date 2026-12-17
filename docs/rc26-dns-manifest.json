@@ -1,0 +1,106 @@
+[
+  {
+    "repository": "comnet24s-cse-snu-ac-kr/dataset",
+    "revision": "fd8efb1c699430e1cf101c39791c7e09d3083307",
+    "path": "pcaps/benign/cira-cic-dohbrw-2020.pcap",
+    "group": "control",
+    "size": 33563944,
+    "sha": "a24ea5270e45aab733031effc7030bf16529436b"
+  },
+  {
+    "repository": "comnet24s-cse-snu-ac-kr/dataset",
+    "revision": "fd8efb1c699430e1cf101c39791c7e09d3083307",
+    "path": "pcaps/dns2tcp/dns-tunneling.onetwogleb.github.com.pcap",
+    "group": "transfer",
+    "size": 16790416,
+    "sha": "8c036111784bb22a09035c6f815c1c18ec0829f5"
+  },
+  {
+    "repository": "comnet24s-cse-snu-ac-kr/dataset",
+    "revision": "fd8efb1c699430e1cf101c39791c7e09d3083307",
+    "path": "pcaps/dns2tcp/learn.netrack.github.com.pcap",
+    "group": "transfer",
+    "size": 2000264,
+    "sha": "aaacb6d871e9a7ae870f23963afce1a2ccc69eed"
+  },
+  {
+    "repository": "comnet24s-cse-snu-ac-kr/dataset",
+    "revision": "fd8efb1c699430e1cf101c39791c7e09d3083307",
+    "path": "pcaps/dnscapy/learn.netrack.github.com.pcap",
+    "group": "transfer",
+    "size": 4423665,
+    "sha": "b7650f4ca365e8a7b42d30ef79b3b7f0ee3a9546"
+  },
+  {
+    "repository": "comnet24s-cse-snu-ac-kr/dataset",
+    "revision": "fd8efb1c699430e1cf101c39791c7e09d3083307",
+    "path": "pcaps/iodine/examples.elastic.github.com.pcap",
+    "group": "transfer",
+    "size": 77524,
+    "sha": "f43152b995d0eb9127d5a8fcaf13e5c26595ce69"
+  },
+  {
+    "repository": "comnet24s-cse-snu-ac-kr/dataset",
+    "revision": "fd8efb1c699430e1cf101c39791c7e09d3083307",
+    "path": "pcaps/iodine/learn.netrack.github.com.pcap",
+    "group": "transfer",
+    "size": 4328861,
+    "sha": "d984a5cea1cc35a31ed10c852cfd6722612dbd2f"
+  },
+  {
+    "repository": "comnet24s-cse-snu-ac-kr/dataset",
+    "revision": "fd8efb1c699430e1cf101c39791c7e09d3083307",
+    "path": "pcaps/tuns/learn.netrack.github.com.pcap",
+    "group": "transfer",
+    "size": 25813448,
+    "sha": "59e8aa11dd191e2a2fa6fc40bc0438bb308333b6"
+  },
+  {
+    "repository": "berkeekicii/dns-tunneling-detection",
+    "revision": "d31cbe7f810f31fe4557b822592552121c9de594",
+    "path": "data/bad-dnscat2-1h.pcap",
+    "group": "transfer",
+    "size": 2462756,
+    "sha": "7ab44e3a5582ef6ea1e2aaa1ff1ac89fbc406461"
+  },
+  {
+    "repository": "berkeekicii/dns-tunneling-detection",
+    "revision": "d31cbe7f810f31fe4557b822592552121c9de594",
+    "path": "data/dns-lab-10q.pcapng",
+    "group": "mixed",
+    "size": 120372,
+    "sha": "cee30ecce6e4140fe04d5eb1202e502f7b6f0f2c"
+  },
+  {
+    "repository": "berkeekicii/dns-tunneling-detection",
+    "revision": "d31cbe7f810f31fe4557b822592552121c9de594",
+    "path": "data/good-normal.pcapng",
+    "group": "control",
+    "size": 156,
+    "sha": "62cc30fc27ee9205d65765dcdab085321826e115"
+  },
+  {
+    "repository": "berkeekicii/dns-tunneling-detection",
+    "revision": "d31cbe7f810f31fe4557b822592552121c9de594",
+    "path": "data/good-normalp-20250827-094957.pcapng",
+    "group": "control",
+    "size": 101016,
+    "sha": "7233b105cff878cde1c746a0287df38c93a57b96"
+  },
+  {
+    "repository": "berkeekicii/dns-tunneling-detection",
+    "revision": "d31cbe7f810f31fe4557b822592552121c9de594",
+    "path": "data/good-normalp-20250827-113016.pcapng",
+    "group": "control",
+    "size": 246344,
+    "sha": "0c030443e6b4ca15f9200a813083d9e5fb94bd3c"
+  },
+  {
+    "repository": "berkeekicii/dns-tunneling-detection",
+    "revision": "d31cbe7f810f31fe4557b822592552121c9de594",
+    "path": "data/good-spotify.pcapng",
+    "group": "control",
+    "size": 17948,
+    "sha": "a6c463e51feed99f3133d068b16c7bb7f818f24e"
+  }
+]
