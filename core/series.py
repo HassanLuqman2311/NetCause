@@ -71,3 +71,14 @@ def _expand(c, inv, proof, boundaries):
             WHERE investigation_id=? AND id IN (?,?)""", (inv, proof["service"], proof["stop"])):
         result.append((datetime.fromisoformat(stamp).timestamp(), eid, stamp, kind.replace("_", " "), line))
     return sorted(result)
+
+
+def reconstruction_groups(c, inv, run):
+    from core.web_activity import membership
+    from core.command_sessions import stages
+
+    groups = sequences(c, inv, run)
+    groups.extend(membership(c, inv, run))
+    for switch, command in stages(c, inv, run):
+        groups.extend((set(switch), set(command)))
+    return groups

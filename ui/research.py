@@ -20,11 +20,8 @@ def register(app):
         rid = request.args.get("run", type=int) or (runs[0]["id"] if runs else None)
         report = error = None
         try:
-            from core.series import sequences
-            series = sequences(c, inv, rid) if request.args.get("series") == "1" else None
-            if series is not None:
-                from core.web_activity import membership
-                series.extend(membership(c, inv, rid))
+            from core.series import reconstruction_groups
+            series = reconstruction_groups(c, inv, rid) if request.args.get("series") == "1" else None
             report = incident_report(c, inv, rid, series=series)
         except ValueError as exc:
             error = str(exc)

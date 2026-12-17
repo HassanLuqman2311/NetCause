@@ -99,3 +99,61 @@ def command_sessions(ctx, a, b, window):
     proof = proof + [opened["id"], trail[-1]["id"], prev["id"]]
     yield trail[-3], prev, proof
     yield prev, audit, proof
+
+
+def stages(c, inv, run):
+    """Replay saved command evidence, keeping the account switch and command separate."""
+    import json
+    from core.correlation import evidence_stamp
+    from core.dns_context import DNSContext
+
+    row = c.execute("""SELECT p.options,p.evidence_stamp FROM run_provenance p JOIN correlation_runs r
+        ON p.run_id=r.id WHERE r.investigation_id=? AND r.id=?""", (inv, run)).fetchone()
+    if not row:
+        raise ValueError("Unknown run")
+    options = json.loads(row[0])
+    if not options.get("command_replay"):
+        return []
+    if evidence_stamp(c, inv) != row[1]:
+        raise ValueError("Command evidence changed. Run correlation again.")
+
+    ctx = DNSContext(c, inv, None, None, None)
+    pairs = {}
+    for a, b, raw in c.execute("""SELECT event_a_id,event_b_id,json_extract(matched_json,'$.command_session')
+        FROM relationships WHERE investigation_id=? AND run_id=? AND matched_json LIKE '%command_session%'""",
+        (inv, run)):
+        if isinstance(raw, str):
+            pairs.setdefault(raw, set()).add(frozenset((a, b)))
+
+    results = []
+    for raw, saved in pairs.items():
+        if not re.fullmatch(r"[1-9]\d*(?:, [1-9]\d*){8}", raw):
+            continue
+        ids = list(map(int, raw.split(", ")))
+        anchors = []
+        for eid, source, kind in zip(ids[:2], ("auth","audit"), ("sudo_command","audit_user_cmd")):
+            record = c.execute("""SELECT timestamp,username FROM events WHERE investigation_id=?
+                AND id=? AND source_type=? AND event_type=?""", (inv, eid, source, kind)).fetchone()
+            if record:
+                anchors.append(dict(id=eid, source_type=source, username=record[1],
+                                    ts=datetime.fromisoformat(record[0]).timestamp()))
+        if len(anchors) != 2:
+            continue
+        auth, audit = anchors
+        expected = {frozenset((a["id"], b["id"])) for a, b, proof in command_sessions(ctx, auth, audit, 300)
+                    if proof == ids}
+        if len(expected) != 2 or expected != saved:
+            continue
+        trail = _neighbors(ctx, audit, 4, 4)
+        if not all(i in trail for i in range(-4, 5)):
+            continue
+        cmd = _SUDO.search(_neighbors(ctx, auth, 0, 0)[0]["raw"])
+        pid = _PID.search(trail[0]["raw"])[1]
+        if (trail[4]["ts"] < trail[3]["ts"]
+                or not _audit_chain([trail[4]], ["audit_cred_disp"], pid, cmd[4], "/usr/bin/sudo",
+                                    cmd[2], auth["ts"])):
+            continue
+        switch = [ids[6]] + [trail[i]["id"] for i in range(-4, 0)]
+        command = [ids[8], ids[0], ids[2], ids[3]] + [trail[i]["id"] for i in range(5)]
+        results.append((switch, command))
+    return results

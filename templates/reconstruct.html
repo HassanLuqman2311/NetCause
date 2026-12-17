@@ -63,7 +63,8 @@ and <a href="{{ url_for('event_detail', inv=inv, run=trace.run.id, event_id=item
 {% if comparison %}<p class="note">{{ 'Evidence stamps match.' if trace.run.stamp and trace.run.stamp==comparison.stamp else 'Same evidence cannot be established. Review scope and file changes.' }}</p>{% endif %}
 {% for r in [trace.run,comparison] if r %}<details><summary>Run {{ r.id }} settings</summary><pre>{{ r.options|default('Historical settings unavailable')|tojson(indent=2) }}</pre></details>{% endfor %}
 {% if notes %}<div class="card"><h2>Direct link check</h2>{% for n in notes %}<p>{{ n }}</p>{% endfor %}</div>{% endif %}
-<p><a href="{{ url_for('web_activity',inv=inv,run=trace.run.id) }}">Review indexed web activity</a></p>
+<p><a href="{{ url_for('web_activity',inv=inv,run=trace.run.id) }}">Review indexed web activity</a> ·
+<a href="{{ url_for('command_activity',inv=inv,run=trace.run.id) }}">Review command stages</a></p>
 <h2>Candidate sequence</h2>
 {% if trace.events %}
 <p><a href="{{ url_for('incident_timeline', inv=inv, run=trace.run.id, seed=trace.events[0].id, threshold=request.args.get('threshold',0)) }}">Review all connected branches from event #{{ trace.events[0].id }}</a></p>

@@ -1390,8 +1390,11 @@ def run_correlation(conn, investigation_id, window_seconds=300, start=None, end=
     options = dict(version=VERSION, window_seconds=window_seconds, start=start, end=end, sources=sources,
                    ips=ips, per_type_cap=per_type_cap, fan_in_cap=fan_in_cap, max_relationships=max_relationships,
                    common_min_events=common_min_events, **rules)
+    if use_index or use_web:
+        options["command_replay"] = True
     if web:
         options["web_activity_sha256"] = web[0]
+        options["episode_replay"] = True
     if transfer:
         options["inventory_sha256"] = transfer[0]
     reuse = reuse and bool(conn.execute("PRAGMA database_list").fetchone()[2])
@@ -1400,7 +1403,7 @@ def run_correlation(conn, investigation_id, window_seconds=300, start=None, end=
             signature TEXT PRIMARY KEY, run_id INTEGER NOT NULL REFERENCES correlation_runs(id) ON DELETE CASCADE,
             result TEXT NOT NULL)""")
         # Bump the version whenever a rule, score or explanation changes.
-        config = [20, transfer, web, rules, investigation_id, stamp, window_seconds, start, end, sorted(set(sources or [])),
+        config = [21, transfer, web, rules, investigation_id, stamp, window_seconds, start, end, sorted(set(sources or [])),
                   per_type_cap, max_relationships, sorted(set(ips or [])), fan_in_cap, common_min_events]
         signature = hashlib.sha256(json.dumps(config, sort_keys=True).encode()).hexdigest()
         if not fresh:

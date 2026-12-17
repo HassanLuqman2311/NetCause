@@ -18,7 +18,7 @@ from core.transfers import owners
 _DOMAIN = re.compile(r"(?<![\w.-])[a-z0-9-]{5,}(?:\.[a-z0-9-]+)+(?![\w.-])", re.I)
 
 
-def _witness(c, inv, files, ip, stamp, matches, seconds):
+def _witness(c, inv, files, ip, stamp, matches, seconds, *, sequential=False):
     """Unique A/AAAA exchange, including both forwards and address evidence."""
     since = (datetime.fromisoformat(stamp)-timedelta(seconds=seconds)).isoformat(timespec="milliseconds")
     rows = c.execute("""SELECT evidence_file_id,id,timestamp,source_line,extra_json,raw_evidence
@@ -54,7 +54,7 @@ def _witness(c, inv, files, ip, stamp, matches, seconds):
             return
         if kind == "forwarded" and dst:
             forwards.append((n, dst))
-        elif kind == "reply" and n > last:
+        elif kind == "reply" and (n > last or sequential and n > line):
             if dst:
                 answers.append(n)
             elif info.get("value") not in ("NODATA-IPv4", "NODATA-IPv6"):
@@ -62,7 +62,8 @@ def _witness(c, inv, files, ip, stamp, matches, seconds):
         else:
             return
     if (len(forwards) != 2 or forwards[0][1] != forwards[1][1] or not answers
-            or not forwards[0][0] < last < forwards[1][0] < answers[0]):
+            or not forwards[0][0] < last < forwards[1][0] or support[-1][1] != "reply"
+            or not (forwards[1][0] < answers[0] or sequential and forwards[0][0] < answers[0] < last)):
         return
     return dict(query=query, companion=hits[1][4], recorder=fid,
                 forwards=[n for n, _ in forwards], answers=answers)
@@ -261,7 +262,8 @@ def saved(c, inv, run):
             ON r.id=p.run_id WHERE r.investigation_id=? AND r.id=?""", (inv, run)).fetchone()
     if not row:
         raise ValueError("Unknown run")
-    digest = json.loads(row[0]).get("web_activity_sha256")
+    options = json.loads(row[0])
+    digest = options.get("web_activity_sha256")
     if not digest:
         return []
     current = c.execute("""SELECT origin,items,spans FROM web_activity
@@ -271,6 +273,7 @@ def saved(c, inv, run):
         raise ValueError("Web evidence changed. Refresh the index and run correlation again.")
     spans = json.loads(current[2])
     groups = []
+    indexed = {int(anchor) for anchor in spans}
     for item in json.loads(current[1]):
         ranges = spans[str(item["request"])]
         if "query" in item:
@@ -279,6 +282,13 @@ def saved(c, inv, run):
                 (inv, run, item["request"], item["query"], item["query"], item["request"])).fetchone())
             if item["linked"] and item["kind"] == "service":
                 item["related_queries"] = repeated_queries(c, inv, item)
+        if options.get("episode_replay"):
+            from core.web_replay import extend
+            candidate = item.copy()
+            expanded = extend(c, inv, run, candidate, ranges, _witness, _ranges)
+            if expanded is ranges or not any(lo <= other <= hi for lo, hi in expanded
+                                              for other in indexed - {item["request"]}):
+                item, ranges = candidate, expanded
         groups.append((item, ranges))
     return groups
 

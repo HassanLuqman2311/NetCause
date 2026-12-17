@@ -8,7 +8,7 @@ from database import db
 
 @pytest.mark.parametrize("bad,expected", [
     ("", 4), ("pid", 0), ("tty", 0), ("account", 0), ("late", 0), ("disabled", 0),
-    ("prior", 2), ("short", 2), ("clipped", 2), ("end", 0), ("switch", 2),
+    ("prior", 2), ("short", 2), ("clipped", 2), ("end", 0), ("switch", 2), ("disposal", 4),
 ])
 def test_session_edges(build_db, bad, expected):
     base = datetime(2026, 1, 1, tzinfo=timezone.utc)
@@ -39,6 +39,9 @@ def test_session_edges(build_db, bad, expected):
         tty = 2 if bad == "tty" else 1
         event(11 if bad == "late" else 10.2, "audit", kind, "root", f"pid={pid} terminal=/dev/pts/{tty} res=success",
               process="/usr/bin/sudo", acct="bob" if bad == "account" else "root", res="success")
+    event(10.3, "audit", "audit_cred_disp", "root",
+          f"pid={43 if bad == 'disposal' else 42} terminal=/dev/pts/1 res=success",
+          process="/usr/bin/sudo", acct="root", res="success")
     c, inv = build_db(rows)
     file = db.register_file(c, inv, "audit.log", "other", 1, "audit")
     c.execute("UPDATE events SET evidence_file_id=? WHERE source_type='audit'", (file,))
@@ -53,3 +56,6 @@ def test_session_edges(build_db, bad, expected):
     assert sum("command_context" in x["matched"] for x in pairs) == 1
     assert sum("command_session" in x["matched"] for x in pairs) == expected
     assert all("secret" not in x["reason"] for x in pairs)
+    from core.command_sessions import stages
+    groups = stages(c, inv, result["run_id"])
+    assert groups == ([] if bad else [([1,6,7,8,9], [2,3,4,5,10,11,12,13,14])])

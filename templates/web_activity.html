@@ -7,13 +7,15 @@
 <div class="card">
 <h2>{{ '{:,}'.format(item.count) }} request{{ 's' if item.count != 1 }}</h2>
 <p>File #{{ item.file }} · {{ item.start }} to {{ item.end }} UTC</p>
+{% if item.recovered %}<p>Included {{ item.recovered }} consecutive requests after a one-second clock reversal. Original timestamps are preserved.</p>{% endif %}
+{% if item.anchor_time %}<p>Requests share one path and parameter. The recorded DNS association is at {{ item.anchor_time }} UTC.</p>{% endif %}
 {% if item.linked %}
-<p>{% if item.kind=='service' %}Service checks and reciprocal DNS lookups{% elif item.kind=='agent' %}Client lookup and site resolution{% else %}Server lookup matching a request parameter{% endif %} ·
+<p>{% if item.kind=='service' %}Service checks and reciprocal DNS lookups{% elif item.kind=='agent' %}Client lookup and site resolution{% elif item.kind=='product' %}Client lookup matching the user agent product{% elif item.kind=='site' %}Client resolution of this site{% else %}Server lookup matching a request parameter{% endif %} ·
 <a href="{{ url_for('reconstruct', inv=inv, run=run, seed=item.request, second=item.query) }}">Inspect link to DNS event #{{ item.query }}</a></p>
 {% else %}<p>Web records only. No additional cross-source link claimed.</p>{% endif %}
 {% if item.related_queries %}
 <details><summary>{{ item.related_queries|length }} additional DNS queries in verified exchanges</summary>
-<p>Each included second has matching counts of reverse questions, name lookups and replies. Simultaneous replies cannot be assigned to individual questions.</p>
+{% if item.kind=='parameter' %}<p>The same resolver recorded a paired subdomain lookup in the same second.</p>{% else %}<p>Each included second has matching counts of reverse questions, name lookups and replies. Simultaneous replies cannot be assigned to individual questions.</p>{% endif %}
 {% for eid in item.related_queries %}<a href="{{ url_for('event_detail', inv=inv, run=run, event_id=eid) }}">#{{ eid }}</a> {% endfor %}
 </details>
 {% endif %}

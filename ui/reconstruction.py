@@ -16,6 +16,18 @@ def register(app):
         return render_template("sessions.html", items=items[(page-1)*100:page*100],
                                page=page, total=len(items), truncated=truncated)
 
+    @app.get("/command-activity")
+    def command_activity():
+        from core.command_sessions import stages
+        if g.inv_id is None:
+            return redirect(url_for("import_page"))
+        run = request.args.get("run", type=int)
+        try:
+            groups = stages(g.conn, g.inv_id, run)
+        except ValueError:
+            abort(404)
+        return render_template("command_activity.html", run=run, groups=groups)
+
     @app.get("/web-activity")
     def web_activity():
         from core.web_activity import saved, page
