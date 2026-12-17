@@ -6,6 +6,8 @@ import json
 from statistics import median
 from time import perf_counter
 import subprocess
+import tarfile
+import tempfile
 from pathlib import Path
 
 from core.packet_series import review
@@ -41,6 +43,37 @@ def samples(current, original, additional):
                 yield entry["group"], entry["positive"], path, digest
 
 
+def independent_samples(folder, check=False):
+    """Read only the selected capture. Never unpack archived paths or scripts."""
+    seen = {sha for group in json.loads((DOCS/"rc22-results.json").read_bytes())["dns"].values()
+            for sha in group["files"]}
+    manifest = "rc23-dns-check.json" if check else "rc23-dns-manifest.json"
+    for entry in json.loads((DOCS/manifest).read_bytes()):
+        archive = entry["path"].endswith(".tar.gz")
+        path = folder/(entry["sha"] + (".tar.gz" if archive else ".pcap"))
+        data = path.read_bytes()
+        if (len(data) != entry["size"] or
+                hashlib.sha1(b"blob %d\0" % len(data)+data).hexdigest() != entry["sha"]):
+            raise ValueError("Unexpected DNS evaluation input")
+        with tempfile.TemporaryDirectory() as tmp:
+            if archive:
+                with tarfile.open(path, "r:gz") as src:
+                    captures = [m for m in src if m.name.endswith(".pcap")]
+                    if (len(captures) != 1 or not captures[0].isfile()
+                            or not 0 < captures[0].size <= 128*1024*1024):
+                        raise ValueError("Expected exactly one bounded regular capture")
+                    with src.extractfile(captures[0]) as packet_file:
+                        data = packet_file.read()
+                path = Path(tmp)/"capture.pcap"
+                path.write_bytes(data)
+            digest = hashlib.sha256(data).hexdigest()
+            del data
+            if digest in seen:
+                raise ValueError("Repeated capture in independent evaluation")
+            seen.add(digest)
+            yield entry["group"], entry["positive"], path, digest
+
+
 def shared_review(path, engines, reverse, digest):
     """Measure both reviewers four times on identical parsed input."""
     captured = []
@@ -63,13 +96,16 @@ def shared_review(path, engines, reverse, digest):
                        paired=row["paired"], candidates=len(row["candidates"])) for name,row in outputs.items()}
 
 
-def compare(current, original, additional, *, repeat_holdout=False, shared_parser=False):
+def compare(current, original, additional, *, repeat_holdout=False, shared_parser=False, independent=False, check=False):
     if shared_parser:
         subprocess.run(["git","diff","--quiet",RC22,"--","parsers/pcap_parser.py"],cwd=DOCS.parent,check=True)
     engines = {"rc22": (frozen("pcap_parser", folder="parsers").PcapParser, frozen("packet_series").review),
                "candidate": (PcapParser, review)}
     results = {}
-    for n, (group, positive, path, digest) in enumerate(samples(current, original, additional)):
+    if (independent or check) and repeat_holdout:
+        raise ValueError("RC22 normal replay and RC23 evaluation use separate inputs")
+    inputs = independent_samples(current, check) if independent or check else samples(current, original, additional)
+    for n, (group, positive, path, digest) in enumerate(inputs):
         if repeat_holdout and group != "fresh":
             continue
         sample = dict(positive=positive)
@@ -106,6 +142,9 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     for key in ("current", "original", "additional"):
         parser.add_argument(key, type=Path)
+    split = parser.add_mutually_exclusive_group()
+    split.add_argument("--check", action="store_true", help="Evaluate the second RC23 manifest in current only")
+    split.add_argument("--independent", action="store_true", help="Evaluate the RC23 manifest in current only")
     parser.add_argument("--repeat-holdout", action="store_true", help="Reverse engine order on the fresh normal controls")
     parser.add_argument("--shared-parser", action="store_true", help="Parse once when the parser matches RC22")
     options = parser.parse_args()
