@@ -133,6 +133,42 @@ def _compact(rows):
             and varied >= .95*n and max(widths.values()) >= .95*n)
 
 
+def _iodine(rows):
+    """Recognize paired NULL negotiation and subsequent polls without decoding data."""
+    steps = (("v", 11), ("l", 32), ("y", 6), ("z", 56), ("s", 6), ("o", 6))
+
+    def matches(row, initial, width):
+        return (row[6] == "10" and row[4] and row[7] == width
+                and row[2].startswith(initial) and row[2].find(".") == width)
+
+    for start in range(len(rows) - 22):
+        first = rows[start]
+        if first[7] != 11 or not matches(first, "v", 11):
+            continue
+        if not all(matches(rows[start+i], ch, width) for i, (ch, width) in enumerate(steps)):
+            continue
+        pos = start + len(steps)
+        if matches(rows[pos], "o", 6):
+            pos += 1
+        if not matches(rows[pos], "n", 9) or rows[pos][0] - first[0] > 15:
+            continue
+        # Count only an uninterrupted, independently paired poll sequence.
+        # Exclude pre-existing traffic, later sessions and duplicate retries.
+        names = set()
+        end = pos
+        while end + 1 < len(rows):
+            row = rows[end+1]
+            if (row[0] - rows[end][0] > 5 or not matches(row, "p", 8)
+                    or row[2] in names or row[1] <= rows[end][1]):
+                break
+            names.add(row[2])
+            end += 1
+        if len(names) >= 16 and all(rows[i][1] < rows[i+1][1] for i in range(start, pos)):
+            size = end - start + 1
+            return dict(first=first[1], last=rows[end][1], queries=size, replies=size,
+                        seconds=round(rows[end][0] - first[0], 3), pattern="iodine")
+
+
 def _blocks(rows, gap):
     """Sorted rows in a dense span cannot contain a larger adjacent gap."""
     start = i = 0
@@ -213,7 +249,7 @@ def review(records):
 
     candidates = []
     for rows in groups.values():
-        if len(rows) < 64:
+        if len(rows) < 23:
             continue
         rows.sort()
         before = len(candidates)
@@ -239,6 +275,10 @@ def review(records):
                     candidates.append(dict(first=block[0][1], last=block[-1][1], queries=len(block),
                                            replies=len(block) - countOf(map(itemgetter(4), block), 0),
                                            seconds=round(block[-1][0]-block[0][0], 3)))
+        if len(candidates) == before and countOf(map(itemgetter(6), rows), "10") >= 23:
+            match = _iodine(rows)
+            if match:
+                candidates.append(match)
     return dict(questions=questions, paired=replies, candidates=sorted(candidates, key=lambda g: g["first"]))
 
 

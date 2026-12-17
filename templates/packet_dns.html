@@ -11,12 +11,12 @@
 {% else %}<p>Import a packet capture to review DNS traffic.</p>{% endif %}
 {% if result %}
 <p>{{ result.questions }} parsed questions · {{ result.paired }} eligible questions with matching responses · {{ result.candidates|length }} candidate sequences</p>
-{% if result.questions < 64 %}<p class="note">Insufficient DNS evidence. This recording has fewer than 64 readable questions in the review window. A transfer cannot be ruled out.</p>{% endif %}
+{% if result.questions < 64 and not result.candidates %}<p class="note">Insufficient DNS evidence. This recording has fewer than 64 readable questions in the review window. A transfer cannot be ruled out.</p>{% endif %}
 {% if result.candidates %}
-<table><thead><tr><th>First query</th><th>Last query</th><th>Duration</th><th>Queries</th><th>Matched replies</th></tr></thead>
+<table><thead><tr><th>First query</th><th>Last query</th><th>Duration</th><th>Queries</th><th>Matched replies</th><th>Pattern</th></tr></thead>
 <tbody>{% for row in result.candidates %}<tr>
 {% for eid in (row.first,row.last) %}<td><a href="{{ url_for('event_detail', inv=inv, event_id=eid) }}">Event #{{ eid }}</a></td>{% endfor %}
-<td>{{ row.seconds }}s</td><td>{{ row.queries }}</td><td>{{ row.replies }}</td></tr>{% endfor %}</tbody></table>
+<td>{{ row.seconds }}s</td><td>{{ row.queries }}</td><td>{{ row.replies }}</td><td>{% if row.pattern == 'iodine' %}Iodine-like DNS negotiation and polling{% else %}Repeated DNS activity{% endif %}</td></tr>{% endfor %}</tbody></table>
 {% else %}<p>No qualifying sequences were found. Encrypted DNS, unsupported packet formats and incomplete recordings can hide activity.</p>{% endif %}
 {% endif %}
 {% endblock %}
