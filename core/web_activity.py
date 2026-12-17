@@ -285,11 +285,16 @@ def saved(c, inv, run):
         if options.get("episode_replay"):
             from core.web_replay import extend
             candidate = item.copy()
-            expanded = extend(c, inv, run, candidate, ranges, _witness, _ranges)
+            expanded = extend(c, inv, run, candidate, ranges, _witness, _ranges, expanded=options.get('extended_activity', False))
             if expanded is ranges or not any(lo <= other <= hi for lo, hi in expanded
                                               for other in indexed - {item["request"]}):
                 item, ranges = candidate, expanded
         groups.append((item, ranges))
+    if options.get("extended_activity"):
+        from core.scan_replay import sweeps
+        additions = {x["request"]: (x, spans) for x, spans in sweeps(c, inv, run, groups, _ranges)}
+        groups = [additions.pop(item["request"], (item, spans)) for item, spans in groups]
+        groups.extend(additions.values())
     return groups
 
 

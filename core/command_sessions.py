@@ -125,6 +125,15 @@ def stages(c, inv, run):
         for a, b, raw in rows:
             if isinstance(raw, str):
                 pairs.setdefault(raw, set()).add(frozenset((a, b)))
+    if options.get("extended_activity"):
+        for endpoint in ("event_a_id", "event_b_id"):
+            rows = c.execute(f"""SELECT r.event_a_id,r.event_b_id,json_extract(r.matched_json,'$.command_session')
+                FROM events e CROSS JOIN relationships r ON r.{endpoint}=e.id
+                WHERE e.investigation_id=? AND e.source_type='audit' AND e.event_type='audit_user_cmd'
+                AND r.investigation_id=? AND r.run_id=?""", (inv, inv, run))
+            for a, b, raw in rows:
+                if isinstance(raw, str) and raw.count(", ") == 5:
+                    pairs.setdefault(raw, set()).add(frozenset((a,b)))
     if not pairs:
         return []
     if evidence_stamp(c, inv) != row[1]:
@@ -162,4 +171,7 @@ def stages(c, inv, run):
         switch = [ids[6]] + [trail[i]["id"] for i in range(-4, 0)]
         command = [ids[8], ids[0], ids[2], ids[3]] + [trail[i]["id"] for i in range(5)]
         results.append((switch, command))
+    if options.get("extended_activity"):
+        from core.command_replay import extended
+        results.extend(extended(ctx, pairs))
     return results

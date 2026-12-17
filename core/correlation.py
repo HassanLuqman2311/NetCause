@@ -1398,6 +1398,7 @@ def run_correlation(conn, investigation_id, window_seconds=300, start=None, end=
                    common_min_events=common_min_events, **rules)
     if use_index or use_web:
         options["command_replay"] = True
+        options["extended_activity"] = True
     if web:
         options["web_activity_sha256"] = web[0]
         options["episode_replay"] = True

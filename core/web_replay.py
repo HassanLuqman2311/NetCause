@@ -1,5 +1,5 @@
 """On-demand web reconstruction from existing cross-source associations."""
-from datetime import datetime
+from datetime import datetime, timedelta
 from orjson import loads
 import re
 from urllib.parse import parse_qsl, urlsplit
@@ -9,7 +9,7 @@ from core.resolution import _PID
 from core.support import inventory
 
 
-def _requests(c, inv, item, ip, anchor, line):
+def _requests(c, inv, item, ip, anchor, line, radius=256):
     """One path and parameter on an isolated client stream. Never execute values."""
     def identity(data):
         try:
@@ -30,7 +30,7 @@ def _requests(c, inv, item, ip, anchor, line):
     matches, values = [], set()
     for eid, at, peer, raw in c.execute("""SELECT id,timestamp,source_ip,extra_json FROM events
         WHERE investigation_id=? AND evidence_file_id=? AND source_line BETWEEN ? AND ?
-        AND event_type='http_request' ORDER BY source_line""", (inv, item["file"], line-256, line+256)):
+        AND event_type='http_request' ORDER BY source_line""", (inv, item["file"], line-radius, line+radius)):
         t = datetime.fromisoformat(at)
         if abs((t-when).total_seconds()) > 120:
             continue
@@ -49,7 +49,7 @@ def _requests(c, inv, item, ip, anchor, line):
         return matches
 
 
-def _additional_exchange(c, inv, item, witness):
+def _additional_exchange(c, inv, item, witness, slack=0):
     row = c.execute("""SELECT source_ip,extra_json,raw_evidence,source_line FROM events
         WHERE investigation_id=? AND id=? AND evidence_file_id=? AND event_type='dns_query'""",
         (inv, item["query"], item["recorder"])).fetchone()
@@ -59,8 +59,9 @@ def _additional_exchange(c, inv, item, witness):
     domain, pid = loads(raw).get("domain"), _PID.search(original)
     if not domain or not pid or domain.count(".") < 1:
         return
-    proof = witness(c, inv, {item["recorder"]}, ip, item["start"],
-                    lambda name: name.endswith("."+domain) and name.count(".")==domain.count(".")+1, 0)
+    end = (datetime.fromisoformat(item["start"])+timedelta(seconds=slack)).isoformat(timespec="milliseconds")
+    proof = witness(c, inv, {item["recorder"]}, ip, end,
+                    lambda name: name.endswith("."+domain) and name.count(".")==domain.count(".")+1, slack)
     if not proof:
         return
     for eid in (proof["query"], proof["companion"]):
@@ -97,7 +98,7 @@ def _tail(c, inv, item, client, anchor):
         return additions, end.isoformat(timespec="milliseconds"), errors
 
 
-def extend(c, inv, run, item, spans, witness, ranges):
+def extend(c, inv, run, item, spans, witness, ranges, *, expanded=False):
     if item["kind"] not in ("parameter","web"):
         return spans
     row = c.execute("""SELECT e.source_ip,e.source_line,e.extra_json,f.filename FROM events e
@@ -109,13 +110,13 @@ def extend(c, inv, run, item, spans, witness, ranges):
     anchor = loads(raw)
     if item["kind"] == "parameter":
         if item.get("linked"):
-            block = _requests(c, inv, item, ip, anchor, line)
+            block = _requests(c, inv, item, ip, anchor, line, 512 if expanded else 256)
             if block:
                 item.update(count=len(block), start=block[0][1].isoformat(timespec="milliseconds"),
                             end=block[-1][1].isoformat(timespec="milliseconds"), last=block[-1][0],
                             anchor_time=item["start"])
                 # A second paired exchange is context only for a verified parent name.
-                proof = _additional_exchange(c, inv, dict(item, start=item["anchor_time"]), witness)
+                proof = _additional_exchange(c, inv, dict(item, start=item["anchor_time"]), witness, int(expanded))
                 if proof:
                     item["related_queries"] = proof
                 return ranges([eid for eid, _ in block])
