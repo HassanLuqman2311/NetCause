@@ -54,27 +54,19 @@ def sessions(c, inv, limit=20000):
                     if key in early and early[key]["events"][0]["time"] == stamp:
                         ties.append((scope, new, early[key], False))
             if stream is not None:
-                # Every boundary must belong to a separate same-tick pair in
-                # recorder order. One extra start, end or change of scope vetoes all.
-                if (not stream and node and domain and user and mode == "3" and fid
-                        and node not in ("-", "localhost") and domain != "-" and user != "-"):
-                    stream = (fid, domain, [])
-                if not stream or stream[:2] != (fid, domain) or mode != "3":
+                # Keep each account in one recorder/domain. Reject the whole
+                # stream on incomplete scopes or any known logoff identifier.
+                if (mode != "3" or not user or not node or not domain or not fid
+                        or node in ("-", "localhost") or domain == "-" or user == "-"
+                        or (stream and (stream[0] != fid or stream[1] != domain))
+                        or (kind == "logout" and ident)
+                        or (kind != "logout" and (kind != "login_success" or not ident or
+                            ident in ("-", "0x0", "0x3e7", "0x3e5", "0x3e4")))):
                     streams[account] = None
+                elif not stream:
+                    streams[account] = (fid, domain, [new]) if ident else None
                 else:
-                    boundaries = stream[2]
-                    if len(boundaries) % 2:
-                        valid = (not ident and kind == "logout"
-                                 and boundaries[-1]["events"][0]["time"] == stamp)
-                    else:
-                        valid = (kind == "login_success" and ident and
-                                 ident not in ("-", "0x0", "0x3e7", "0x3e5", "0x3e4") and
-                                 (not boundaries or boundaries[-1]["events"][0]["time"] < stamp))
-                    if valid:
-                        boundaries.append(new)
-                        streams[account] = stream
-                    else:
-                        streams[account] = None
+                    stream[2].append(new)
         if not user or not ident:
             new["state"] = "insufficient identifiers"
             items.append(new)
@@ -116,10 +108,28 @@ def sessions(c, inv, limit=20000):
             if not stream or len(stream[2]) % 2:
                 continue
             boundaries = stream[2]
-            if any(seen[host, start["identifier"]] != 1 for start in boundaries[::2]):
-                continue
-            for i in range(0, len(boundaries), 2):
-                ties.append(((host, boundaries[i]["identifier"]), boundaries[i], boundaries[i+1], True))
+            # A multi-session tick can balance without an identifiable
+            # pairing. Never assign its ends. Only isolated ticks are eligible.
+            candidates = []
+            begin = balance = 0
+            for index, item in enumerate(boundaries):
+                ident = item["identifier"]
+                if ident and seen[host, ident] != 1:
+                    break
+                balance += 1 if ident else -1
+                if balance < 0:
+                    break
+                if (index+1 < len(boundaries) and item["events"][0]["time"] ==
+                        boundaries[index+1]["events"][0]["time"]):
+                    continue
+                if balance:
+                    break
+                if index == begin+1:
+                    first = boundaries[begin]
+                    candidates.append(((host, first["identifier"]), first, item, True))
+                begin = index+1
+            else:
+                ties.extend(candidates)
     if ties and not truncated:
         joined = set()
         for scope, first, last, inferred in ties:
