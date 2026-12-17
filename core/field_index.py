@@ -73,10 +73,19 @@ def _scan(conn, inv, fid, parsed):
         return orjson.dumps(rows)
 
 
-_FILES = """SELECT f.id,f.sha256,f.events_parsed,i.payload,i.checksum
-    FROM evidence_files f LEFT JOIN file_field_index i
+_MATCH = """ FROM evidence_files f LEFT JOIN file_field_index i
     ON f.id=i.file_id AND f.investigation_id=i.inv AND f.sha256=i.digest
-    AND f.events_parsed=i.parsed AND i.version=1 WHERE f.investigation_id=? ORDER BY f.id"""
+    AND f.events_parsed=i.parsed AND i.version=1 WHERE f.investigation_id=?"""
+_FILES = "SELECT f.id,f.sha256,f.events_parsed,i.payload,i.checksum" + _MATCH + " ORDER BY f.id"
+
+
+def needs_large_scan(conn, inv):
+    """Cheap scheduling hint only. The reader still verifies every profile."""
+    indexed = conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='file_field_index'").fetchone()
+    source = (_MATCH + " AND i.file_id IS NULL" if indexed else
+              " FROM evidence_files f WHERE f.investigation_id=?")
+    missing = conn.execute("SELECT SUM(f.events_parsed)" + source, (inv,)).fetchone()[0]
+    return (missing or 0) >= _PARALLEL_MIN
 
 
 def build(conn, inv):

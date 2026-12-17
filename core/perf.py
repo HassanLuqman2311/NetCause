@@ -4,6 +4,7 @@ Cached results are keyed by investigation, kind and parameters, and carry a stam
 imported or removed, integrity analysis is run, or a config file changes, so a stale result is never served.
 In-memory working copies are never cached.
 """
+from contextlib import ExitStack
 import copy
 import weakref
 import json
@@ -104,7 +105,7 @@ def cached(conn, inv, kind, params, fn):
     hit = _MEM.get(key)
     if hit and hit[0] == st:
         return hit[1]
-    with _lock(key):
+    with _lock(key), ExitStack() as build:
         hit = _MEM.get(key)
         if hit and hit[0] == st:
             return hit[1]
@@ -114,6 +115,13 @@ def cached(conn, inv, kind, params, fn):
         if row and row["stamp"] == st:
             data = json.loads(row["payload"])
         else:
+            # Only the first caller for this exact uncached report checks the queue.
+            # Parallel builds can invalidate each other's scans by writing caches.
+            if kind == "missing" and isinstance(params, dict) and not params.get("start") and not params.get("end"):
+                from core.field_index import needs_large_scan
+                if needs_large_scan(conn, inv):
+                    build.enter_context(_lock((path, "missing-build")))
+                    st = stamp(conn, inv, integrity=True, version=version)
             t0 = time.perf_counter()
             payload = json.dumps(fn(), default=str)
             data = json.loads(payload)

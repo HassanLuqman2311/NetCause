@@ -172,6 +172,8 @@ class RelationshipCounts:
         self.conn, self.run_id = conn, run_id
         self.total = _rel_total(conn, run_id)
         self.rows = None
+        self.windows = 0
+        self.blocks = None
 
     def _load(self):
         if self.rows is None:
@@ -188,7 +190,23 @@ class RelationshipCounts:
             return 0
         if self.total > 200000:
             return _rel_in_window(self.conn, self.run_id, source, lo, hi)
-        return sum(1 for a, t, b, u in self._load()
+        rows = self._load()
+        self.windows += 1
+        if len(rows) >= 4096 and self.windows >= 3:
+            if self.blocks is None:
+                # Sort once for locality. Bound each block with BOTH endpoints,
+                # including reversed links and links crossing a gap boundary.
+                self.blocks = []
+                rows.sort(key=lambda r: r[1] or r[3] or "")
+                for i in range(0, len(rows), 128):
+                    batch = rows[i:i+128]
+                    times = [ts for _, x, _, y in batch for ts in (x, y) if ts]
+                    if times:
+                        self.blocks.append((min(times), max(times), batch))
+            batches = (batch for start, end, batch in self.blocks if start < hi and end >= lo)
+        else:
+            batches = (rows,)
+        return sum(1 for batch in batches for a, t, b, u in batch
                    if (a != source and t and lo <= t < hi) or (b != source and u and lo <= u < hi))
 
     def involving(self, source):
