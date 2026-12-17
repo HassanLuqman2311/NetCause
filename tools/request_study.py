@@ -92,7 +92,7 @@ def compare(lines, *, typed=True, check_import=False):
         if not typed or imported_pairs(lines) != found[correlation]:
             raise ValueError("Persisted pairs differ from evaluation")
         result["import_verified"] = True
-    for version, engine in zip(("rc25", "candidate"), engines):
+    for version, engine in zip(("rc26", "candidate"), engines):
         result[version].update(different_request=sum(keys[a] != keys[b] for a, b in found[engine]),
                                reached_requests=len({keys[a] for a, b in reference & found[engine]}))
     return dict(events=len(events), typed=sum(e["extra_json"] is not None for e in events),

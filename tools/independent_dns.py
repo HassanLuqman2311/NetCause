@@ -7,7 +7,7 @@ import subprocess
 
 from core.packet_series import review
 from tools.dns_validation import DOCS, shared_review
-from tools.paired_benchmark import RC25, frozen
+from tools.paired_benchmark import RC26, frozen
 
 
 def inputs(folder):
@@ -29,8 +29,8 @@ def inputs(folder):
 
 
 def compare(folder):
-    subprocess.run(["git", "diff", "--quiet", RC25, "--", "parsers/pcap_parser.py"], cwd=DOCS.parent, check=True)
-    engines = {"rc25": (None, frozen("packet_series").review), "candidate": (None, review)}
+    subprocess.run(["git", "diff", "--quiet", RC26, "--", "parsers/pcap_parser.py"], cwd=DOCS.parent, check=True)
+    engines = {"rc26": (None, frozen("packet_series").review), "candidate": (None, review)}
     report = {}
     for i, (entry, path, digest) in enumerate(inputs(folder)):
         result = shared_review(path, engines, i, digest)

@@ -143,13 +143,13 @@ def compare(c, inv, root, repeats, *, baseline_web=None):
         runs.update(ids)
         sql = """SELECT event_a_id,event_b_id,category,score,time_diff_seconds,matched_json,reason
                  FROM relationships WHERE run_id=? ORDER BY id"""
-        before = {r[:2]: r[2:] for r in c.execute(sql, (ids["rc25"],))}
+        before = {r[:2]: r[2:] for r in c.execute(sql, (ids["rc26"],))}
         for row in c.execute(sql, (ids["candidate"],)):
             old = before.pop(row[:2], None)
             if old != row[2:]:
                 raise ValueError("Relationship output changed")
         if before:
-            raise ValueError("Lost RC25 pairs")
+            raise ValueError("Lost RC26 pairs")
         from statistics import median
         members, result["replay_seconds"] = replay(c, inv, ids, baseline_web)
         groups.update(members)
@@ -169,7 +169,7 @@ def compare(c, inv, root, repeats, *, baseline_web=None):
             raise ValueError("Incident reference changed")
     result["baseline_incident"], result["incident"] = scores
     result["seconds_per_report"] = (perf_counter()-start)/2
-    result["rc25_reconstruction"] = incident_report(c, inv, runs["rc25"], series=groups["rc25"])["reconstruction"]
+    result["rc26_reconstruction"] = incident_report(c, inv, runs["rc26"], series=groups["rc26"])["reconstruction"]
     expanded = incident_report(c, inv, runs["candidate"], series=groups["candidate"])
     result["reconstruction"] = expanded["reconstruction"]
     result["expanded"] = [{k: entry[k] for k in ("family","events","covered","accounted","complete_sequence")}

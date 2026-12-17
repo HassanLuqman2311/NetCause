@@ -13,7 +13,7 @@ from pathlib import Path
 from core.packet_series import review
 from parsers.pcap_parser import PcapParser
 from tools.dns_study import HOLDOUT, POSITIVE, NEGATIVE, inspect_capture
-from tools.paired_benchmark import RC25, frozen
+from tools.paired_benchmark import RC26, frozen
 
 DOCS = Path(__file__).resolve().parents[1]/"docs"
 
@@ -108,8 +108,8 @@ def shared_review(path, engines, reverse, digest):
 
 def compare(current, original, additional, *, repeat_holdout=False, shared_parser=False, independent=False, check=False, reserved=False):
     if shared_parser:
-        subprocess.run(["git","diff","--quiet",RC25,"--","parsers/pcap_parser.py"],cwd=DOCS.parent,check=True)
-    engines = {"rc25": (frozen("pcap_parser", folder="parsers").PcapParser, frozen("packet_series").review),
+        subprocess.run(["git","diff","--quiet",RC26,"--","parsers/pcap_parser.py"],cwd=DOCS.parent,check=True)
+    engines = {"rc26": (frozen("pcap_parser", folder="parsers").PcapParser, frozen("packet_series").review),
                "candidate": (PcapParser, review)}
     results = {}
     if (independent or check or reserved) and repeat_holdout:
@@ -129,7 +129,7 @@ def compare(current, original, additional, *, repeat_holdout=False, shared_parse
             if result.pop("sha256") != digest:
                 raise ValueError("Changed capture")
             sample[name] = result
-        if sample["rc25"]["packets"] != sample["candidate"]["packets"]:
+        if sample["rc26"]["packets"] != sample["candidate"]["packets"]:
             raise ValueError("Changed packet scope")
         results.setdefault(group, {})[digest] = sample
     report = {}
@@ -158,6 +158,6 @@ if __name__ == "__main__":
     split.add_argument("--check", action="store_true", help="Evaluate the second RC23 manifest in current only")
     split.add_argument("--independent", action="store_true", help="Evaluate the RC23 manifest in current only")
     parser.add_argument("--repeat-holdout", action="store_true", help="Reverse engine order on the fresh normal controls")
-    parser.add_argument("--shared-parser", action="store_true", help="Parse once when the parser matches RC25")
+    parser.add_argument("--shared-parser", action="store_true", help="Parse once when the parser matches RC26")
     options = parser.parse_args()
     print(json.dumps(compare(**vars(options))))

@@ -69,4 +69,4 @@ if __name__ == "__main__":
         case = db.get_or_create_investigation(connection, "incomplete")
         reference = populate(connection, case, Path(tmp))
         print(json.dumps({name:score(connection,case,module,reference) for name,module in
-                          (("rc25", frozen("correlation")), ("candidate", correlation))}))
+                          (("rc26", frozen("correlation")), ("candidate", correlation))}))

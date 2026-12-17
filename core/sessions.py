@@ -59,6 +59,24 @@ def _adjacent(c, inv, ticks):
             yield from tick
 
 
+def _bracketed(cohorts, block, duration, account, exact, extended):
+    """Require corroboration on both sides, excluding the account under review."""
+    if len(exact) - (account in exact) < (3 if extended else 2):
+        return False
+    lower = set(cohorts.get((block, duration - 1), ()))
+    lower.update(cohorts.get((block, duration - 2), ()))
+    lower.discard(account)
+    upper = set(cohorts.get((block, duration + 1), ()))
+    upper.update(cohorts.get((block, duration + 2), ()))
+    upper.discard(account)
+    minimum = 2 if extended else 1
+    if min(len(lower), len(upper)) < minimum or len(lower | upper) < 2 * minimum:
+        return False
+    peers = lower.union(upper, exact)
+    peers.discard(account)
+    return len(peers) >= (10 if extended else 5)
+
+
 @batch_indexes()
 def sessions(c, inv, limit=20000):
     rows = c.execute("""
@@ -256,6 +274,8 @@ def sessions(c, inv, limit=20000):
                         close_peers.discard(account)
                         if len(close_peers) >= 10:
                             continue
+                    if _bracketed(cohorts, block, duration, account, exact, True):
+                        continue
                     break
                 if len(exact) - (account in exact) >= 5:
                     continue
@@ -270,7 +290,8 @@ def sessions(c, inv, limit=20000):
                 peers.update(cohorts.get((block, duration-2), ()))
                 peers.update(cohorts.get((block, duration+2), ()))
                 peers.discard(account)
-                if len(peers) < 10:
+                if len(peers) < 10 and (len(peers) < 5 or not _bracketed(
+                        cohorts, block, duration, account, exact, False)):
                     break
             else:
                 ties.extend(candidates)
