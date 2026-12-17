@@ -80,6 +80,7 @@ class Ctx:
     def __init__(self, conn, inv, run_id=None, start=None, end=None):
         self.conn, self.inv, self.run_id, self.start, self.end = conn, inv, run_id, start, end
         self._cache = {}
+        self.include_visibility = False
 
     def _filter(self, sources=None, etypes=None):
         sql, params = "", []
@@ -608,9 +609,18 @@ def _prime_field_stats(ctx, specs):
     fields = sorted(fields)
     sql, params = ctx._filter()
     columns = "".join(f", COUNT({field_expr(f)}) AS f{i}" for i, f in enumerate(fields))
+    if ctx.include_visibility:
+        # Keep the same SQL null semantics, including multi-field COALESCE.
+        from core.visibility import ATTRIBUTES, attr_sql
+        columns += "".join(f", SUM({attr_sql(a)}) AS v{i}" for i, a in enumerate(ATTRIBUTES))
     rows = ctx.conn.execute(
         "SELECT e.source_type AS s, e.event_type AS kind, COUNT(*) AS n, COALESCE(SUM(e.tz_assumed),0) AS tz"
         + columns + " FROM events e WHERE e.investigation_id=?" + sql +
         " GROUP BY e.source_type,e.event_type ORDER BY e.source_type,e.event_type", [ctx.inv] + params)
     ctx._cache["groups"] = [dict(r) for r in rows]
     ctx._cache["fields"] = fields
+    if ctx.include_visibility:
+        combined = [dict(s=row["s"], t=row["kind"], n=row["n"],
+                         a={a["id"]: row.pop(f"v{i}") for i, a in enumerate(ATTRIBUTES)})
+                    for row in ctx._cache["groups"]]
+        ctx._cache["visibility"] = sorted(combined, key=lambda g: -g["n"])

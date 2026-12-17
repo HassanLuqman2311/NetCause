@@ -4,18 +4,22 @@
 <h1>Missing evidence context</h1>
 <p class="sub">What this investigation lacks and what that means for the analysis. Each gap separates <b>verified</b> findings (counted from stored events), <b>assumptions</b> (documentation NetCause cannot check) and <b>unknowns</b>. A gap is never evidence of deletion or tampering.</p>
 {% if request.args.get('error') %}<div class="errbox">{{ request.args.get('error') }}</div>{% endif %}
-{% for w in a.catalog_warnings + a.limitations_file.warnings %}<div class="note">{{ w }}</div>{% endfor %}
 <form method="get" class="card filterbox"><input type="hidden" name="inv" value="{{ inv }}">
 <div class="fgrid">
 <label>Correlation run<select name="run"><option value="">none</option>{% for r in runs %}<option value="{{ r.id }}" {{ 'selected' if run_id == r.id }}>run {{ r.id }} ({{ r.window_seconds }}s, {{ r.relationships }} links)</option>{% endfor %}</select></label>
 <label>From (UTC)<input name="start" value="{{ request.args.get('start', '') }}" placeholder="2022-01-18 11:58"></label>
 <label>To (UTC)<input name="end" value="{{ request.args.get('end', '') }}" placeholder="2022-01-18 12:10"></label>
-<label>Report silences longer than (min)<input name="gap" type="number" min="5" value="{{ a.params.gap_minutes }}"></label></div>
-<div class="filters"><label class="opt"><input type="checkbox" name="verify" value="1" {{ 'checked' if a.params.verify_hashes }}> re-verify evidence file hashes (slow for large files)</label>
+<label>Report silences longer than (min)<input name="gap" type="number" min="5" value="{{ gap }}"></label></div>
+<div class="filters"><label class="opt"><input type="checkbox" name="verify" value="1" {{ 'checked' if verify }}> re-verify evidence file hashes (slow for large files)</label>
 <button>Analyse</button>
-<a class="btn ghost" href="{{ url_for('missing_export', inv=inv, run=run_id or '', start=request.args.get('start'), end=request.args.get('end'), gap=a.params.gap_minutes, fmt='json') }}">Export JSON</a>
-<a class="btn ghost" href="{{ url_for('missing_export', inv=inv, run=run_id or '', start=request.args.get('start'), end=request.args.get('end'), gap=a.params.gap_minutes, fmt='md') }}">Export Markdown</a>
-<span class="muted">{{ a.scope.events }} events in scope, {{ a.elapsed_seconds }} s.</span></div></form>
+<a class="btn ghost" href="{{ url_for('missing_export', inv=inv, run=run_id or '', start=request.args.get('start'), end=request.args.get('end'), gap=gap, fmt='json') }}">Export JSON</a>
+<a class="btn ghost" href="{{ url_for('missing_export', inv=inv, run=run_id or '', start=request.args.get('start'), end=request.args.get('end'), gap=gap, fmt='md') }}">Export Markdown</a>
+</div></form>
+<p class="note" id="missing-progress" role="status">Checking source coverage and relationships…</p>
+{% set a, gaps = report() %}
+<style>#missing-progress { display:none }</style>
+<p class="muted">{{ a.scope.events }} events in scope, {{ a.elapsed_seconds }} s.</p>
+{% for w in a.catalog_warnings + a.limitations_file.warnings %}<div class="note">{{ w }}</div>{% endfor %}
 
 <div class="stats">
 {% for k, c in a.categories.items() %}<div class="stat"><div class="k" style="color:{{ c.color }}">{{ c.label }}</div><div class="v">{{ a.counts[k] }}</div></div>{% endfor %}

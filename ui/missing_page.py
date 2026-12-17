@@ -1,7 +1,7 @@
 """Missing Evidence page."""
 import json
 
-from flask import Response, abort, g, jsonify, redirect, render_template, request, url_for
+from flask import Response, abort, g, jsonify, redirect, stream_template, request, url_for
 
 from core import missing_experiments as mx
 from core.correlation import latest_run_id, list_runs
@@ -21,7 +21,7 @@ def _bounds():
     return out["start"], out["end"]
 
 
-def _analysis():
+def _scope():
     start, end = _bounds()
     run_id = request.args.get("run", type=int) if request.args.get("run") is not None else latest_run_id(g.conn, g.inv_id)
     if run_id is not None and not g.conn.execute(
@@ -31,17 +31,44 @@ def _analysis():
     # Hash re-verification reads every evidence file. It only runs for a scoped request, never for the whole investigation.
     verify = bool(request.args.get("verify")) and bool(start or end)
     # findings.analyze owns the cache lock and bypasses it for hash verification.
-    return dict(analyze(g.conn, g.inv_id, run_id, start, end, gap, verify)), run_id
+    return run_id, start, end, gap, verify
+
+
+def _analysis(scope=None):
+    scope = scope or _scope()
+    return dict(analyze(g.conn, g.inv_id, *scope)), scope[0]
 
 
 def page():
     if g.inv_id is None:
         return redirect(url_for("import_page"))
-    a, run_id = _analysis()
+    scope = _scope()
+    run_id, _, _, gap, verify = scope
     cat = request.args.get("cat") or None
-    gaps = [x for x in a["gaps"] if not cat or x["category"] == cat]
-    return render_template("missing.html", a=a, run_id=run_id, runs=list_runs(g.conn, g.inv_id), gaps=gaps, cat=cat,
-                           experiments=mx.list_experiments(g.conn, g.inv_id))
+
+    def report():
+        a, _ = _analysis(scope)
+        return a, [x for x in a["gaps"] if not cat or x["category"] == cat]
+
+    # Deliver navigation and the complete filter form before the cache miss.
+    # Batch the rest so the server need not write each template token separately.
+    parts = stream_template("missing.html", report=report, run_id=run_id, gap=gap, verify=verify,
+                            runs=list_runs(g.conn, g.inv_id), cat=cat,
+                            experiments=mx.list_experiments(g.conn, g.inv_id))
+
+    def chunks():
+        try:
+            head = []
+            for part in parts:
+                head.append(part)
+                if 'id="missing-progress"' in part:
+                    break
+            yield "".join(head)
+            yield "".join(parts)
+        finally:
+            parts.close()
+
+    return Response(chunks(), mimetype="text/html")
 
 
 def export():

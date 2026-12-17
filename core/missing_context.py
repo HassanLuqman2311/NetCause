@@ -235,7 +235,7 @@ def analyze(conn, inv, run_id=None, start=None, end=None, gap_minutes=30, verify
         questions, qwarn, _ = load_catalog()
     else:
         questions, qwarn = normalize_catalog(catalog, "supplied")
-    ctx = (evidence_context(conn, inv, run_id, start, end) if catalog is None
+    ctx = (evidence_context(conn, inv, run_id, start, end, visibility=True) if catalog is None
            else Ctx(conn, inv, run_id, start, end))
     ans = evaluate_investigation(conn, inv, run_id, start, end, catalog=catalog, context=ctx)
     qinfo = {q["id"]: q for q in ans["questions"]}
@@ -467,7 +467,9 @@ def analyze(conn, inv, run_id=None, start=None, end=None, gap_minutes=30, verify
     counts = {c: sum(1 for g in G if g["category"] == c) for c in CATEGORIES}
 
     # --- inventory
-    groups = vz.load_groups(conn, inv, start, end)
+    groups = ctx._cache.get("visibility")
+    if groups is None:
+        groups = vz.load_groups(conn, inv, start, end)
     names = sorted(set(present) | set(files) | set(expected), key=lambda s: (s not in present, s))
     inventory = []
     for s in names:

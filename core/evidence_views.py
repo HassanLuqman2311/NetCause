@@ -111,7 +111,7 @@ def _gaps(conn, inv, source, start, end, threshold):
         sc + " ORDER BY k", [inv, source] + sp)]
     found, prev = [], None
     for k in keys:
-        cur = datetime.strptime(k, ISO_MIN)
+        cur = datetime.fromisoformat(k)
         if prev is not None:
             mins = (cur - prev).total_seconds() / 60
             if mins > threshold:

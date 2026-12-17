@@ -58,7 +58,7 @@ def _ensure(conn, path):
         _READY.add(path)
 
 
-def stamp(conn, inv, *, integrity=True):
+def stamp(conn, inv, *, integrity=True, version=VERSION):
     """Changes only when this investigation's evidence, integrity runs or config files change."""
     f = conn.execute("SELECT COUNT(*), COALESCE(MAX(id), 0), COALESCE(SUM(events_parsed), 0), COALESCE(SUM(size_bytes), 0) "
                      "FROM evidence_files WHERE investigation_id = ?", (inv,)).fetchone()
@@ -74,7 +74,7 @@ def stamp(conn, inv, *, integrity=True):
         "SELECT id,path,sha256 FROM evidence_files WHERE investigation_id=? ORDER BY id", (inv,))]
     import hashlib
     from core.support import stamp as support_stamp
-    mt = [VERSION, hashlib.sha256(json.dumps([paths, support_stamp(conn, inv)]).encode()).hexdigest()]
+    mt = [version, hashlib.sha256(json.dumps([paths, support_stamp(conn, inv)]).encode()).hexdigest()]
     for n in CONFIG_FILES:
         p = Path(PROJECT_ROOT) / "config" / n
         mt.append(p.stat().st_mtime_ns if p.exists() else 0)
@@ -94,7 +94,11 @@ def cached(conn, inv, kind, params, fn):
     # An integrity run affects findings and reports, but never changes stored events.
     evidence_only = {"summary", "activity", "gaps", "source_coverage", "question_evidence_v2", "vis_groups",
                      "report_timestamps", "report_inventory"}
-    st = stamp(conn, inv, integrity=kind not in evidence_only)
+    # These RC21 aggregate formats and their semantics are unchanged. Preserve
+    # them across this upgrade only. Run findings always use the current version.
+    compatible = {"question_evidence_v2", "vis_groups", "source_coverage", "gaps"}
+    version = "0.12.0-rc21" if kind in compatible and VERSION == "0.12.0-rc22" else VERSION
+    st = stamp(conn, inv, integrity=kind not in evidence_only, version=version)
     pkey = json.dumps(params, sort_keys=True, default=str)
     key = (path, inv, kind, pkey)
     hit = _MEM.get(key)
