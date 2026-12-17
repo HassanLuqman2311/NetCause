@@ -182,6 +182,40 @@ def site_context(c, inv, files, client, site, servers, item, addresses=None):
         item["same_client"] = same
 
 
+def peer_requests(c, inv, item, other):
+    """Compare the other client's recorded HTTP activity with the anchor, for review only."""
+    pair = c.execute("""SELECT a.source_ip,a.extra_json,d.source_ip,d.timestamp
+        FROM events a JOIN events d ON d.investigation_id=a.investigation_id
+        WHERE a.investigation_id=? AND a.id=? AND a.evidence_file_id=?
+        AND a.source_type='apache' AND a.event_type='http_request'
+        AND d.id=? AND d.source_type='dns' AND d.event_type='dns_query'
+        AND d.timestamp BETWEEN ? AND ? AND d.source_ip<>a.source_ip""",
+        (inv, item["request"], item["file"], other["dns"], item["start"], item["end"])).fetchone()
+    if not pair or not pair[0] or not pair[2] or not other["requests"]:
+        return
+    anchor = json.loads(pair[1]).get("user_agent")
+    if not anchor or anchor == "-":
+        return
+    # Force a client lookup, since the web group itself can span hundreds of
+    # thousands of requests. Withhold the summary on an incomplete window.
+    rows = c.execute("""SELECT id,timestamp,extra_json FROM events
+        WHERE investigation_id=? AND source_ip=? AND evidence_file_id=?
+        AND +source_type='apache' AND event_type='http_request'
+        AND +timestamp BETWEEN ? AND ? LIMIT 513""",
+        (inv, pair[2], item["file"], item["start"], item["end"])).fetchall()
+    if len(rows) > 512 or {eid for eid, ts, _ in rows if ts == pair[3]} != set(other["requests"]):
+        return
+    matches = posts = 0
+    for _, _, raw in rows:
+        data = json.loads(raw)
+        agent = data.get("user_agent")
+        if not agent or agent == "-" or not data.get("method"):
+            return
+        matches += agent == anchor
+        posts += data["method"] == "POST"
+    return dict(total=len(rows), posts=posts, matching_agents=matches)
+
+
 def recurring_requests(c, inv, item, other):
     """Find independent request context for a different client, without changing membership."""
     query = c.execute("""SELECT timestamp,source_ip FROM events WHERE investigation_id=? AND id=?

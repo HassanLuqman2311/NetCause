@@ -45,9 +45,10 @@ def register(app):
                 groups = [item for item, spans in saved(g.conn, g.inv_id, run)]
         except ValueError:
             abort(404)
-        from core.scan_context import recurring_requests, repeated_negative_lookup
+        from core.scan_context import peer_requests, recurring_requests, repeated_negative_lookup
         for item in groups:
             for other in item.get("other_clients", ()):
+                other["traffic"] = peer_requests(g.conn, g.inv_id, item, other)
                 other["recurring"] = recurring_requests(g.conn, g.inv_id, item, other)
                 if other["recurring"]:
                     other["outside"] = repeated_negative_lookup(g.conn, g.inv_id, item, other)
