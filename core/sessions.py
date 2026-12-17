@@ -12,7 +12,9 @@ def sessions(c, inv, limit=20000):
         ORDER BY timestamp,id LIMIT ?""", (inv, limit+1))
     active, leases, items = {}, {}, []
     rows.row_factory = None
-    counts, seen, early, starts, ties = {}, {}, {}, {}, []
+    seen, early, ties = {}, {}, []
+    # A value of None disqualifies the entire host/account, including earlier ties.
+    streams = {}
     truncated = False
 
     def close(key, state):
@@ -41,7 +43,7 @@ def sessions(c, inv, limit=20000):
             domain, mode = extra.get("domain"), extra.get("logon_type")
             context = (domain, mode)
             account = host, user
-            counts[account] = counts.get(account, 0) + 1
+            stream = streams.get(account, ())
             if ident and user:
                 scope = host, ident
                 seen[scope] = seen.get(scope, 0) + 1
@@ -51,16 +53,28 @@ def sessions(c, inv, limit=20000):
                 elif kind == "login_success":
                     if key in early and early[key]["events"][0]["time"] == stamp:
                         ties.append((scope, new, early[key], False))
-                    if (counts[account] == 1 and node and domain and mode == "3"
-                            and node not in ("-", "localhost") and domain != "-"
-                            and ident not in ("0x0", "0x3e7", "0x3e5", "0x3e4")):
-                        starts[account] = (new, fid, domain)
-            elif (not ident and kind == "logout" and counts[account] == 2
-                  and account in starts and mode == "3"):
-                first, file_id, recorded_domain = starts[account]
-                if (fid == file_id and domain == recorded_domain
-                        and first["events"][0]["time"] == stamp):
-                    ties.append(((host, first["identifier"]), first, new, True))
+            if stream is not None:
+                # Every boundary must belong to a separate same-tick pair in
+                # recorder order. One extra start, end or change of scope vetoes all.
+                if (not stream and node and domain and user and mode == "3" and fid
+                        and node not in ("-", "localhost") and domain != "-" and user != "-"):
+                    stream = (fid, domain, [])
+                if not stream or stream[:2] != (fid, domain) or mode != "3":
+                    streams[account] = None
+                else:
+                    boundaries = stream[2]
+                    if len(boundaries) % 2:
+                        valid = (not ident and kind == "logout"
+                                 and boundaries[-1]["events"][0]["time"] == stamp)
+                    else:
+                        valid = (kind == "login_success" and ident and
+                                 ident not in ("-", "0x0", "0x3e7", "0x3e5", "0x3e4") and
+                                 (not boundaries or boundaries[-1]["events"][0]["time"] < stamp))
+                    if valid:
+                        boundaries.append(new)
+                        streams[account] = stream
+                    else:
+                        streams[account] = None
         if not user or not ident:
             new["state"] = "insufficient identifiers"
             items.append(new)
@@ -97,13 +111,20 @@ def sessions(c, inv, limit=20000):
             close(key, state)
         else:
             items.append(new)
+    if not truncated:
+        for (host, _), stream in streams.items():
+            if not stream or len(stream[2]) % 2:
+                continue
+            boundaries = stream[2]
+            if any(seen[host, start["identifier"]] != 1 for start in boundaries[::2]):
+                continue
+            for i in range(0, len(boundaries), 2):
+                ties.append(((host, boundaries[i]["identifier"]), boundaries[i], boundaries[i+1], True))
     if ties and not truncated:
         joined = set()
         for scope, first, last, inferred in ties:
             if (len(first["events"]) != 1 or len(last["events"]) != 1
                     or seen[scope] != (1 if inferred else 2)):
-                continue
-            if inferred and counts[first["host"], first["user"]] != 2:
                 continue
             first["events"].append(last["events"][0])
             first["state"] = "possible end · missing ID" if inferred else "same timestamp"

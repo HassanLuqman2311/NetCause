@@ -98,6 +98,9 @@ def study(path, limit=100_000):
                 trial[name] = dict(hits=len(hits), predicted=len(predicted), wrong=len(wrong),
                                    unverified=len(predicted-hits-wrong),
                                    multi_host_hits=sum(i in multi for i,j in hits), seconds=median(times[name]), trials=times[name])
+            added = outputs["candidate"] - outputs["rc20"]
+            trial["change"] = dict(added=len(added), verified=len(added & truth),
+                                   lost=len(outputs["rc20"] - outputs["candidate"]))
         result["masked" if mask else "original"] = trial
     return result
 
