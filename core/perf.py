@@ -95,9 +95,9 @@ def cached(conn, inv, kind, params, fn):
     evidence_only = {"summary", "activity", "gaps", "source_coverage", "question_evidence_v2", "vis_groups",
                      "report_timestamps", "report_inventory"}
     # These RC21 aggregate formats and their semantics are unchanged. Preserve
-    # them across this upgrade only. Run findings always use the current version.
+    # them through RC23. Run findings always use the current version.
     compatible = {"question_evidence_v2", "vis_groups", "source_coverage", "gaps"}
-    version = "0.12.0-rc21" if kind in compatible and VERSION == "0.12.0-rc22" else VERSION
+    version = "0.12.0-rc21" if kind in compatible and VERSION in ("0.12.0-rc22", "0.12.0-rc23") else VERSION
     st = stamp(conn, inv, integrity=kind not in evidence_only, version=version)
     pkey = json.dumps(params, sort_keys=True, default=str)
     key = (path, inv, kind, pkey)

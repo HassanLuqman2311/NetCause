@@ -3,7 +3,7 @@
 <h1>VPN and host sessions</h1>
 <p><a href="{{ url_for('reconstruct',inv=inv) }}">Back to reconstruction</a></p>
 <p class="sub">Candidate boundaries in timestamp order. Grouped by source, host (or file), account and public IP for VPN or session ID for host logs. A match cannot establish identity or continuous access.</p>
-<p class="sub">Windows records with equal timestamps have no proven order. “Possible end” marks a missing logoff ID with one matching network logon in the same file, host, domain, account and timestamp. Each suggested pair must be alone at its timestamp. Overlapping logons at another timestamp remain unpaired and must have matching counts of starts and ends. Confirm these candidates against independent records.</p>
+<p class="sub">Windows records with equal timestamps have no proven order. “Possible end” marks a missing logoff ID with one matching network logon in the same file, host, domain and account. A suggestion requires either one isolated pair at a single timestamp or two isolated boundaries in recorder order up to 15 seconds apart. Delayed suggestions require similar durations from five other accounts on that host and domain in the same five-minute recording block. Overlapping logons at another timestamp remain unpaired and must have matching counts of starts and ends. Confirm these candidates against independent records.</p>
 {% if truncated %}<p class="note">Showing the first 20,000 lifecycle records only. Later boundaries may be missing.</p>{% endif %}
 <p>{{ total }} groups · Page {{ page }}
 {% if page>1 %}<a href="{{ url_for('session_view',inv=inv,page=page-1) }}">Previous</a>{% endif %}

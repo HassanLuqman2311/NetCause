@@ -1,4 +1,4 @@
-"""Reproduce the registered RC21 DNS evaluation. No packet contents are exported."""
+"""Reproduce the registered RC22 DNS evaluation. No packet contents are exported."""
 import argparse
 from collections import Counter
 import hashlib
@@ -11,7 +11,7 @@ from pathlib import Path
 from core.packet_series import review
 from parsers.pcap_parser import PcapParser
 from tools.dns_study import HOLDOUT, POSITIVE, NEGATIVE, inspect_capture
-from tools.paired_benchmark import RC21, frozen
+from tools.paired_benchmark import RC22, frozen
 
 DOCS = Path(__file__).resolve().parents[1]/"docs"
 
@@ -65,8 +65,8 @@ def shared_review(path, engines, reverse, digest):
 
 def compare(current, original, additional, *, repeat_holdout=False, shared_parser=False):
     if shared_parser:
-        subprocess.run(["git","diff","--quiet",RC21,"--","parsers/pcap_parser.py"],cwd=DOCS.parent,check=True)
-    engines = {"rc21": (frozen("pcap_parser", folder="parsers").PcapParser, frozen("packet_series").review),
+        subprocess.run(["git","diff","--quiet",RC22,"--","parsers/pcap_parser.py"],cwd=DOCS.parent,check=True)
+    engines = {"rc22": (frozen("pcap_parser", folder="parsers").PcapParser, frozen("packet_series").review),
                "candidate": (PcapParser, review)}
     results = {}
     for n, (group, positive, path, digest) in enumerate(samples(current, original, additional)):
@@ -82,7 +82,7 @@ def compare(current, original, additional, *, repeat_holdout=False, shared_parse
             if result.pop("sha256") != digest:
                 raise ValueError("Changed capture")
             sample[name] = result
-        if sample["rc21"]["packets"] != sample["candidate"]["packets"]:
+        if sample["rc22"]["packets"] != sample["candidate"]["packets"]:
             raise ValueError("Changed packet scope")
         results.setdefault(group, {})[digest] = sample
     report = {}
@@ -107,6 +107,6 @@ if __name__ == "__main__":
     for key in ("current", "original", "additional"):
         parser.add_argument(key, type=Path)
     parser.add_argument("--repeat-holdout", action="store_true", help="Reverse engine order on the fresh normal controls")
-    parser.add_argument("--shared-parser", action="store_true", help="Parse once when the parser matches RC21")
+    parser.add_argument("--shared-parser", action="store_true", help="Parse once when the parser matches RC22")
     options = parser.parse_args()
     print(json.dumps(compare(**vars(options))))

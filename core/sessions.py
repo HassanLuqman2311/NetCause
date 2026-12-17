@@ -1,4 +1,6 @@
 """Conservative, case-local lifecycle grouping. Never infer ownership from an IP alone."""
+from datetime import datetime
+
 from orjson import loads
 from core.batch_gc import batch_indexes
 
@@ -104,14 +106,19 @@ def sessions(c, inv, limit=20000):
         else:
             items.append(new)
     if not truncated:
-        for (host, _), stream in streams.items():
+        cohorts, pending = {}, []
+        for (host, account), stream in streams.items():
             if not stream or len(stream[2]) % 2:
                 continue
             boundaries = stream[2]
             # A multi-session tick can balance without an identifiable
             # pairing. Never assign its ends. Only isolated ticks are eligible.
             candidates = []
+            # Permit a short delay only across two isolated timestamps. A
+            # second start or a tied boundary invalidates the delayed stream.
             begin = balance = 0
+            delayed = False
+            checks = []
             for index, item in enumerate(boundaries):
                 ident = item["identifier"]
                 if ident and seen[host, ident] != 1:
@@ -123,11 +130,51 @@ def sessions(c, inv, limit=20000):
                         boundaries[index+1]["events"][0]["time"]):
                     continue
                 if balance:
+                    if index != begin or balance != 1 or index+1 == len(boundaries):
+                        break
+                    delayed = True
+                    continue
+                if delayed and index != begin+1:
                     break
                 if index == begin+1:
                     first = boundaries[begin]
+                    if delayed:
+                        if ident:
+                            break
+                        start = first["events"][0]
+                        end = item["events"][0]
+                        try:
+                            at = datetime.fromisoformat(start["time"])
+                            gap = (datetime.fromisoformat(end["time"]) - at).total_seconds()
+                        except (ValueError, TypeError):
+                            break
+                        if not 0 < gap <= 15 or start["id"] >= end["id"]:
+                            break
+                        # UTC timestamps are stored in normalized ISO format.
+                        block = (stream[0], host, stream[1], at.date(), at.hour, at.minute//5)
+                        checks.append((block, round(gap)))
+                        delayed = False
                     candidates.append(((host, first["identifier"]), first, item, True))
                 begin = index+1
+            else:
+                if not checks:
+                    ties.extend(candidates)
+                    continue
+                # Only complete streams may lend support. Cap each bin since
+                # one account can contribute at most one vote to a duration.
+                for block, duration in checks:
+                    bucket = cohorts.setdefault((block, duration), set())
+                    if len(bucket) < 6:
+                        bucket.add(account)
+                pending.append((account, checks, candidates))
+        for account, checks, candidates in pending:
+            for block, duration in checks:
+                peers = set()
+                for seconds in (duration-1, duration, duration+1):
+                    peers.update(cohorts.get((block, seconds), ()))
+                peers.discard(account)
+                if len(peers) < 5:
+                    break
             else:
                 ties.extend(candidates)
     if ties and not truncated:

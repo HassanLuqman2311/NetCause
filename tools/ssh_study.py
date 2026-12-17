@@ -52,7 +52,7 @@ def study():
         inv = db.get_or_create_investigation(c, "control")
         expected = scenario(c, inv, Path(tmp))
         report = {}
-        for version, module in (("rc21", frozen("correlation")), ("candidate", correlation)):
+        for version, module in (("rc22", frozen("correlation")), ("candidate", correlation)):
             pairs = predict(c, inv, module)
             report[version] = dict(reference=len(expected), predicted=len(pairs), hits=len(pairs & expected),
                                    false_links=len(pairs-expected), missed=len(expected-pairs))

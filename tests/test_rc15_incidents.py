@@ -126,7 +126,7 @@ def test_blind_comparison_rejects_changed_explanation(build_db, tmp_path, monkey
     c, inv = build_db([(at(t), src, "record", "a", None, {}) for t, src in enumerate(("dns", "apache"))])
     def changed(c, inv, repeats, on_predictions, *, baseline_web=None):
         assert baseline_web is None
-        ids = {v: run_correlation(c, inv, fresh=True)["run_id"] for v in ("rc21", "candidate")}
+        ids = {v: run_correlation(c, inv, fresh=True)["run_id"] for v in ("rc22", "candidate")}
         c.execute("UPDATE relationships SET reason='different' WHERE run_id=?", (ids["candidate"],))
         on_predictions(ids)
     monkeypatch.setattr(incident_study, "measure", changed)
