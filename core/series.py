@@ -47,7 +47,10 @@ def _expand(c, inv, proof, boundaries):
                        (inv, fid, proof["query"])).fetchone()
     if not anchor:
         raise ValueError("Missing DNS anchor")
-    suffix = json.loads(anchor[1])["domain"].rsplit(".", 2)[-2:]
+    anchor_labels = json.loads(anchor[1])["domain"].rsplit(".", 2)
+    if len(anchor_labels) != 3:
+        raise ValueError("Invalid DNS anchor")
+    suffix = "." + ".".join(anchor_labels[-2:])
     until = c.execute("""SELECT MAX(timestamp) FROM events WHERE investigation_id=? AND evidence_file_id=?
                         AND source_type='dns' AND event_type='dns_query'""", (inv, fid)).fetchone()[0]
     rows = []
@@ -64,10 +67,10 @@ def _expand(c, inv, proof, boundaries):
         except ValueError:
             data = json.loads(raw)  # Older evidence may contain non-standard JSON constants.
         name = data.get("domain") or ""
-        if (data.get("qtype") not in ("A", "AAAA") or name.count(".") < 2
-                or name.rsplit(".", 2)[-2:] != suffix):
+        if data.get("qtype") not in ("A", "AAAA") or not name.endswith(suffix):
             continue
-        t = datetime.fromisoformat(stamp).timestamp()
+        # Resolver logs often repeat a second across many consecutive rows.
+        t = rows[-1][0] if rows and rows[-1][-1] == stamp else datetime.fromisoformat(stamp).timestamp()
         if rows and t-rows[-1][0] > 60:
             if rows[0][1] == proof["first"]:
                 break

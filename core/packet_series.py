@@ -51,7 +51,7 @@ def _rapid(run, paired):
     if kind not in ("CNAME", "MX", "TXT", "10", "25", "33") and not (
             isinstance(kind, str) and len(kind) == 5 and kind.isdecimal() and 65280 <= int(kind) < 65535):
         return False
-    names, widths = set(), Counter()
+    names, widths = set(), [0]*17
     previous = run[0][0]
     for t, _, name, _, reply, _, qtype, width in run:
         if kind != qtype or t-previous > 5:
@@ -60,7 +60,7 @@ def _rapid(run, paired):
         names.add(name)
         if reply and 8 <= width <= 16 and len(set(name.rsplit(".", 2)[0].replace(".", ""))) >= 5:
             widths[width] += 1
-    return len(names) >= .98*n and max(widths.values(), default=0) >= .90*n
+    return len(names) >= .98*n and max(widths) >= .90*n
 
 
 def _compact(rows):
@@ -98,33 +98,38 @@ def review(records):
         name = data.get("domain")
         if not src or not dst or not isinstance(name, str) or not name or len(name) > 253:
             continue
-        name = name.lower().rstrip(".")
-        key = data.get("dns_id"), data.get("qtype"), name
-        sp, dp = data.get("src_port"), data.get("dst_port")
         if kind == "dns_response":
-            item = pending.get(data.get("candidate_query_packet"))
+            original = data.get("candidate_query_packet")
+            item = pending.get(original)
             if item:
-                query, peer, shape = item
-                if (not query[4] and peer == (dst, dp, src, sp) and key == shape
+                # The pending question already passed UDP/53 validation.
+                # Compare the usual normalized answer directly before folding.
+                query, client, resolver, port, ident = item
+                if (dst == client and src == resolver and data.get("dst_port") == port
+                        and data.get("src_port") == 53 and data.get("dns_id") == ident
+                        and data.get("qtype") == query[6]
+                        and (name == query[2] or name.lower().rstrip(".") == query[2])
                         and 0 <= t-query[0] <= 60):
                     query[4] = 2 if data.get("opaque_answer") else 1
-                    del pending[data['candidate_query_packet']]
+                    del pending[original]
                     replies += 1
             continue
         if kind != "dns_query":
             continue
         questions += 1
+        name = name.lower().rstrip(".")
+        ident, qtype, sp = data.get("dns_id"), data.get("qtype"), data.get("src_port")
         labels = name.rsplit(".", 2)
-        if (len(labels) != 3 or not all(labels) or not sp or dp != 53 or key[0] is None
-                or not key[1] or data.get("proto") != "UDP"):
+        if (len(labels) != 3 or not all(labels) or not sp or data.get("dst_port") != 53 or ident is None
+                or not qtype or data.get("proto") != "UDP"):
             continue
         prefix = labels[0].replace(".", "")
         # Strictly sustained TXT activity may have shorter, highly varied names.
         width = len(prefix)
-        varied = (width >= 32 or key[1] == "TXT" and width >= 24) and len(set(prefix)) >= 10
-        row = [t, eid, name, varied and width >= 32, False, varied and key[1] == "TXT", key[1], width]
+        varied = (width >= 32 or qtype == "TXT" and width >= 24) and len(set(prefix)) >= 10
+        row = [t, eid, name, varied and width >= 32, False, varied and qtype == "TXT", qtype, width]
         groups[src, dst, labels[1], labels[2]].append(row)
-        pending[packet] = row, (src, sp, dst, dp), key
+        pending[packet] = row, src, dst, sp, ident
 
     candidates = []
     for rows in groups.values():
