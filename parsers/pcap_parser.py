@@ -5,6 +5,7 @@ Limits: bounded sequence-aware HTTP headers and complete single-record TLS hello
 DNS over UDP only; IP fragments after the first are not decoded; encrypted payloads are unreadable.
 """
 import socket
+from struct import unpack_from
 from io import BytesIO
 from parsers.stream_headers import Headers, hello
 from datetime import datetime, timezone
@@ -91,6 +92,62 @@ def _dns(data):
                 or any(len(rr.rdata) != rr.rlen or rr.type >= 65280 for rr in record.ns + record.ar)):
             return None
     return record
+
+
+def _opaque_answer(data):
+    """Accept only complete non-text answers to a readable Internet question.
+
+    No addresses or names are extracted from opaque RDATA. Reject compression
+    in the payload and require each owner to point to the original question.
+    """
+    ident, flags, qd, count, ns, ar = unpack_from(">6H", data)
+    if flags & 0xfa0f != 0x8000 or qd != 1 or ns or ar or not 1 <= count <= 8:
+        return
+    name, pos = dpkt.dns.unpack_name(data, 12)
+    kind, cls = unpack_from(">HH", data, pos)
+    if not name or cls != 1 or kind not in (1, 5, 15, 16, 33) or (kind in (1, 5) and count != 1):
+        return
+    pos += 4
+    for _ in range(count):
+        owner, rr, cls, _, size = unpack_from(">HHHIH", data, pos)
+        if owner != 0xc00c or cls != 1 or rr != (5 if kind == 1 else kind):
+            return
+        pos += 12
+        end = pos + size
+        if not size or end > len(data):
+            return
+        if rr == 16:
+            while pos < end:
+                pos += 1 + data[pos]
+        else:
+            pos += 2 if rr == 15 else 6 if rr == 33 else 0
+            if not 2 < end-pos <= 255:
+                return
+            while pos < end and 0 < data[pos] <= 63:
+                pos += 1 + data[pos]
+            if pos != end-1 or data[pos] != 0:
+                return
+            pos += 1
+        if pos != end:
+            return
+    if pos == len(data):
+        return ident, name, kind, True, (), 0, True
+
+
+def _message(data):
+    # Fast path for one ordinary question with no additional sections.
+    if data[2:4] in (b"\x00\x00", b"\x01\x00") and data[4:12] == b"\x00\x01"+bytes(6):
+        name, pos = dpkt.dns.unpack_name(data, 12)
+        kind, cls = unpack_from(">HH", data, pos)
+        if cls == 1 and pos+4 == len(data):
+            return int.from_bytes(data[:2], "big"), name, kind, False, (), 0, False
+    try:
+        dns = _dns(data)
+    except UnicodeDecodeError:
+        return _opaque_answer(data)
+    if dns is not None and dns.qd:
+        q = dns.qd[0]
+        return dns.id, q.name, q.type, dns.qr, dns.an, dns.rcode, False
 
 
 class PcapParser(BaseParser):
@@ -191,26 +248,26 @@ class PcapParser(BaseParser):
 
                     if proto == "UDP" and 53 in (sport, dport) and tp.data:
                         try:
-                            dns = _dns(tp.data)
+                            message = _message(tp.data)
                         except Exception:
-                            dns = None
-                        if dns is not None and dns.qd:
-                            q = dns.qd[0]
-                            name = q.name.lower().rstrip(".")
-                            qtype = QTYPES.get(q.type, str(q.type))
-                            pair = (key, dns.id, name, qtype)
-                            if dns.qr == dpkt.dns.DNS_Q:
+                            message = None
+                        if message is not None:
+                            ident, name, code, response, records, rcode, opaque = message
+                            name = name.lower().rstrip(".")
+                            qtype = QTYPES.get(code, str(code))
+                            pair = (key, ident, name, qtype)
+                            if not response:
                                 if len(pending) >= 50000:
                                     pending.pop(next(iter(pending)))
                                 pending[pair] = (packet, src, sport, ts)
                                 self.stats["parsed"] += 1
                                 yield self._event(ts, "dns_query", f"DNS {qtype} query for {name}", src, dst, packet,
-                                                  SLOT_DNS, head, {"domain": name, "qtype": qtype, "dns_id": dns.id}, source_file, stamp)
+                                                  SLOT_DNS, head, {"domain": name, "qtype": qtype, "dns_id": ident}, source_file, stamp)
                             else:
                                 query = pending.pop(pair, None)
                                 paired = query and query[1:3] == (dst, dport) and 0 <= ts-query[3] <= 60
                                 answers = []
-                                for rr in dns.an:
+                                for rr in records:
                                     if rr.type == 1 and hasattr(rr, "ip"):
                                         answers.append(_addr(rr.ip))
                                     elif rr.type == 28 and hasattr(rr, "ip6"):
@@ -218,8 +275,9 @@ class PcapParser(BaseParser):
                                 self.stats["parsed"] += 1
                                 yield self._event(ts, "dns_response", f"DNS {qtype} response for {name}: "
                                                   f"{', '.join(answers) or 'no address'}", src, dst, packet, SLOT_DNS, head,
-                                                  {"domain": name, "qtype": qtype, "answers": answers, "rcode": dns.rcode,
-                                                   "dns_id": dns.id, "candidate_query_packet": query[0] if paired else None},
+                                                  {"domain": name, "qtype": qtype, "answers": answers, "rcode": rcode,
+                                                   **({"opaque_answer": True} if opaque else {}),
+                                                   "dns_id": ident, "candidate_query_packet": query[0] if paired else None},
                                                   source_file, stamp)
                     if proto != "TCP":
                         continue

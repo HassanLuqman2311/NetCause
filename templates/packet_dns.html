@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block body %}
 <h1>DNS traffic in packet captures</h1>
-<p class="sub">Review the first 100,000 packets of one recording for sustained sequences of long, varied queries with matching responses. A pattern may be benign. This check cannot identify a process or confirm data delivery. It adds no relationships.</p>
+<p class="sub">Review the first 100,000 packets of one recording for sustained sequences of varied queries with matching responses. A pattern may be benign. This check cannot identify a process or confirm data delivery. It adds no relationships.</p>
 {% if files %}
 <form class="filters">
 <input type="hidden" name="inv" value="{{ inv }}">

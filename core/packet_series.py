@@ -1,9 +1,37 @@
 """On-demand packet evidence review. No case changes or DNS content decoding."""
-from collections import defaultdict
+from collections import Counter, defaultdict
 from datetime import datetime
 import json
 
 LIMIT = 100_000
+
+
+def _sustained(run, paired):
+    """Additional evidence for compact non-address queries or repeated long names."""
+    n = len(run)
+    if n < 256 or run[-1][0]-run[0][0] < 120 or paired < .80*n:
+        return False
+    names = Counter(q[2] for q in run)
+    if len(names) >= .95*n:
+        # Allow a minority of missing responses only for a long series
+        # with independently paired opaque answers.
+        if paired < .90*n and (n < 1000 or sum(q[4] == 2 for q in run) < .80*n):
+            return False
+        kind, count = Counter(q[6] for q in run).most_common(1)[0]
+        if kind == "A":
+            if sum(q[4] == 2 for q in run) < .9*n:
+                return False
+        elif kind not in ("10", "CNAME", "MX", "33", "TXT") and not (
+                isinstance(kind, str) and kind.isdecimal() and len(kind) == 5 and 65280 <= int(kind) < 65535):
+            return False
+        return (count >= .99*n
+                and sum(8 <= q[7] <= 16 and len(set(q[2].rsplit(".", 2)[0].replace(".", ""))) >= 5
+                        for q in run) >= .55*n)
+    # Retries may halve the distinct-name fraction. Require near-uniform
+    # duplication, many independently paired observations and long labels.
+    return (n >= 1000 and .45*n <= len(names) < .6*n
+            and sum(v == 2 for v in names.values()) >= .90*len(names)
+            and sum(q[4] and q[3] and q[7] >= 48 for q in run) >= .95*n)
 
 
 def review(records):
@@ -26,7 +54,7 @@ def review(records):
                 query, peer, shape = item
                 if (not query[4] and peer == (dst, dp, src, sp) and key == shape
                         and 0 <= t-query[0] <= 60):
-                    query[4] = True
+                    query[4] = 2 if data.get("opaque_answer") else 1
                     del pending[data['candidate_query_packet']]
                     replies += 1
             continue
@@ -41,7 +69,7 @@ def review(records):
         # Strictly sustained TXT activity may have shorter, highly varied names.
         width = len(prefix)
         varied = (width >= 32 or key[1] == "TXT" and width >= 24) and len(set(prefix)) >= 10
-        row = [t, eid, name, varied and width >= 32, False, varied and key[1] == "TXT"]
+        row = [t, eid, name, varied and width >= 32, False, varied and key[1] == "TXT", key[1], width]
         groups[src, dst, labels[1], labels[2]].append(row)
         pending[packet] = row, (src, sp, dst, dp), key
 
@@ -59,15 +87,13 @@ def review(records):
             n = len(run)
             if n < 64:
                 continue
-            if sum(q[3] for q in run) < .6*n:
-                # Count only varied TXT observations with a paired response.
-                if (n < 1000 or run[-1][0]-run[0][0] < 120
-                        or sum(q[5] and q[4] for q in run) < .95*n):
-                    continue
-            if len({q[2] for q in run}) < .6*n:
+            paired = sum(q[4] != 0 for q in run)
+            if paired < 16:
                 continue
-            paired = sum(q[4] for q in run)
-            if paired >= 16:
+            varied = (sum(q[3] for q in run) >= .6*n or
+                      (n >= 1000 and run[-1][0]-run[0][0] >= 120
+                       and sum(q[5] and q[4] for q in run) >= .95*n))
+            if (varied and len({q[2] for q in run}) >= .6*n) or _sustained(run, paired):
                 candidates.append(dict(first=run[0][1], last=run[-1][1], queries=n, replies=paired,
                                        seconds=round(run[-1][0]-run[0][0], 3)))
     return dict(questions=questions, paired=replies, candidates=sorted(candidates, key=lambda g: g["first"]))
