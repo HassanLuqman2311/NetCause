@@ -3,6 +3,8 @@ from collections import Counter, defaultdict
 from datetime import datetime
 import json
 
+from core.batch_gc import batch_indexes
+
 LIMIT = 100_000
 
 
@@ -17,6 +19,11 @@ def _sustained(run, paired):
         # with independently paired opaque answers.
         if paired < .90*n and (n < 1000 or sum(q[4] == 2 for q in run) < .80*n):
             return False
+        # A legacy TXT series could pass because an opaque response had
+        # weight two. Require a high response rate and unique names instead.
+        if (n >= 1000 and paired >= .95*n and len(names) == n
+                and sum(q[4] == 2 and q[5] for q in run) >= .50*n):
+            return True
         kind, count = Counter(q[6] for q in run).most_common(1)[0]
         if kind == "A":
             if sum(q[4] == 2 for q in run) < .9*n:
@@ -57,6 +64,7 @@ def _compact(rows):
             and varied >= .95*n and max(widths.values()) >= .95*n)
 
 
+@batch_indexes()
 def review(records):
     """One recorder in packet order. Compare names in memory, never return query text."""
     pending, groups = {}, defaultdict(list)
@@ -122,7 +130,8 @@ def review(records):
                                        seconds=round(run[-1][0]-run[0][0], 3)))
         # Leave accepted RC21 series intact. Retry only one homogeneous
         # stream at a time, never joining gaps over two minutes.
-        if len(candidates) == before and len(rows) >= 256:
+        if (len(candidates) == before and len(rows) >= 256
+                and rows[0][6] not in ("A","AAAA","PTR","MX","CNAME")):
             first = 0
             for end in range(1, len(rows)+1):
                 if end < len(rows) and rows[end][0]-rows[end-1][0] <= 120:
