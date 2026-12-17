@@ -1,0 +1,4925 @@
+{
+  "fox": {
+    "events": 590583,
+    "direct_links": 1650,
+    "original_hits": 64,
+    "reference": 65,
+    "added": 0,
+    "removed": 0,
+    "new_pairs": {
+      "agreed": 0,
+      "disagreed": 0,
+      "unverified": 0
+    },
+    "episodes_reached": 3,
+    "eligible": 3,
+    "direct_events": 54,
+    "eligible_events": 4830,
+    "reconstruction": {
+      "complete": 3,
+      "accounted": 4830,
+      "consistent": 3,
+      "conflicting": 0,
+      "unverified": 0,
+      "excluded": 1
+    },
+    "rc21_reconstruction": {
+      "complete": 2,
+      "accounted": 4819,
+      "consistent": 2,
+      "conflicting": 0,
+      "unverified": 0,
+      "excluded": 1
+    },
+    "expanded": [
+      {
+        "family": "service_scan",
+        "events": 45,
+        "accounted": 45,
+        "covered": 34,
+        "complete_sequence": true
+      },
+      {
+        "family": "wpscan",
+        "events": 4766,
+        "accounted": 4766,
+        "covered": 3,
+        "complete_sequence": true
+      },
+      {
+        "family": "webshell_cmd",
+        "events": 19,
+        "accounted": 19,
+        "covered": 17,
+        "complete_sequence": true
+      }
+    ],
+    "sequence_seconds": 0.070829100033734,
+    "web_index": {
+      "activities": 3,
+      "linked": 2,
+      "seconds": 5.182875800004695
+    },
+    "timeline_flags": {
+      "order_regression": 1,
+      "gap": 69,
+      "timezone_assumed": 3
+    },
+    "rc21": {
+      "medians": {
+        "fresh": 2.7005553499620873,
+        "cpu": 2.546875,
+        "cached": 0.04784505002317019,
+        "timeline": 2.565433799987659,
+        "replay": 0.07262310001533478
+      },
+      "trials": [
+        {
+          "fresh": 2.963477800018154,
+          "cpu": 2.609375,
+          "cached": 0.04763159999856725,
+          "timeline": 2.1922785000060685
+        },
+        {
+          "fresh": 2.721796899975743,
+          "cpu": 2.59375,
+          "cached": 0.04805850004777312,
+          "timeline": 2.8475265000015497
+        },
+        {
+          "fresh": 2.6793137999484316,
+          "cpu": 2.5,
+          "cached": 0.03886680002324283,
+          "timeline": 2.283341099973768
+        },
+        {
+          "fresh": 2.633930300013162,
+          "cpu": 2.40625,
+          "cached": 0.052830200002063066,
+          "timeline": 2.8795412000035867
+        }
+      ],
+      "links": {
+        "same_episode": 51,
+        "different_episode": 11,
+        "unresolved_label": 2,
+        "missing_label": 1586,
+        "outside_scope": 0
+      },
+      "reached": 3,
+      "endpoints": 54,
+      "reference": {
+        "hits": 64,
+        "predicted": 1650,
+        "expected": 65,
+        "recall": 0.9846153846153847,
+        "f1": 0.07463556851311953,
+        "targets_reached": 6,
+        "exact_link_fraction": 0.03878787878787879
+      },
+      "prior_replay_seconds": [
+        0.08224270003847778,
+        0.06874560000142083,
+        0.06722560001071543,
+        0.07153940002899617
+      ],
+      "replay_seconds": [
+        0.08480490004876629,
+        0.07027120003476739,
+        0.0703808999969624,
+        0.07486530003370717
+      ]
+    },
+    "candidate": {
+      "medians": {
+        "fresh": 2.6097583000082523,
+        "cpu": 2.3125,
+        "cached": 0.04551299999002367,
+        "timeline": 2.4751818999939132,
+        "replay": 0.070829100033734
+      },
+      "trials": [
+        {
+          "fresh": 2.6848158999928273,
+          "cpu": 2.421875,
+          "cached": 0.0462419000105001,
+          "timeline": 2.8703866000287235
+        },
+        {
+          "fresh": 2.534700700023677,
+          "cpu": 2.203125,
+          "cached": 0.04478409996954724,
+          "timeline": 2.1787786000058986
+        },
+        {
+          "fresh": 2.8889067999552935,
+          "cpu": 2.640625,
+          "cached": 0.05598639999516308,
+          "timeline": 2.771585199981928
+        },
+        {
+          "fresh": 2.447513599996455,
+          "cpu": 2.203125,
+          "cached": 0.03688580001471564,
+          "timeline": 2.08002569997916
+        }
+      ],
+      "links": {
+        "same_episode": 51,
+        "different_episode": 11,
+        "unresolved_label": 2,
+        "missing_label": 1586,
+        "outside_scope": 0
+      },
+      "reached": 3,
+      "endpoints": 54,
+      "reference": {
+        "hits": 64,
+        "predicted": 1650,
+        "expected": 65,
+        "recall": 0.9846153846153847,
+        "f1": 0.07463556851311953,
+        "targets_reached": 6,
+        "exact_link_fraction": 0.03878787878787879
+      },
+      "prior_replay_seconds": [
+        0.07589420001022518,
+        0.06611650000559166,
+        0.06978640001034364,
+        0.06828639999730512
+      ],
+      "replay_seconds": [
+        0.06961190002039075,
+        0.06715379998786375,
+        0.07528409996302798,
+        0.07204630004707724
+      ]
+    }
+  },
+  "russell": {
+    "events": 744582,
+    "direct_links": 51057,
+    "original_hits": 296,
+    "reference": 4661,
+    "added": 0,
+    "removed": 0,
+    "new_pairs": {
+      "agreed": 0,
+      "disagreed": 0,
+      "unverified": 0
+    },
+    "episodes_reached": 7,
+    "eligible": 7,
+    "direct_events": 227,
+    "eligible_events": 25525,
+    "reconstruction": {
+      "complete": 7,
+      "accounted": 25525,
+      "consistent": 7,
+      "conflicting": 0,
+      "unverified": 0,
+      "excluded": 0
+    },
+    "rc21_reconstruction": {
+      "complete": 6,
+      "accounted": 25450,
+      "consistent": 6,
+      "conflicting": 0,
+      "unverified": 0,
+      "excluded": 0
+    },
+    "expanded": [
+      {
+        "family": "dnsteal",
+        "events": 17695,
+        "accounted": 17695,
+        "covered": 2,
+        "complete_sequence": true
+      },
+      {
+        "family": "service_scan",
+        "events": 128,
+        "accounted": 128,
+        "covered": 53,
+        "complete_sequence": true
+      },
+      {
+        "family": "dirb",
+        "events": 4464,
+        "accounted": 4464,
+        "covered": 130,
+        "complete_sequence": true
+      },
+      {
+        "family": "wpscan",
+        "events": 3188,
+        "accounted": 3188,
+        "covered": 3,
+        "complete_sequence": true
+      },
+      {
+        "family": "webshell_cmd",
+        "events": 36,
+        "accounted": 36,
+        "covered": 32,
+        "complete_sequence": true
+      },
+      {
+        "family": "attacker_change_user",
+        "events": 5,
+        "accounted": 5,
+        "covered": 2,
+        "complete_sequence": true
+      },
+      {
+        "family": "escalated_command",
+        "events": 9,
+        "accounted": 9,
+        "covered": 5,
+        "complete_sequence": true
+      }
+    ],
+    "sequence_seconds": 0.48743685000226833,
+    "web_index": {
+      "activities": 3,
+      "linked": 1,
+      "seconds": 2.533361200010404
+    },
+    "timeline_flags": {
+      "order_regression": 14,
+      "gap": 33,
+      "timezone_assumed": 3
+    },
+    "rc21": {
+      "medians": {
+        "fresh": 15.966457650007214,
+        "cpu": 13.9765625,
+        "cached": 0.05485085002146661,
+        "timeline": 3.9726798000046983,
+        "replay": 1.3913152499881107
+      },
+      "trials": [
+        {
+          "fresh": 15.952312699984759,
+          "cpu": 13.953125,
+          "cached": 0.05255710001802072,
+          "timeline": 4.4489233999629505
+        },
+        {
+          "fresh": 15.98060260002967,
+          "cpu": 14.0,
+          "cached": 0.049074599985033274,
+          "timeline": 3.880649099999573
+        },
+        {
+          "fresh": 15.999823099991772,
+          "cpu": 14.5625,
+          "cached": 0.05989259999478236,
+          "timeline": 4.064710500009824
+        },
+        {
+          "fresh": 15.256843200011645,
+          "cpu": 13.375,
+          "cached": 0.057144600024912506,
+          "timeline": 3.829314200032968
+        }
+      ],
+      "links": {
+        "same_episode": 220,
+        "different_episode": 74,
+        "unresolved_label": 3,
+        "missing_label": 50760,
+        "outside_scope": 0
+      },
+      "reached": 7,
+      "endpoints": 227,
+      "reference": {
+        "hits": 296,
+        "predicted": 51057,
+        "expected": 4661,
+        "recall": 0.06350568547521991,
+        "f1": 0.010624932696794572,
+        "targets_reached": 16,
+        "exact_link_fraction": 0.005797442074544137
+      },
+      "prior_replay_seconds": [
+        1.6950489999726415,
+        1.5202828000183217,
+        1.5044709999929182,
+        1.4672438999987207
+      ],
+      "replay_seconds": [
+        1.5111654000356793,
+        1.3052780999569222,
+        1.3712289999821223,
+        1.4114014999940991
+      ]
+    },
+    "candidate": {
+      "medians": {
+        "fresh": 15.489494350011228,
+        "cpu": 13.5859375,
+        "cached": 0.05515594998723827,
+        "timeline": 4.386898650001967,
+        "replay": 0.48743685000226833
+      },
+      "trials": [
+        {
+          "fresh": 15.354626999993343,
+          "cpu": 13.28125,
+          "cached": 0.05459859996335581,
+          "timeline": 4.2518147000228055
+        },
+        {
+          "fresh": 14.210085699975025,
+          "cpu": 13.03125,
+          "cached": 0.05028160003712401,
+          "timeline": 4.467253300012089
+        },
+        {
+          "fresh": 15.624361700029112,
+          "cpu": 13.890625,
+          "cached": 0.05728039995301515,
+          "timeline": 4.306543999991845
+        },
+        {
+          "fresh": 15.750430000014603,
+          "cpu": 14.21875,
+          "cached": 0.05571330001112074,
+          "timeline": 4.493866100034211
+        }
+      ],
+      "links": {
+        "same_episode": 220,
+        "different_episode": 74,
+        "unresolved_label": 3,
+        "missing_label": 50760,
+        "outside_scope": 0
+      },
+      "reached": 7,
+      "endpoints": 227,
+      "reference": {
+        "hits": 296,
+        "predicted": 51057,
+        "expected": 4661,
+        "recall": 0.06350568547521991,
+        "f1": 0.010624932696794572,
+        "targets_reached": 16,
+        "exact_link_fraction": 0.005797442074544137
+      },
+      "prior_replay_seconds": [
+        1.4842806999804452,
+        1.5266439999686554,
+        1.5265120000112802,
+        1.5552851000102237
+      ],
+      "replay_seconds": [
+        0.5888126999489032,
+        0.4227354000322521,
+        0.4887855999986641,
+        0.48608810000587255
+      ]
+    }
+  },
+  "harrison": {
+    "events": 910336,
+    "direct_links": 17024,
+    "original_hits": 20,
+    "reference": 5937,
+    "added": 0,
+    "removed": 0,
+    "new_pairs": {
+      "agreed": 0,
+      "disagreed": 0,
+      "unverified": 0
+    },
+    "episodes_reached": 6,
+    "eligible": 7,
+    "direct_events": 23,
+    "eligible_events": 439033,
+    "reconstruction": {
+      "complete": 6,
+      "accounted": 439032,
+      "consistent": 7,
+      "conflicting": 0,
+      "unverified": 0,
+      "excluded": 0
+    },
+    "rc21_reconstruction": {
+      "complete": 2,
+      "accounted": 438975,
+      "consistent": 4,
+      "conflicting": 0,
+      "unverified": 0,
+      "excluded": 0
+    },
+    "expanded": [
+      {
+        "family": "dnsteal",
+        "events": 23594,
+        "covered": 2,
+        "accounted": 23594,
+        "complete_sequence": true
+      },
+      {
+        "family": "service_scan",
+        "events": 36,
+        "covered": 3,
+        "accounted": 36,
+        "complete_sequence": true
+      },
+      {
+        "family": "wpscan",
+        "events": 4842,
+        "covered": 2,
+        "accounted": 4842,
+        "complete_sequence": true
+      },
+      {
+        "family": "dirb",
+        "events": 410508,
+        "covered": 0,
+        "accounted": 410507,
+        "complete_sequence": false
+      },
+      {
+        "family": "webshell_cmd",
+        "events": 18,
+        "covered": 2,
+        "accounted": 18,
+        "complete_sequence": true
+      },
+      {
+        "family": "attacker_change_user",
+        "events": 10,
+        "covered": 2,
+        "accounted": 10,
+        "complete_sequence": true
+      },
+      {
+        "family": "escalated_command",
+        "events": 25,
+        "covered": 12,
+        "accounted": 25,
+        "complete_sequence": true
+      }
+    ],
+    "sequence_seconds": 0.4567424999841023,
+    "web_index": {
+      "activities": 3,
+      "linked": 2,
+      "seconds": 8.469627199985553,
+      "rc21_seconds": 14.132002400001511
+    },
+    "timeline_flags": {
+      "order_regression": 2,
+      "gap": 30,
+      "timezone_assumed": 3
+    },
+    "rc21": {
+      "medians": {
+        "fresh": 5.755930799990892,
+        "cpu": 5.40625,
+        "cached": 0.008819200011203066,
+        "timeline": 4.558181700005662,
+        "replay": 0.6620317499910016
+      },
+      "trials": [
+        {
+          "fresh": 6.374909600010142,
+          "cpu": 5.671875,
+          "cached": 0.015330899972468615,
+          "timeline": 4.8495714999735355
+        },
+        {
+          "fresh": 5.664688999997452,
+          "cpu": 5.375,
+          "cached": 0.0093713000533171,
+          "timeline": 4.266791900037788
+        },
+        {
+          "fresh": 5.387832999986131,
+          "cpu": 4.90625,
+          "cached": 0.008267099969089031,
+          "timeline": 4.91175430000294
+        },
+        {
+          "fresh": 5.847172599984333,
+          "cpu": 5.4375,
+          "cached": 0.006510299979709089,
+          "timeline": 4.227413599961437
+        }
+      ],
+      "links": {
+        "same_episode": 15,
+        "different_episode": 3,
+        "unresolved_label": 3,
+        "missing_label": 17003,
+        "outside_scope": 0
+      },
+      "reached": 6,
+      "endpoints": 23,
+      "reference": {
+        "hits": 20,
+        "predicted": 17024,
+        "expected": 5937,
+        "recall": 0.0033687047330301497,
+        "f1": 0.0017420844039893733,
+        "targets_reached": 10,
+        "exact_link_fraction": 0.001174812030075188
+      },
+      "prior_replay_seconds": [
+        0.7510991999879479,
+        0.5124822999932803,
+        0.5173765000072308,
+        0.5191617000382394
+      ],
+      "replay_seconds": [
+        0.6551071999710985,
+        0.6535289000021294,
+        0.6726187000167556,
+        0.6689563000109047
+      ]
+    },
+    "candidate": {
+      "medians": {
+        "fresh": 5.505495549965417,
+        "cpu": 4.9765625,
+        "cached": 0.00851094999234192,
+        "timeline": 4.080708799971035,
+        "replay": 0.4567424999841023
+      },
+      "trials": [
+        {
+          "fresh": 7.180510799982585,
+          "cpu": 5.90625,
+          "cached": 0.008586499956436455,
+          "timeline": 5.735548400029074
+        },
+        {
+          "fresh": 5.24273960001301,
+          "cpu": 4.921875,
+          "cached": 0.00961569999344647,
+          "timeline": 3.9250424000201747
+        },
+        {
+          "fresh": 5.708700599963777,
+          "cpu": 5.03125,
+          "cached": 0.004840300010982901,
+          "timeline": 4.206411799998023
+        },
+        {
+          "fresh": 5.302290499967057,
+          "cpu": 4.8125,
+          "cached": 0.008435400028247386,
+          "timeline": 3.955005799944047
+        }
+      ],
+      "links": {
+        "same_episode": 15,
+        "different_episode": 3,
+        "unresolved_label": 3,
+        "missing_label": 17003,
+        "outside_scope": 0
+      },
+      "reached": 6,
+      "endpoints": 23,
+      "reference": {
+        "hits": 20,
+        "predicted": 17024,
+        "expected": 5937,
+        "recall": 0.0033687047330301497,
+        "f1": 0.0017420844039893733,
+        "targets_reached": 10,
+        "exact_link_fraction": 0.001174812030075188
+      },
+      "prior_replay_seconds": [
+        0.8435024000355043,
+        0.5323093999759294,
+        0.518905500008259,
+        0.5327427000156604
+      ],
+      "replay_seconds": [
+        0.4332602999638766,
+        0.4058200999861583,
+        0.48022470000432804,
+        0.5092733000055887
+      ]
+    }
+  },
+  "santos": {
+    "events": 504355,
+    "direct_links": 10363,
+    "original_hits": 16,
+    "reference": 4774,
+    "added": 0,
+    "removed": 0,
+    "new_pairs": {
+      "agreed": 0,
+      "disagreed": 0,
+      "unverified": 0
+    },
+    "episodes_reached": 6,
+    "eligible": 6,
+    "direct_events": 19,
+    "eligible_events": 16291,
+    "reconstruction": {
+      "complete": 6,
+      "accounted": 16291,
+      "consistent": 6,
+      "conflicting": 0,
+      "unverified": 0,
+      "excluded": 1
+    },
+    "rc21_reconstruction": {
+      "complete": 3,
+      "accounted": 16237,
+      "consistent": 4,
+      "conflicting": 0,
+      "unverified": 0,
+      "excluded": 1
+    },
+    "expanded": [
+      {
+        "family": "dnsteal",
+        "events": 12856,
+        "covered": 2,
+        "accounted": 12856,
+        "complete_sequence": true
+      },
+      {
+        "family": "service_scan",
+        "events": 85,
+        "covered": 2,
+        "accounted": 85,
+        "complete_sequence": true
+      },
+      {
+        "family": "wpscan",
+        "events": 3287,
+        "covered": 3,
+        "accounted": 3287,
+        "complete_sequence": true
+      },
+      {
+        "family": "webshell_cmd",
+        "events": 36,
+        "covered": 2,
+        "accounted": 36,
+        "complete_sequence": true
+      },
+      {
+        "family": "attacker_change_user",
+        "events": 10,
+        "covered": 2,
+        "accounted": 10,
+        "complete_sequence": true
+      },
+      {
+        "family": "escalated_command",
+        "events": 17,
+        "covered": 8,
+        "accounted": 17,
+        "complete_sequence": true
+      }
+    ],
+    "sequence_seconds": 0.25237174998619594,
+    "web_index": {
+      "activities": 4,
+      "linked": 2,
+      "seconds": 4.486443399975542,
+      "rc21_seconds": 7.554420900007244
+    },
+    "timeline_flags": {
+      "order_regression": 1,
+      "gap": 31,
+      "timezone_assumed": 3
+    },
+    "rc21": {
+      "medians": {
+        "fresh": 3.946194199990714,
+        "cpu": 3.578125,
+        "cached": 0.004590250027831644,
+        "timeline": 2.627612800017232,
+        "replay": 0.3517146999947727
+      },
+      "trials": [
+        {
+          "fresh": 3.9320044000050984,
+          "cpu": 3.5,
+          "cached": 0.004749300016555935,
+          "timeline": 2.4015511999605224
+        },
+        {
+          "fresh": 3.9603839999763295,
+          "cpu": 3.65625,
+          "cached": 0.002224799944087863,
+          "timeline": 2.6722890000091866
+        },
+        {
+          "fresh": 4.153843500011135,
+          "cpu": 3.75,
+          "cached": 0.004519500012975186,
+          "timeline": 2.5829366000252776
+        },
+        {
+          "fresh": 3.5030773999751545,
+          "cpu": 3.109375,
+          "cached": 0.0046610000426881015,
+          "timeline": 2.763476299995091
+        }
+      ],
+      "links": {
+        "same_episode": 12,
+        "different_episode": 3,
+        "unresolved_label": 3,
+        "missing_label": 10345,
+        "outside_scope": 0
+      },
+      "reached": 6,
+      "endpoints": 19,
+      "reference": {
+        "hits": 16,
+        "predicted": 10363,
+        "expected": 4774,
+        "recall": 0.0033514872224549644,
+        "f1": 0.0021140252361762568,
+        "targets_reached": 8,
+        "exact_link_fraction": 0.0015439544533436265
+      },
+      "prior_replay_seconds": [
+        0.3928048000088893,
+        0.3903221000218764,
+        0.4246080999728292,
+        0.40558989997953176
+      ],
+      "replay_seconds": [
+        0.34965639997972175,
+        0.32793880003737286,
+        0.3537730000098236,
+        0.3767550000338815
+      ]
+    },
+    "candidate": {
+      "medians": {
+        "fresh": 3.6865090999926906,
+        "cpu": 3.2421875,
+        "cached": 0.0028637500072363764,
+        "timeline": 2.647629050014075,
+        "replay": 0.25237174998619594
+      },
+      "trials": [
+        {
+          "fresh": 3.6788999999989755,
+          "cpu": 3.203125,
+          "cached": 0.004530500038526952,
+          "timeline": 2.618224900041241
+        },
+        {
+          "fresh": 3.6941181999864057,
+          "cpu": 3.34375,
+          "cached": 0.0022237999946810305,
+          "timeline": 2.6770331999869086
+        },
+        {
+          "fresh": 3.724503699981142,
+          "cpu": 3.28125,
+          "cached": 0.002122799982316792,
+          "timeline": 2.512834399996791
+        },
+        {
+          "fresh": 3.547590400034096,
+          "cpu": 2.96875,
+          "cached": 0.0035037000197917223,
+          "timeline": 2.801598600053694
+        }
+      ],
+      "links": {
+        "same_episode": 12,
+        "different_episode": 3,
+        "unresolved_label": 3,
+        "missing_label": 10345,
+        "outside_scope": 0
+      },
+      "reached": 6,
+      "endpoints": 19,
+      "reference": {
+        "hits": 16,
+        "predicted": 10363,
+        "expected": 4774,
+        "recall": 0.0033514872224549644,
+        "f1": 0.0021140252361762568,
+        "targets_reached": 8,
+        "exact_link_fraction": 0.0015439544533436265
+      },
+      "prior_replay_seconds": [
+        0.4535287999897264,
+        0.41958129999693483,
+        0.42496650002431124,
+        0.4129355000331998
+      ],
+      "replay_seconds": [
+        0.2513945999671705,
+        0.20692040002904832,
+        0.25334890000522137,
+        0.25526030000764877
+      ]
+    }
+  },
+  "missing": {
+    "upgrade": {
+      "rc21": {
+        "first": 0.6257027999963611,
+        "repeat": 0.00033519999124109745,
+        "digest": "a5c4bf5197b4b7cd800009491b9f7fd97bde40bcefb4ebdefd91ab67b2db1577",
+        "gaps": 28
+      },
+      "candidate": {
+        "first": 0.5897203999920748,
+        "repeat": 0.0003098000306636095,
+        "digest": "a5c4bf5197b4b7cd800009491b9f7fd97bde40bcefb4ebdefd91ab67b2db1577",
+        "gaps": 28
+      }
+    },
+    "cold": {
+      "rc21": {
+        "first": 7.8118888000026345,
+        "repeat": 0.0003489000373519957,
+        "digest": "a5c4bf5197b4b7cd800009491b9f7fd97bde40bcefb4ebdefd91ab67b2db1577",
+        "gaps": 28
+      },
+      "candidate": {
+        "first": 6.786884500004817,
+        "repeat": 0.0002934999647550285,
+        "digest": "a5c4bf5197b4b7cd800009491b9f7fd97bde40bcefb4ebdefd91ab67b2db1577",
+        "gaps": 28
+      }
+    },
+    "cold_reverse": {
+      "candidate": {
+        "first": 6.771035599987954,
+        "repeat": 0.0005017999792471528,
+        "digest": "a5c4bf5197b4b7cd800009491b9f7fd97bde40bcefb4ebdefd91ab67b2db1577",
+        "gaps": 28
+      },
+      "rc21": {
+        "first": 8.443719800037798,
+        "repeat": 0.00038540002424269915,
+        "digest": "a5c4bf5197b4b7cd800009491b9f7fd97bde40bcefb4ebdefd91ab67b2db1577",
+        "gaps": 28
+      }
+    }
+  },
+  "page": {
+    "rc21": {
+      "filters": 16.015452299965546,
+      "complete": 16.0154606999713
+    },
+    "candidate": {
+      "filters": 0.1017234000028111,
+      "complete": 13.686702500039246
+    }
+  },
+  "day04": {
+    "records": 100000,
+    "sha256": "5d68a3b3a7a2a918e40620b0e4cdd300df1d979b349b2a98ad2298e5c9f55247",
+    "boundaries": 40559,
+    "multi_host_accounts": 243,
+    "reference": 9774,
+    "multi_host_reference": 5406,
+    "missing_ids": 28,
+    "original": {
+      "rc21": {
+        "hits": 9774,
+        "predicted": 9901,
+        "wrong": 0,
+        "unverified": 127,
+        "multi_host_hits": 5406,
+        "seconds": 0.3361184000095818,
+        "trials": [
+          0.3347856000182219,
+          0.3389607999706641,
+          0.33745120000094175,
+          0.33269199996721
+        ]
+      },
+      "candidate": {
+        "hits": 9774,
+        "predicted": 9901,
+        "wrong": 0,
+        "unverified": 127,
+        "multi_host_hits": 5406,
+        "seconds": 0.32861490000505,
+        "trials": [
+          0.31548960000509396,
+          0.3242694000364281,
+          0.3329603999736719,
+          0.3445731000392698
+        ]
+      },
+      "change": {
+        "added": 0,
+        "verified": 0,
+        "lost": 0
+      }
+    },
+    "masked": {
+      "rc21": {
+        "hits": 277,
+        "predicted": 281,
+        "wrong": 4,
+        "unverified": 0,
+        "multi_host_hits": 123,
+        "seconds": 0.30386559999897145,
+        "trials": [
+          0.28616740001598373,
+          0.29966680001234636,
+          0.30806439998559654,
+          0.3145601999713108
+        ]
+      },
+      "candidate": {
+        "hits": 325,
+        "predicted": 329,
+        "wrong": 4,
+        "unverified": 0,
+        "multi_host_hits": 140,
+        "seconds": 0.3042339499806985,
+        "trials": [
+          0.2996784999850206,
+          0.2982893000007607,
+          0.31259269994916394,
+          0.30878939997637644
+        ]
+      },
+      "change": {
+        "added": 48,
+        "verified": 48,
+        "lost": 0
+      }
+    }
+  },
+  "day21": {
+    "records": 100000,
+    "sha256": "516e3ba132e82f9f7e17e34b1f84035c191eba34c843ce1934a654cdd105c53b",
+    "boundaries": 42329,
+    "multi_host_accounts": 313,
+    "reference": 11277,
+    "multi_host_reference": 6843,
+    "missing_ids": 30,
+    "original": {
+      "rc21": {
+        "hits": 11276,
+        "predicted": 11412,
+        "wrong": 0,
+        "unverified": 136,
+        "multi_host_hits": 6843,
+        "seconds": 0.3506616000086069,
+        "trials": [
+          0.33290500001749024,
+          0.35786029999144375,
+          0.34346290002577007,
+          0.37425350002013147
+        ]
+      },
+      "candidate": {
+        "hits": 11276,
+        "predicted": 11412,
+        "wrong": 0,
+        "unverified": 136,
+        "multi_host_hits": 6843,
+        "seconds": 0.3473580999998376,
+        "trials": [
+          0.31584719999227673,
+          0.34797170001547784,
+          0.3467444999841973,
+          0.35382130002835765
+        ]
+      },
+      "change": {
+        "added": 0,
+        "verified": 0,
+        "lost": 0
+      }
+    },
+    "masked": {
+      "rc21": {
+        "hits": 382,
+        "predicted": 388,
+        "wrong": 6,
+        "unverified": 0,
+        "multi_host_hits": 184,
+        "seconds": 0.31156535001355223,
+        "trials": [
+          0.3141036999877542,
+          0.3209210999775678,
+          0.30902700003935024,
+          0.2806251999572851
+        ]
+      },
+      "candidate": {
+        "hits": 424,
+        "predicted": 430,
+        "wrong": 6,
+        "unverified": 0,
+        "multi_host_hits": 194,
+        "seconds": 0.3129695499665104,
+        "trials": [
+          0.33342159999301657,
+          0.3255609999760054,
+          0.30037809995701537,
+          0.2829992999904789
+        ]
+      },
+      "change": {
+        "added": 42,
+        "verified": 42,
+        "lost": 0
+      }
+    }
+  },
+  "day01": {
+    "records": 100000,
+    "sha256": "7eca5f872fa0b17e97a0b88f1663c5ac146dcdb8400c7cfba7cd0a69e8fadc6b",
+    "boundaries": 36244,
+    "multi_host_accounts": 264,
+    "reference": 11339,
+    "multi_host_reference": 6527,
+    "missing_ids": 48,
+    "original": {
+      "rc21": {
+        "hits": 11338,
+        "predicted": 11381,
+        "wrong": 0,
+        "unverified": 43,
+        "multi_host_hits": 6527,
+        "seconds": 0.14477584999985993,
+        "trials": [
+          0.15434469998581335,
+          0.1456095000030473,
+          0.14394219999667257,
+          0.14332570001715794
+        ]
+      },
+      "candidate": {
+        "hits": 11338,
+        "predicted": 11381,
+        "wrong": 0,
+        "unverified": 43,
+        "multi_host_hits": 6527,
+        "seconds": 0.13846444999217056,
+        "trials": [
+          0.13884129998041317,
+          0.13808760000392795,
+          0.14490179996937513,
+          0.1351400999701582
+        ]
+      },
+      "change": {
+        "added": 0,
+        "verified": 0,
+        "lost": 0
+      }
+    },
+    "masked": {
+      "rc21": {
+        "hits": 421,
+        "predicted": 421,
+        "wrong": 0,
+        "unverified": 0,
+        "multi_host_hits": 150,
+        "seconds": 0.1220995000039693,
+        "trials": [
+          0.12297950003994629,
+          0.11682979995384812,
+          0.1212194999679923,
+          0.12394230003701523
+        ]
+      },
+      "candidate": {
+        "hits": 498,
+        "predicted": 498,
+        "wrong": 0,
+        "unverified": 0,
+        "multi_host_hits": 179,
+        "seconds": 0.1219686999975238,
+        "trials": [
+          0.12183379998896271,
+          0.11672260001068935,
+          0.12345950002782047,
+          0.12210360000608489
+        ]
+      },
+      "change": {
+        "added": 77,
+        "verified": 77,
+        "lost": 0
+      }
+    }
+  },
+  "day08": {
+    "records": 100000,
+    "sha256": "2f811f87bd44319fa5f6d2e9a67f5419351a43e273efdf3cf4d566020f3f08f1",
+    "boundaries": 34975,
+    "multi_host_accounts": 209,
+    "reference": 8620,
+    "multi_host_reference": 4846,
+    "missing_ids": 30,
+    "original": {
+      "rc21": {
+        "hits": 8620,
+        "predicted": 8671,
+        "wrong": 0,
+        "unverified": 51,
+        "multi_host_hits": 4846,
+        "seconds": 0.12512395001249388,
+        "trials": [
+          0.1261036999640055,
+          0.1229651999892667,
+          0.12426950002554804,
+          0.12597839999943972
+        ]
+      },
+      "candidate": {
+        "hits": 8620,
+        "predicted": 8671,
+        "wrong": 0,
+        "unverified": 51,
+        "multi_host_hits": 4846,
+        "seconds": 0.12218430000939406,
+        "trials": [
+          0.1235043000197038,
+          0.12050469999667257,
+          0.12086429999908432,
+          0.12679400003980845
+        ]
+      },
+      "change": {
+        "added": 0,
+        "verified": 0,
+        "lost": 0
+      }
+    },
+    "masked": {
+      "rc21": {
+        "hits": 268,
+        "predicted": 269,
+        "wrong": 1,
+        "unverified": 0,
+        "multi_host_hits": 120,
+        "seconds": 0.1087198999885004,
+        "trials": [
+          0.11278879997553304,
+          0.10867099999450147,
+          0.10876879998249933,
+          0.10857159999432042
+        ]
+      },
+      "candidate": {
+        "hits": 297,
+        "predicted": 298,
+        "wrong": 1,
+        "unverified": 0,
+        "multi_host_hits": 133,
+        "seconds": 0.11397254999610595,
+        "trials": [
+          0.11502079997444525,
+          0.11292430001776665,
+          0.1151594000402838,
+          0.11196180002298206
+        ]
+      },
+      "change": {
+        "added": 29,
+        "verified": 29,
+        "lost": 0
+      }
+    }
+  },
+  "day15": {
+    "records": 100000,
+    "sha256": "befde1b1c9e58147ae417e0d065a00d9bfaacfd56c034b73845d042b22db025b",
+    "boundaries": 27452,
+    "multi_host_accounts": 130,
+    "reference": 5844,
+    "multi_host_reference": 4334,
+    "missing_ids": 26,
+    "original": {
+      "rc21": {
+        "hits": 5844,
+        "predicted": 5872,
+        "wrong": 0,
+        "unverified": 28,
+        "multi_host_hits": 4334,
+        "seconds": 0.09753375002765097,
+        "trials": [
+          0.10420520004117861,
+          0.09863680001581088,
+          0.09613570000510663,
+          0.09643070003949106
+        ]
+      },
+      "candidate": {
+        "hits": 5844,
+        "predicted": 5872,
+        "wrong": 0,
+        "unverified": 28,
+        "multi_host_hits": 4334,
+        "seconds": 0.09972865000599995,
+        "trials": [
+          0.10330710001289845,
+          0.11317019996931776,
+          0.09505780000472441,
+          0.09615019999910146
+        ]
+      },
+      "change": {
+        "added": 0,
+        "verified": 0,
+        "lost": 0
+      }
+    },
+    "masked": {
+      "rc21": {
+        "hits": 237,
+        "predicted": 237,
+        "wrong": 0,
+        "unverified": 0,
+        "multi_host_hits": 96,
+        "seconds": 0.08958765002898872,
+        "trials": [
+          0.09347099997103214,
+          0.09113880002405494,
+          0.0880365000339225,
+          0.08527089998824522
+        ]
+      },
+      "candidate": {
+        "hits": 265,
+        "predicted": 265,
+        "wrong": 0,
+        "unverified": 0,
+        "multi_host_hits": 106,
+        "seconds": 0.08877279999433085,
+        "trials": [
+          0.08968849998200312,
+          0.08849729999201372,
+          0.08791480003856122,
+          0.08904829999664798
+        ]
+      },
+      "change": {
+        "added": 28,
+        "verified": 28,
+        "lost": 0
+      }
+    }
+  },
+  "day28": {
+    "records": 100000,
+    "sha256": "15ee757489145b27318b76a643caab1304598a44020b2da740abddae10023ef0",
+    "boundaries": 41252,
+    "multi_host_accounts": 281,
+    "reference": 11331,
+    "multi_host_reference": 6333,
+    "missing_ids": 41,
+    "original": {
+      "rc21": {
+        "hits": 11330,
+        "predicted": 11509,
+        "wrong": 0,
+        "unverified": 179,
+        "multi_host_hits": 6333,
+        "seconds": 0.15033765000407584,
+        "trials": [
+          0.15403269999660552,
+          0.15138180000940338,
+          0.1492934999987483,
+          0.14808610000181943
+        ]
+      },
+      "candidate": {
+        "hits": 11330,
+        "predicted": 11509,
+        "wrong": 0,
+        "unverified": 179,
+        "multi_host_hits": 6333,
+        "seconds": 0.14747384999645874,
+        "trials": [
+          0.14671070000622422,
+          0.14823699998669326,
+          0.14908660005312413,
+          0.14540400000987574
+        ]
+      },
+      "change": {
+        "added": 0,
+        "verified": 0,
+        "lost": 0
+      }
+    },
+    "masked": {
+      "rc21": {
+        "hits": 428,
+        "predicted": 430,
+        "wrong": 2,
+        "unverified": 0,
+        "multi_host_hits": 175,
+        "seconds": 0.13433434997568838,
+        "trials": [
+          0.13960499997483566,
+          0.1350076999515295,
+          0.13366099999984726,
+          0.1330411999952048
+        ]
+      },
+      "candidate": {
+        "hits": 458,
+        "predicted": 460,
+        "wrong": 2,
+        "unverified": 0,
+        "multi_host_hits": 191,
+        "seconds": 0.14006944998982362,
+        "trials": [
+          0.14138570002978668,
+          0.14115540002239868,
+          0.13898349995724857,
+          0.1364676999510266
+        ]
+      },
+      "change": {
+        "added": 30,
+        "verified": 30,
+        "lost": 0
+      }
+    }
+  },
+  "partial": {
+    "rc21": {
+      "reference": 192,
+      "predicted": 192,
+      "hits": 192,
+      "missed": 0,
+      "false_links": 0,
+      "other_relationships": 288
+    },
+    "candidate": {
+      "reference": 192,
+      "predicted": 192,
+      "hits": 192,
+      "missed": 0,
+      "false_links": 0,
+      "other_relationships": 288
+    }
+  },
+  "ssh": {
+    "rc21": {
+      "reference": 192,
+      "predicted": 192,
+      "hits": 192,
+      "false_links": 0,
+      "missed": 0
+    },
+    "candidate": {
+      "reference": 192,
+      "predicted": 192,
+      "hits": 192,
+      "false_links": 0,
+      "missed": 0
+    }
+  },
+  "verified": {
+    "account_only": {
+      "events": 1191,
+      "typed": 0,
+      "accounts": 3,
+      "eligible_requests": 43,
+      "rc21": {
+        "hits": 43,
+        "predicted": 510,
+        "expected": 337,
+        "precision": 0.08431372549019608,
+        "recall": 0.12759643916913946,
+        "f1": 0.10153482880755609,
+        "seconds": 0.009238500002538785,
+        "different_request": 467,
+        "reached_requests": 43
+      },
+      "candidate": {
+        "hits": 43,
+        "predicted": 510,
+        "expected": 337,
+        "precision": 0.08431372549019608,
+        "recall": 0.12759643916913946,
+        "f1": 0.10153482880755609,
+        "seconds": 0.008431649970589206,
+        "different_request": 467,
+        "reached_requests": 43
+      },
+      "delta": {
+        "added_hits": 0,
+        "added_unmatched": 0,
+        "lost_hits": 0,
+        "removed_unmatched": 0
+      }
+    },
+    "service_context": {
+      "events": 1191,
+      "typed": 1191,
+      "accounts": 3,
+      "eligible_requests": 43,
+      "rc21": {
+        "hits": 337,
+        "predicted": 337,
+        "expected": 337,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "seconds": 0.007522900006733835,
+        "different_request": 0,
+        "reached_requests": 43
+      },
+      "candidate": {
+        "hits": 337,
+        "predicted": 337,
+        "expected": 337,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "seconds": 0.007658649992663413,
+        "different_request": 0,
+        "reached_requests": 43
+      },
+      "delta": {
+        "added_hits": 0,
+        "added_unmatched": 0,
+        "lost_hits": 0,
+        "removed_unmatched": 0
+      },
+      "import_verified": true
+    },
+    "openstack_normal1.log": {
+      "excluded_rows": 1195,
+      "events": 29882,
+      "typed": 29882,
+      "accounts": 3,
+      "eligible_requests": 1069,
+      "rc21": {
+        "hits": 8553,
+        "predicted": 8553,
+        "expected": 8553,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "seconds": 0.26796875000582077,
+        "different_request": 0,
+        "reached_requests": 1069
+      },
+      "candidate": {
+        "hits": 8553,
+        "predicted": 8553,
+        "expected": 8553,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "seconds": 0.26300750000518747,
+        "different_request": 0,
+        "reached_requests": 1069
+      },
+      "delta": {
+        "added_hits": 0,
+        "added_unmatched": 0,
+        "lost_hits": 0,
+        "removed_unmatched": 0
+      },
+      "import_verified": true
+    },
+    "openstack_normal2.log": {
+      "excluded_rows": 0,
+      "events": 73368,
+      "typed": 73368,
+      "accounts": 4,
+      "eligible_requests": 2625,
+      "rc21": {
+        "hits": 21003,
+        "predicted": 21003,
+        "expected": 21003,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "seconds": 0.6942194500297774,
+        "different_request": 0,
+        "reached_requests": 2625
+      },
+      "candidate": {
+        "hits": 21003,
+        "predicted": 21003,
+        "expected": 21003,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "seconds": 0.6842375500127673,
+        "different_request": 0,
+        "reached_requests": 2625
+      },
+      "delta": {
+        "added_hits": 0,
+        "added_unmatched": 0,
+        "lost_hits": 0,
+        "removed_unmatched": 0
+      },
+      "import_verified": true
+    },
+    "openstack_abnormal.log": {
+      "excluded_rows": 0,
+      "events": 11059,
+      "typed": 11059,
+      "accounts": 3,
+      "eligible_requests": 392,
+      "rc21": {
+        "hits": 3136,
+        "predicted": 3136,
+        "expected": 3136,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "seconds": 0.08577490001334809,
+        "different_request": 0,
+        "reached_requests": 392
+      },
+      "candidate": {
+        "hits": 3136,
+        "predicted": 3136,
+        "expected": 3136,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "seconds": 0.09745849997852929,
+        "different_request": 0,
+        "reached_requests": 392
+      },
+      "delta": {
+        "added_hits": 0,
+        "added_unmatched": 0,
+        "lost_hits": 0,
+        "removed_unmatched": 0
+      },
+      "import_verified": true
+    }
+  },
+  "lookup": {
+    "conditions": {
+      "wrong_site": 32,
+      "unconfirmed": 32,
+      "encoded": 32,
+      "different_name": 32,
+      "two_requests": 32,
+      "other_second": 32,
+      "competing_client": 32,
+      "different_answer": 32,
+      "old_assignment": 32,
+      "linked": 32
+    },
+    "positives": 64,
+    "controls": 256,
+    "rc21": {
+      "hits": 64,
+      "misses": 0,
+      "false_links": 0,
+      "outcomes": {
+        "linked": 32,
+        "encoded": 32
+      }
+    },
+    "candidate": {
+      "hits": 64,
+      "misses": 0,
+      "false_links": 0,
+      "outcomes": {
+        "linked": 32,
+        "encoded": 32
+      }
+    }
+  },
+  "dns": {
+    "regression": {
+      "summary": {
+        "rc21": {
+          "positive": 18,
+          "negative": 22,
+          "true_positive": 18,
+          "false_positive": 0,
+          "no_queries": 0,
+          "parse_seconds": 120.05396400000001,
+          "review_seconds": 6.8346719500550535,
+          "paired": 601147,
+          "questions": 997975,
+          "packets": 1953317
+        },
+        "candidate": {
+          "positive": 18,
+          "negative": 22,
+          "true_positive": 18,
+          "false_positive": 0,
+          "no_queries": 0,
+          "parse_seconds": 120.05396400000001,
+          "review_seconds": 5.487412549991859,
+          "paired": 601147,
+          "questions": 997975,
+          "packets": 1953317
+        }
+      },
+      "files": {
+        "3a383980f3b83e0c9832ddb45b90ed3664867fd12df701df0375fdae08c9cef4": {
+          "positive": false,
+          "rc21": {
+            "packets": 30000,
+            "parse_seconds": 1.962299,
+            "review_seconds": 0.03615970001555979,
+            "trials": [
+              0.0411978000192903,
+              0.03398680000100285,
+              0.031923600006848574,
+              0.03833260003011674
+            ],
+            "questions": 15000,
+            "paired": 1871,
+            "candidates": 0
+          },
+          "candidate": {
+            "packets": 30000,
+            "parse_seconds": 1.962299,
+            "review_seconds": 0.03349050000542775,
+            "trials": [
+              0.03359050001017749,
+              0.03647380002075806,
+              0.033390500000678,
+              0.030045000021345913
+            ],
+            "questions": 15000,
+            "paired": 1871,
+            "candidates": 0
+          }
+        },
+        "9e2d387cce2ae60d4201b7dedbd1700b68bcb7d0b7901a751fb51ecb4b898ba3": {
+          "positive": false,
+          "candidate": {
+            "packets": 30000,
+            "parse_seconds": 1.690731,
+            "review_seconds": 0.028434199979528785,
+            "trials": [
+              0.03080989996669814,
+              0.02853419998427853,
+              0.02833419997477904,
+              0.028066599974408746
+            ],
+            "questions": 15000,
+            "paired": 1448,
+            "candidates": 0
+          },
+          "rc21": {
+            "packets": 30000,
+            "parse_seconds": 1.690731,
+            "review_seconds": 0.028116000001318753,
+            "trials": [
+              0.027155300020240247,
+              0.030423799995332956,
+              0.02876539999851957,
+              0.027466600004117936
+            ],
+            "questions": 15000,
+            "paired": 1448,
+            "candidates": 0
+          }
+        },
+        "026319857a75d817e23223d27252b0397a360e5ee25b8e0f5da38bf8c8ae90bc": {
+          "positive": false,
+          "rc21": {
+            "packets": 30000,
+            "parse_seconds": 1.638579,
+            "review_seconds": 0.028330900007858872,
+            "trials": [
+              0.028476800012867898,
+              0.03195229999255389,
+              0.028155600011814386,
+              0.028185000002849847
+            ],
+            "questions": 15000,
+            "paired": 1508,
+            "candidates": 0
+          },
+          "candidate": {
+            "packets": 30000,
+            "parse_seconds": 1.638579,
+            "review_seconds": 0.03069644997594878,
+            "trials": [
+              0.03508030000375584,
+              0.032898299978114665,
+              0.028494599973782897,
+              0.0276004999759607
+            ],
+            "questions": 15000,
+            "paired": 1508,
+            "candidates": 0
+          }
+        },
+        "988bb15ec3d08a0764e1d34a54131a2d3a4d3abb0a5da3d0dbfcd127cf7bc49b": {
+          "positive": false,
+          "candidate": {
+            "packets": 30000,
+            "parse_seconds": 1.663061,
+            "review_seconds": 0.02872979998937808,
+            "trials": [
+              0.026762699999380857,
+              0.029774800001177937,
+              0.02966289996402338,
+              0.027796700014732778
+            ],
+            "questions": 15000,
+            "paired": 1550,
+            "candidates": 0
+          },
+          "rc21": {
+            "packets": 30000,
+            "parse_seconds": 1.663061,
+            "review_seconds": 0.02983304997906089,
+            "trials": [
+              0.030938500014599413,
+              0.029015299980528653,
+              0.030650799977593124,
+              0.027545100019779056
+            ],
+            "questions": 15000,
+            "paired": 1550,
+            "candidates": 0
+          }
+        },
+        "00db8e1c8540be6aab64fa8e2dc1ce261cb34e7c9e6f66fb251fe619aa8cf197": {
+          "positive": false,
+          "rc21": {
+            "packets": 30000,
+            "parse_seconds": 1.698712,
+            "review_seconds": 0.02931725000962615,
+            "trials": [
+              0.029521999997086823,
+              0.026890100038144737,
+              0.029112500022165477,
+              0.029746599961072206
+            ],
+            "questions": 15000,
+            "paired": 1714,
+            "candidates": 0
+          },
+          "candidate": {
+            "packets": 30000,
+            "parse_seconds": 1.698712,
+            "review_seconds": 0.028719750000163913,
+            "trials": [
+              0.029367799987085164,
+              0.028071700013242662,
+              0.03097439999692142,
+              0.02730590000282973
+            ],
+            "questions": 15000,
+            "paired": 1714,
+            "candidates": 0
+          }
+        },
+        "933e7d6bd103ba539aab64d095abd6a1248cd26eadc1c0482d63df7324ff8103": {
+          "positive": false,
+          "candidate": {
+            "packets": 30000,
+            "parse_seconds": 1.670779,
+            "review_seconds": 0.031144100008532405,
+            "trials": [
+              0.03246380004566163,
+              0.03076420002616942,
+              0.03152399999089539,
+              0.029813900007866323
+            ],
+            "questions": 15000,
+            "paired": 2194,
+            "candidates": 0
+          },
+          "rc21": {
+            "packets": 30000,
+            "parse_seconds": 1.670779,
+            "review_seconds": 0.03247859998373315,
+            "trials": [
+              0.03165280004031956,
+              0.03736800001934171,
+              0.03252859995700419,
+              0.032428600010462105
+            ],
+            "questions": 15000,
+            "paired": 2194,
+            "candidates": 0
+          }
+        },
+        "7fafa41058a3451503d105ae180810aafa84bace5388dac24fb17040bae7828d": {
+          "positive": false,
+          "rc21": {
+            "packets": 30000,
+            "parse_seconds": 1.722053,
+            "review_seconds": 0.030364350008312613,
+            "trials": [
+              0.030354799993801862,
+              0.030373900022823364,
+              0.03317699994659051,
+              0.028909900051075965
+            ],
+            "questions": 15000,
+            "paired": 2274,
+            "candidates": 0
+          },
+          "candidate": {
+            "packets": 30000,
+            "parse_seconds": 1.722053,
+            "review_seconds": 0.030157000030158088,
+            "trials": [
+              0.028970199986360967,
+              0.02911530004348606,
+              0.03227040002821013,
+              0.031198700016830117
+            ],
+            "questions": 15000,
+            "paired": 2274,
+            "candidates": 0
+          }
+        },
+        "a567ef2bcda9c07da0fb3e58aee47992073d3354a624c15f6691aae605301be6": {
+          "positive": false,
+          "candidate": {
+            "packets": 30000,
+            "parse_seconds": 1.583098,
+            "review_seconds": 0.033936249994440004,
+            "trials": [
+              0.028383400000166148,
+              0.03319069999270141,
+              0.03512930002762005,
+              0.0346817999961786
+            ],
+            "questions": 15000,
+            "paired": 2286,
+            "candidates": 0
+          },
+          "rc21": {
+            "packets": 30000,
+            "parse_seconds": 1.583098,
+            "review_seconds": 0.03358330004266463,
+            "trials": [
+              0.03296920005232096,
+              0.05869179998990148,
+              0.03419740003300831,
+              0.03262449998874217
+            ],
+            "questions": 15000,
+            "paired": 2286,
+            "candidates": 0
+          }
+        },
+        "2ca554233f04e46047f674e234157b223738dff4cc8eae20324ffc0855f20fa5": {
+          "positive": false,
+          "rc21": {
+            "packets": 30000,
+            "parse_seconds": 1.674037,
+            "review_seconds": 0.0321937000262551,
+            "trials": [
+              0.03098909999243915,
+              0.03253180003957823,
+              0.036817200016230345,
+              0.03185560001293197
+            ],
+            "questions": 15000,
+            "paired": 2204,
+            "candidates": 0
+          },
+          "candidate": {
+            "packets": 30000,
+            "parse_seconds": 1.674037,
+            "review_seconds": 0.033913400024175644,
+            "trials": [
+              0.0374063000199385,
+              0.034467500052414834,
+              0.031422700034454465,
+              0.03335929999593645
+            ],
+            "questions": 15000,
+            "paired": 2204,
+            "candidates": 0
+          }
+        },
+        "8d9aeb9cd386af8ad9c8cb1cae86513b188abe92b482106215e36643d5f7aa60": {
+          "positive": false,
+          "candidate": {
+            "packets": 30000,
+            "parse_seconds": 1.65764,
+            "review_seconds": 0.032286400004522875,
+            "trials": [
+              0.032504000002518296,
+              0.03253899997798726,
+              0.032068800006527454,
+              0.030722900002729148
+            ],
+            "questions": 15000,
+            "paired": 2122,
+            "candidates": 0
+          },
+          "rc21": {
+            "packets": 30000,
+            "parse_seconds": 1.65764,
+            "review_seconds": 0.032021749997511506,
+            "trials": [
+              0.0326082999818027,
+              0.031909900018945336,
+              0.032133599976077676,
+              0.030415499990340322
+            ],
+            "questions": 15000,
+            "paired": 2122,
+            "candidates": 0
+          }
+        },
+        "508668addd6528925586b22e948aa545cb718712907b7da6e17609d90d56c2bb": {
+          "positive": false,
+          "rc21": {
+            "packets": 100000,
+            "parse_seconds": 8.887359,
+            "review_seconds": 0.3927323499810882,
+            "trials": [
+              0.4675641999929212,
+              0.4191642999649048,
+              0.31678930000634864,
+              0.3663003999972716
+            ],
+            "questions": 44340,
+            "paired": 22090,
+            "candidates": 0
+          },
+          "candidate": {
+            "packets": 100000,
+            "parse_seconds": 8.887359,
+            "review_seconds": 0.20517095000832342,
+            "trials": [
+              0.23489590000826865,
+              0.2174146000179462,
+              0.18386340001598,
+              0.19292729999870062
+            ],
+            "questions": 44340,
+            "paired": 22090,
+            "candidates": 0
+          }
+        },
+        "0d8c5bb0baa45c57da3d50768f4255b861eb18184359afdf0adde15e0ff33a80": {
+          "positive": true,
+          "candidate": {
+            "packets": 50000,
+            "parse_seconds": 3.32041,
+            "review_seconds": 0.15349090000381693,
+            "trials": [
+              0.15112649998627603,
+              0.17201909999130294,
+              0.15585530002135783,
+              0.14724600000772625
+            ],
+            "questions": 25003,
+            "paired": 24997,
+            "candidates": 1
+          },
+          "rc21": {
+            "packets": 50000,
+            "parse_seconds": 3.32041,
+            "review_seconds": 0.18389679997926578,
+            "trials": [
+              0.20276559999911115,
+              0.1660963000031188,
+              0.20169729995541275,
+              0.13563700002850965
+            ],
+            "questions": 25003,
+            "paired": 24997,
+            "candidates": 1
+          }
+        },
+        "5fbca596b333fd76995b01515661fea574153a9667a322c45d48c87d86976f19": {
+          "positive": true,
+          "rc21": {
+            "packets": 50000,
+            "parse_seconds": 2.970207,
+            "review_seconds": 0.16561954998178408,
+            "trials": [
+              0.15729099995223805,
+              0.1961394000099972,
+              0.14110800001071766,
+              0.1739481000113301
+            ],
+            "questions": 25018,
+            "paired": 24967,
+            "candidates": 1
+          },
+          "candidate": {
+            "packets": 50000,
+            "parse_seconds": 2.970207,
+            "review_seconds": 0.1486482500040438,
+            "trials": [
+              0.14969320001546293,
+              0.14760329999262467,
+              0.14436490001389757,
+              0.15072829998098314
+            ],
+            "questions": 25018,
+            "paired": 24967,
+            "candidates": 1
+          }
+        },
+        "b0cd6d3df728f3a5373bb50b39683a570c28850b5aa40d053e94c91f77246341": {
+          "positive": true,
+          "candidate": {
+            "packets": 50000,
+            "parse_seconds": 4.005198,
+            "review_seconds": 0.20538615001714788,
+            "trials": [
+              0.20685790001880378,
+              0.1928421999909915,
+              0.21315269998740405,
+              0.203914400015492
+            ],
+            "questions": 25000,
+            "paired": 25000,
+            "candidates": 1
+          },
+          "rc21": {
+            "packets": 50000,
+            "parse_seconds": 4.005198,
+            "review_seconds": 0.21983844999340363,
+            "trials": [
+              0.23244250001152977,
+              0.19490149995544925,
+              0.22145249997265637,
+              0.2182244000141509
+            ],
+            "questions": 25000,
+            "paired": 25000,
+            "candidates": 1
+          }
+        },
+        "d617858ca4676b477e8b24308e6505be91a88f6a73d1eafd070b53dedaf835c7": {
+          "positive": true,
+          "rc21": {
+            "packets": 100000,
+            "parse_seconds": 4.897009,
+            "review_seconds": 0.350120249990141,
+            "trials": [
+              0.31403289997251704,
+              0.366500600008294,
+              0.42378030001418665,
+              0.33373989997198805
+            ],
+            "questions": 50073,
+            "paired": 49794,
+            "candidates": 1
+          },
+          "candidate": {
+            "packets": 100000,
+            "parse_seconds": 4.897009,
+            "review_seconds": 0.31056154999532737,
+            "trials": [
+              0.4058242999599315,
+              0.3321733000339009,
+              0.28627660003257915,
+              0.28894979995675385
+            ],
+            "questions": 50073,
+            "paired": 49794,
+            "candidates": 1
+          }
+        },
+        "2bbbdb6cb0cc670823fd8f54cdf56accfcd0e937dae546d619859ef8ae8d505c": {
+          "positive": true,
+          "candidate": {
+            "packets": 100000,
+            "parse_seconds": 4.553476,
+            "review_seconds": 0.25555349997011945,
+            "trials": [
+              0.2601924000191502,
+              0.24791970005026087,
+              0.2541190999909304,
+              0.2569878999493085
+            ],
+            "questions": 50103,
+            "paired": 49767,
+            "candidates": 1
+          },
+          "rc21": {
+            "packets": 100000,
+            "parse_seconds": 4.553476,
+            "review_seconds": 0.3145260000019334,
+            "trials": [
+              0.3213531000073999,
+              0.25399060000199825,
+              0.31613230000948533,
+              0.3129196999943815
+            ],
+            "questions": 50103,
+            "paired": 49767,
+            "candidates": 1
+          }
+        },
+        "e92e6811d6a13221d049f198b3d83c0ce82869491490c21aae22d4722e0ece93": {
+          "positive": true,
+          "rc21": {
+            "packets": 53317,
+            "parse_seconds": 3.406008,
+            "review_seconds": 0.27185974997701123,
+            "trials": [
+              0.24438829999417067,
+              0.31927490001544356,
+              0.2419386000256054,
+              0.2993311999598518
+            ],
+            "questions": 26687,
+            "paired": 26630,
+            "candidates": 1
+          },
+          "candidate": {
+            "packets": 53317,
+            "parse_seconds": 3.406008,
+            "review_seconds": 0.25453969999216497,
+            "trials": [
+              0.20839119999436662,
+              0.2441666999948211,
+              0.37431159999687225,
+              0.26491269998950884
+            ],
+            "questions": 26687,
+            "paired": 26630,
+            "candidates": 1
+          }
+        },
+        "9a8cd3b85755cf0a29d163e9eb27fcffa6f0dcaeb0ac9a45b4ff955fa9731d01": {
+          "positive": true,
+          "candidate": {
+            "packets": 50000,
+            "parse_seconds": 3.13549,
+            "review_seconds": 0.15464774999418296,
+            "trials": [
+              0.12375089997658506,
+              0.1562932999804616,
+              0.15300220000790432,
+              0.22038730001077056
+            ],
+            "questions": 25003,
+            "paired": 620,
+            "candidates": 1
+          },
+          "rc21": {
+            "packets": 50000,
+            "parse_seconds": 3.13549,
+            "review_seconds": 0.184558900014963,
+            "trials": [
+              0.18413920002058148,
+              0.1800519999815151,
+              0.18497860000934452,
+              0.19503619999159127
+            ],
+            "questions": 25003,
+            "paired": 620,
+            "candidates": 1
+          }
+        },
+        "636f66404f3cfce2b92fd95ede0852b2076c00a7023492ab9951ad431c956d22": {
+          "positive": true,
+          "rc21": {
+            "packets": 100000,
+            "parse_seconds": 7.079646,
+            "review_seconds": 0.47685000000637956,
+            "trials": [
+              0.4689119000104256,
+              0.44767060002777725,
+              0.49616750003769994,
+              0.4847881000023335
+            ],
+            "questions": 50009,
+            "paired": 49988,
+            "candidates": 1
+          },
+          "candidate": {
+            "packets": 100000,
+            "parse_seconds": 7.079646,
+            "review_seconds": 0.39812705002259463,
+            "trials": [
+              0.39940400002524257,
+              0.38346460001775995,
+              0.40832059999229386,
+              0.3968501000199467
+            ],
+            "questions": 50009,
+            "paired": 49988,
+            "candidates": 1
+          }
+        },
+        "f84b011b5dbd1b98766d9f6e492291ac9fbb707dbcc0b14452d3cae07ccd9f28": {
+          "positive": true,
+          "candidate": {
+            "packets": 100000,
+            "parse_seconds": 4.283609,
+            "review_seconds": 0.40894959997967817,
+            "trials": [
+              0.39942119998158887,
+              0.3854771999758668,
+              0.4570273999706842,
+              0.41847799997776747
+            ],
+            "questions": 65468,
+            "paired": 34532,
+            "candidates": 1
+          },
+          "rc21": {
+            "packets": 100000,
+            "parse_seconds": 4.283609,
+            "review_seconds": 0.6580580500012729,
+            "trials": [
+              0.666270199988503,
+              0.6498459000140429,
+              0.5721077000489458,
+              0.6740189000265673
+            ],
+            "questions": 65468,
+            "paired": 34532,
+            "candidates": 1
+          }
+        },
+        "2260cc231e3a87d6de011ec3642941271e3fa79197d7e2e02b540deebc8da248": {
+          "positive": true,
+          "rc21": {
+            "packets": 100000,
+            "parse_seconds": 4.319952,
+            "review_seconds": 0.6630056500143837,
+            "trials": [
+              0.5062059999909252,
+              0.7424282000283711,
+              0.6950841000070795,
+              0.6309272000216879
+            ],
+            "questions": 64985,
+            "paired": 35015,
+            "candidates": 1
+          },
+          "candidate": {
+            "packets": 100000,
+            "parse_seconds": 4.319952,
+            "review_seconds": 0.4210631000169087,
+            "trials": [
+              0.41082980000646785,
+              0.41370450000977144,
+              0.43491879996145144,
+              0.428421700024046
+            ],
+            "questions": 64985,
+            "paired": 35015,
+            "candidates": 1
+          }
+        },
+        "d9c63ae8e587cd2514b8a602637179a99be825e5f04f773ad603f9f24d7409b2": {
+          "positive": false,
+          "candidate": {
+            "packets": 30000,
+            "parse_seconds": 1.653059,
+            "review_seconds": 0.03168579997145571,
+            "trials": [
+              0.030694800021592528,
+              0.032862799998838454,
+              0.03115499997511506,
+              0.032216599967796355
+            ],
+            "questions": 15000,
+            "paired": 2151,
+            "candidates": 0
+          },
+          "rc21": {
+            "packets": 30000,
+            "parse_seconds": 1.653059,
+            "review_seconds": 0.03242329999920912,
+            "trials": [
+              0.03170310001587495,
+              0.03314349998254329,
+              0.03081430000020191,
+              0.03399069997249171
+            ],
+            "questions": 15000,
+            "paired": 2151,
+            "candidates": 0
+          }
+        },
+        "6a734929255849686102b2e0607a9d748aa8f0b5d2f4d63ed1c9ef30e3f996f5": {
+          "positive": false,
+          "rc21": {
+            "packets": 30000,
+            "parse_seconds": 1.696132,
+            "review_seconds": 0.04492510002455674,
+            "trials": [
+              0.04569470003480092,
+              0.07381009997334331,
+              0.036273400008212775,
+              0.044155500014312565
+            ],
+            "questions": 15000,
+            "paired": 2515,
+            "candidates": 0
+          },
+          "candidate": {
+            "packets": 30000,
+            "parse_seconds": 1.696132,
+            "review_seconds": 0.03972219998831861,
+            "trials": [
+              0.03789370000595227,
+              0.04102399997645989,
+              0.04063740000128746,
+              0.038806999975349754
+            ],
+            "questions": 15000,
+            "paired": 2515,
+            "candidates": 0
+          }
+        },
+        "54ab6a3354b9b7449e610447ce3489f4d200f78c88e1701157838a310ba8228d": {
+          "positive": false,
+          "candidate": {
+            "packets": 30000,
+            "parse_seconds": 1.698439,
+            "review_seconds": 0.036486800003331155,
+            "trials": [
+              0.03716200002236292,
+              0.030736399989109486,
+              0.03718939999816939,
+              0.03581159998429939
+            ],
+            "questions": 15000,
+            "paired": 2294,
+            "candidates": 0
+          },
+          "rc21": {
+            "packets": 30000,
+            "parse_seconds": 1.698439,
+            "review_seconds": 0.03645585000049323,
+            "trials": [
+              0.03679240000201389,
+              0.03384619997814298,
+              0.03816370002459735,
+              0.036119299998972565
+            ],
+            "questions": 15000,
+            "paired": 2294,
+            "candidates": 0
+          }
+        },
+        "3c93847a9f5632c9f6bcc4b8a152781ff818b30169da0ea317eb2047f15f434f": {
+          "positive": false,
+          "rc21": {
+            "packets": 30000,
+            "parse_seconds": 1.5921,
+            "review_seconds": 0.038531949976459146,
+            "trials": [
+              0.038299999956507236,
+              0.037753699987661093,
+              0.038763899996411055,
+              0.0405884999781847
+            ],
+            "questions": 15000,
+            "paired": 1916,
+            "candidates": 0
+          },
+          "candidate": {
+            "packets": 30000,
+            "parse_seconds": 1.5921,
+            "review_seconds": 0.0369030500005465,
+            "trials": [
+              0.03369489999022335,
+              0.033855399989988655,
+              0.039950700011104345,
+              0.04188489995431155
+            ],
+            "questions": 15000,
+            "paired": 1916,
+            "candidates": 0
+          }
+        },
+        "5fea8eab36d9cd65d1db2de4f0b4a9e45ac2902b55ca3cf01ea0f7703be2ffcf": {
+          "positive": false,
+          "candidate": {
+            "packets": 30000,
+            "parse_seconds": 1.606741,
+            "review_seconds": 0.03974800001014955,
+            "trials": [
+              0.04022439999971539,
+              0.03619529999559745,
+              0.04041830002097413,
+              0.03927160002058372
+            ],
+            "questions": 15000,
+            "paired": 2007,
+            "candidates": 0
+          },
+          "rc21": {
+            "packets": 30000,
+            "parse_seconds": 1.606741,
+            "review_seconds": 0.04012225000769831,
+            "trials": [
+              0.07598689995938912,
+              0.03840199997648597,
+              0.038347700028680265,
+              0.04184250003891066
+            ],
+            "questions": 15000,
+            "paired": 2007,
+            "candidates": 0
+          }
+        },
+        "aa88ba6f5e68b16f79328f0831a0a0ea1439232691c20a3b7872ad6d69f789b7": {
+          "positive": false,
+          "rc21": {
+            "packets": 30000,
+            "parse_seconds": 1.586786,
+            "review_seconds": 0.033039849979104474,
+            "trials": [
+              0.03248759999405593,
+              0.03468749998137355,
+              0.03359209996415302,
+              0.03180260001681745
+            ],
+            "questions": 15000,
+            "paired": 1842,
+            "candidates": 0
+          },
+          "candidate": {
+            "packets": 30000,
+            "parse_seconds": 1.586786,
+            "review_seconds": 0.033574749977560714,
+            "trials": [
+              0.02964079997036606,
+              0.03479999996488914,
+              0.03234949999023229,
+              0.03539139998611063
+            ],
+            "questions": 15000,
+            "paired": 1842,
+            "candidates": 0
+          }
+        },
+        "618f08914cc5dfdb1f8113fbef852ccb5768b3a3cff8b4c33b311fd818cd98de": {
+          "positive": false,
+          "candidate": {
+            "packets": 30000,
+            "parse_seconds": 1.60861,
+            "review_seconds": 0.033453150012064725,
+            "trials": [
+              0.0349186000530608,
+              0.03438620001543313,
+              0.02751049998914823,
+              0.03252010000869632
+            ],
+            "questions": 15000,
+            "paired": 1960,
+            "candidates": 0
+          },
+          "rc21": {
+            "packets": 30000,
+            "parse_seconds": 1.60861,
+            "review_seconds": 0.03261365002254024,
+            "trials": [
+              0.03591090004192665,
+              0.03611290000844747,
+              0.026814500044565648,
+              0.02931640000315383
+            ],
+            "questions": 15000,
+            "paired": 1960,
+            "candidates": 0
+          }
+        },
+        "4513b7078a45635ddc168df3f501e2fbb3da394bddd50ec65aecc9373ce2f56d": {
+          "positive": false,
+          "rc21": {
+            "packets": 30000,
+            "parse_seconds": 1.54255,
+            "review_seconds": 0.03691334999166429,
+            "trials": [
+              0.03622660000110045,
+              0.03760009998222813,
+              0.035711699980311096,
+              0.06647109996993095
+            ],
+            "questions": 15000,
+            "paired": 2203,
+            "candidates": 0
+          },
+          "candidate": {
+            "packets": 30000,
+            "parse_seconds": 1.54255,
+            "review_seconds": 0.03961529998923652,
+            "trials": [
+              0.03875180002069101,
+              0.040080200007651,
+              0.04294569999910891,
+              0.039150399970822036
+            ],
+            "questions": 15000,
+            "paired": 2203,
+            "candidates": 0
+          }
+        },
+        "f17d4cc196e725dab75b06f4059b86e108466da4cf6861d66ab838423b3d95d0": {
+          "positive": false,
+          "candidate": {
+            "packets": 30000,
+            "parse_seconds": 1.740461,
+            "review_seconds": 0.03488555000512861,
+            "trials": [
+              0.03613610001048073,
+              0.031103999994229525,
+              0.03621799999382347,
+              0.03363499999977648
+            ],
+            "questions": 15000,
+            "paired": 2503,
+            "candidates": 0
+          },
+          "rc21": {
+            "packets": 30000,
+            "parse_seconds": 1.740461,
+            "review_seconds": 0.032902499980991706,
+            "trials": [
+              0.032394399982877076,
+              0.035929000005126,
+              0.03341059997910634,
+              0.03199559997301549
+            ],
+            "questions": 15000,
+            "paired": 2503,
+            "candidates": 0
+          }
+        },
+        "802328621dd3458580466319200bad20a65ee9d5964fa141114aefea8bec2183": {
+          "positive": false,
+          "rc21": {
+            "packets": 30000,
+            "parse_seconds": 1.687077,
+            "review_seconds": 0.03456924998317845,
+            "trials": [
+              0.029286400007549673,
+              0.03592699998989701,
+              0.03321149997645989,
+              0.038526999996975064
+            ],
+            "questions": 15000,
+            "paired": 1909,
+            "candidates": 0
+          },
+          "candidate": {
+            "packets": 30000,
+            "parse_seconds": 1.687077,
+            "review_seconds": 0.03388529998483136,
+            "trials": [
+              0.03370379999978468,
+              0.0313670999603346,
+              0.03406679996987805,
+              0.03456770000047982
+            ],
+            "questions": 15000,
+            "paired": 1909,
+            "candidates": 0
+          }
+        },
+        "28aa95e0969c8b0b156f860806a357be301d11ab1817a267acb1d023a13928d6": {
+          "positive": false,
+          "candidate": {
+            "packets": 100000,
+            "parse_seconds": 9.021229,
+            "review_seconds": 0.25372620002599433,
+            "trials": [
+              0.23408119997475296,
+              0.2732423000270501,
+              0.2787157000275329,
+              0.23421010002493858
+            ],
+            "questions": 46259,
+            "paired": 17314,
+            "candidates": 0
+          },
+          "rc21": {
+            "packets": 100000,
+            "parse_seconds": 9.021229,
+            "review_seconds": 0.45163290001801215,
+            "trials": [
+              0.5064299000077881,
+              0.3968359000282362,
+              0.5237472000299022,
+              0.3964710000436753
+            ],
+            "questions": 46259,
+            "paired": 17314,
+            "candidates": 0
+          }
+        },
+        "ea91658d1ff93073e67c80652168f82b6cbf7dffb3a8001be5454a60d20cc246": {
+          "positive": true,
+          "rc21": {
+            "packets": 50000,
+            "parse_seconds": 3.417372,
+            "review_seconds": 0.21443039999576285,
+            "trials": [
+              0.20148689998313785,
+              0.22737390000838786,
+              0.18377820000750944,
+              0.23082050000084564
+            ],
+            "questions": 25001,
+            "paired": 24999,
+            "candidates": 4
+          },
+          "candidate": {
+            "packets": 50000,
+            "parse_seconds": 3.417372,
+            "review_seconds": 0.1918419499997981,
+            "trials": [
+              0.2026346999919042,
+              0.19955630000913516,
+              0.18412759999046102,
+              0.1819262999924831
+            ],
+            "questions": 25001,
+            "paired": 24999,
+            "candidates": 4
+          }
+        },
+        "66136dc6b054273fd498c5f6f56ea07855f467ae6e14d5a7215a57511ab07645": {
+          "positive": true,
+          "candidate": {
+            "packets": 50000,
+            "parse_seconds": 3.527595,
+            "review_seconds": 0.25317970002652146,
+            "trials": [
+              0.2500406000181101,
+              0.23760689998744056,
+              0.2737144999555312,
+              0.2563188000349328
+            ],
+            "questions": 25002,
+            "paired": 24998,
+            "candidates": 1
+          },
+          "rc21": {
+            "packets": 50000,
+            "parse_seconds": 3.527595,
+            "review_seconds": 0.25466715000220574,
+            "trials": [
+              0.2423039999557659,
+              0.2595558000029996,
+              0.2992021999671124,
+              0.24977850000141189
+            ],
+            "questions": 25002,
+            "paired": 24998,
+            "candidates": 1
+          }
+        },
+        "6cf6e4e1c24441b36a6090a78ab809fa0c5f2047ffe2f8390a4a144afbb2aca6": {
+          "positive": true,
+          "rc21": {
+            "packets": 50000,
+            "parse_seconds": 3.081251,
+            "review_seconds": 0.19980754997231998,
+            "trials": [
+              0.1739973000367172,
+              0.2184688999550417,
+              0.18114619998959824,
+              0.22527899994747713
+            ],
+            "questions": 25014,
+            "paired": 24986,
+            "candidates": 1
+          },
+          "candidate": {
+            "packets": 50000,
+            "parse_seconds": 3.081251,
+            "review_seconds": 0.1930411999928765,
+            "trials": [
+              0.1855754000134766,
+              0.1722835999680683,
+              0.20473180001135916,
+              0.2005069999722764
+            ],
+            "questions": 25014,
+            "paired": 24986,
+            "candidates": 1
+          }
+        },
+        "8ec489249e109fa0230a80babc519c96aaaf09837a8ae6dba458f6f65335318b": {
+          "positive": true,
+          "candidate": {
+            "packets": 50000,
+            "parse_seconds": 3.255385,
+            "review_seconds": 0.1688422999868635,
+            "trials": [
+              0.17019239999353886,
+              0.16657930001383647,
+              0.16749219998018816,
+              0.18811799999093637
+            ],
+            "questions": 25000,
+            "paired": 25000,
+            "candidates": 1
+          },
+          "rc21": {
+            "packets": 50000,
+            "parse_seconds": 3.255385,
+            "review_seconds": 0.19795550001435913,
+            "trials": [
+              0.19750910002039745,
+              0.16693010000744835,
+              0.22280240000691265,
+              0.1984019000083208
+            ],
+            "questions": 25000,
+            "paired": 25000,
+            "candidates": 1
+          }
+        },
+        "1b1cf99f21d95ecf3da033d880b4fa0b479f00dfaa7ffed1dae1f19505534b18": {
+          "positive": true,
+          "rc21": {
+            "packets": 50000,
+            "parse_seconds": 3.171497,
+            "review_seconds": 0.26245365000795573,
+            "trials": [
+              0.31070299999555573,
+              0.291025799990166,
+              0.23388150002574548,
+              0.2205928000039421
+            ],
+            "questions": 25000,
+            "paired": 25000,
+            "candidates": 1
+          },
+          "candidate": {
+            "packets": 50000,
+            "parse_seconds": 3.171497,
+            "review_seconds": 0.2207973999902606,
+            "trials": [
+              0.2571874999557622,
+              0.22265309997601435,
+              0.21894170000450686,
+              0.1809857999905944
+            ],
+            "questions": 25000,
+            "paired": 25000,
+            "candidates": 1
+          }
+        },
+        "338d5b198eb6baf549ac0650b8c01fbaba8d7b55914c03053e9465e6a5e33294": {
+          "positive": true,
+          "candidate": {
+            "packets": 50000,
+            "parse_seconds": 3.225128,
+            "review_seconds": 0.20645970001351088,
+            "trials": [
+              0.18299439997645095,
+              0.20376250002300367,
+              0.2091569000040181,
+              0.21777370001655072
+            ],
+            "questions": 25000,
+            "paired": 25000,
+            "candidates": 1
+          },
+          "rc21": {
+            "packets": 50000,
+            "parse_seconds": 3.225128,
+            "review_seconds": 0.23547500002314337,
+            "trials": [
+              0.18890639999881387,
+              0.236236100026872,
+              0.25161859998479486,
+              0.23471390001941472
+            ],
+            "questions": 25000,
+            "paired": 25000,
+            "candidates": 1
+          }
+        },
+        "42b3fceffcdbd1420ebf8e995d08d8fa377248f93a24a30b354b65ff9d77f34a": {
+          "positive": true,
+          "rc21": {
+            "packets": 50000,
+            "parse_seconds": 3.775161,
+            "review_seconds": 0.2274312500085216,
+            "trials": [
+              0.2377693000016734,
+              0.2170932000153698,
+              0.2410098999971524,
+              0.21078600001055747
+            ],
+            "questions": 24997,
+            "paired": 24993,
+            "candidates": 1
+          },
+          "candidate": {
+            "packets": 50000,
+            "parse_seconds": 3.775161,
+            "review_seconds": 0.21165724997990765,
+            "trials": [
+              0.21055469999555498,
+              0.21914870000910014,
+              0.2127597999642603,
+              0.20982710004318506
+            ],
+            "questions": 24997,
+            "paired": 24993,
+            "candidates": 1
+          }
+        },
+        "21ec76b696a71dafce700b73a8c0025ece9f2b31293200e5847a8c21ebaa624e": {
+          "positive": true,
+          "candidate": {
+            "packets": 50000,
+            "parse_seconds": 3.348038,
+            "review_seconds": 0.20026060001691803,
+            "trials": [
+              0.21038199996110052,
+              0.19892100000288337,
+              0.2016002000309527,
+              0.19801340001868084
+            ],
+            "questions": 25013,
+            "paired": 24986,
+            "candidates": 1
+          },
+          "rc21": {
+            "packets": 50000,
+            "parse_seconds": 3.348038,
+            "review_seconds": 0.23485715003334917,
+            "trials": [
+              0.23721489997114986,
+              0.23586340004112571,
+              0.21626519999699667,
+              0.23385090002557263
+            ],
+            "questions": 25013,
+            "paired": 24986,
+            "candidates": 1
+          }
+        }
+      }
+    },
+    "held": {
+      "summary": {
+        "rc21": {
+          "positive": 9,
+          "negative": 16,
+          "true_positive": 7,
+          "false_positive": 0,
+          "no_queries": 0,
+          "parse_seconds": 44.06130099999999,
+          "review_seconds": 1.5537086998519953,
+          "paired": 164745,
+          "questions": 377771,
+          "packets": 748905
+        },
+        "candidate": {
+          "positive": 9,
+          "negative": 16,
+          "true_positive": 9,
+          "false_positive": 0,
+          "no_queries": 0,
+          "parse_seconds": 44.06130099999999,
+          "review_seconds": 1.576175400026841,
+          "paired": 164745,
+          "questions": 377771,
+          "packets": 748905
+        }
+      },
+      "files": {
+        "16eb82dc0e666df40d9a3abb5ae89e01fd9eec0a1c4242adb0fb44030635313a": {
+          "positive": true,
+          "rc21": {
+            "packets": 37625,
+            "parse_seconds": 2.183565,
+            "review_seconds": 0.09002625002176501,
+            "trials": [
+              0.09421660000225529,
+              0.11128840001765639,
+              0.08506969996960834,
+              0.08583590004127473
+            ],
+            "questions": 18831,
+            "paired": 18790,
+            "candidates": 1
+          },
+          "candidate": {
+            "packets": 37625,
+            "parse_seconds": 2.183565,
+            "review_seconds": 0.08565350002027117,
+            "trials": [
+              0.08815880003385246,
+              0.08448840002529323,
+              0.08617460000095889,
+              0.08513240003958344
+            ],
+            "questions": 18831,
+            "paired": 18790,
+            "candidates": 1
+          }
+        },
+        "13faf3b4d2aea2e81f75fa9d4e2f0ae40bba44da9f6dc319bc4e5372ee557fb7": {
+          "positive": true,
+          "candidate": {
+            "packets": 30273,
+            "parse_seconds": 2.3964,
+            "review_seconds": 0.09476629999699071,
+            "trials": [
+              0.0954619999974966,
+              0.09443029999965802,
+              0.0951022999943234,
+              0.08961259998613968
+            ],
+            "questions": 15150,
+            "paired": 15120,
+            "candidates": 1
+          },
+          "rc21": {
+            "packets": 30273,
+            "parse_seconds": 2.3964,
+            "review_seconds": 0.09284529997967184,
+            "trials": [
+              0.11848150001605973,
+              0.09119680000003427,
+              0.08803380001336336,
+              0.0944937999593094
+            ],
+            "questions": 15150,
+            "paired": 15120,
+            "candidates": 1
+          }
+        },
+        "270951d60c314727e86b19b1c16131ed437dd71e9df3b4eeaadb5b1990b75bae": {
+          "positive": true,
+          "rc21": {
+            "packets": 14652,
+            "parse_seconds": 0.86387,
+            "review_seconds": 0.05115119999391027,
+            "trials": [
+              0.051095500006340444,
+              0.05061730003217235,
+              0.05120689998148009,
+              0.0536498999572359
+            ],
+            "questions": 7369,
+            "paired": 7280,
+            "candidates": 1
+          },
+          "candidate": {
+            "packets": 14652,
+            "parse_seconds": 0.86387,
+            "review_seconds": 0.0479293999960646,
+            "trials": [
+              0.04779019998386502,
+              0.048068600008264184,
+              0.04486019996693358,
+              0.04987580003216863
+            ],
+            "questions": 7369,
+            "paired": 7280,
+            "candidates": 1
+          }
+        },
+        "763818149a2441b1ce82d81b8b59dd89584dfbf0428c2ad9b967fb8ade648b05": {
+          "positive": true,
+          "candidate": {
+            "packets": 29508,
+            "parse_seconds": 3.131018,
+            "review_seconds": 0.1099582499882672,
+            "trials": [
+              0.11053989996435121,
+              0.11849149997578934,
+              0.09745910001220182,
+              0.10937660001218319
+            ],
+            "questions": 14766,
+            "paired": 14738,
+            "candidates": 1
+          },
+          "rc21": {
+            "packets": 29508,
+            "parse_seconds": 3.131018,
+            "review_seconds": 0.09904749997076578,
+            "trials": [
+              0.13594229996670038,
+              0.10023649997310713,
+              0.09785849996842444,
+              0.09742619999451563
+            ],
+            "questions": 14766,
+            "paired": 14738,
+            "candidates": 1
+          }
+        },
+        "23f61af6db203d26c74c27ce2ccb816ab9dff870b7fc12aa6d6e162be4b78bb6": {
+          "positive": true,
+          "rc21": {
+            "packets": 20355,
+            "parse_seconds": 1.258943,
+            "review_seconds": 0.0722980999853462,
+            "trials": [
+              0.06998440000461414,
+              0.07461179996607825,
+              0.10516999999526888,
+              0.06255859998054802
+            ],
+            "questions": 10214,
+            "paired": 10138,
+            "candidates": 1
+          },
+          "candidate": {
+            "packets": 20355,
+            "parse_seconds": 1.258943,
+            "review_seconds": 0.07375635000062175,
+            "trials": [
+              0.07190179999452084,
+              0.06347009999444708,
+              0.07561090000672266,
+              0.07663299998966977
+            ],
+            "questions": 10214,
+            "paired": 10138,
+            "candidates": 1
+          }
+        },
+        "6c8170ea7fe3f955abc2e697155bf06bb2d64e4ce01ae174d92b6fe5f435ceab": {
+          "positive": false,
+          "candidate": {
+            "packets": 30000,
+            "parse_seconds": 2.008642,
+            "review_seconds": 0.03972105000866577,
+            "trials": [
+              0.045694999978877604,
+              0.03898730000946671,
+              0.04045480000786483,
+              0.03674220002721995
+            ],
+            "questions": 15000,
+            "paired": 2229,
+            "candidates": 0
+          },
+          "rc21": {
+            "packets": 30000,
+            "parse_seconds": 2.008642,
+            "review_seconds": 0.04207515000598505,
+            "trials": [
+              0.0464959999662824,
+              0.03320589999202639,
+              0.04025179997552186,
+              0.04389850003644824
+            ],
+            "questions": 15000,
+            "paired": 2229,
+            "candidates": 0
+          }
+        },
+        "db0ca730ba69f8f652605d9987287acb0d482c00458752a7a71ff47cf6a8be33": {
+          "positive": false,
+          "rc21": {
+            "packets": 30000,
+            "parse_seconds": 1.649159,
+            "review_seconds": 0.04493669999646954,
+            "trials": [
+              0.04660060000605881,
+              0.04327279998688027,
+              0.039011499960906804,
+              0.0697105000144802
+            ],
+            "questions": 15000,
+            "paired": 1718,
+            "candidates": 0
+          },
+          "candidate": {
+            "packets": 30000,
+            "parse_seconds": 1.649159,
+            "review_seconds": 0.03867985002580099,
+            "trials": [
+              0.04435440001543611,
+              0.03716340003302321,
+              0.04019630001857877,
+              0.03695009998045862
+            ],
+            "questions": 15000,
+            "paired": 1718,
+            "candidates": 0
+          }
+        },
+        "132dba031de3430642488e7ce9b3be646139009e7a68d764501d920295c55e67": {
+          "positive": false,
+          "candidate": {
+            "packets": 30000,
+            "parse_seconds": 1.560127,
+            "review_seconds": 0.030001900013303384,
+            "trials": [
+              0.028309600020293146,
+              0.032024300016928464,
+              0.03169420000631362,
+              0.027680400002282113
+            ],
+            "questions": 15000,
+            "paired": 1735,
+            "candidates": 0
+          },
+          "rc21": {
+            "packets": 30000,
+            "parse_seconds": 1.560127,
+            "review_seconds": 0.0309824499709066,
+            "trials": [
+              0.028908500040415674,
+              0.032080499979201704,
+              0.03318789997138083,
+              0.029884399962611496
+            ],
+            "questions": 15000,
+            "paired": 1735,
+            "candidates": 0
+          }
+        },
+        "1192215a490bd808bf1612f4c9f478ef758aa48d07551f1fe5cf6e121339f0ec": {
+          "positive": false,
+          "rc21": {
+            "packets": 30000,
+            "parse_seconds": 1.570019,
+            "review_seconds": 0.03625465001096018,
+            "trials": [
+              0.03523660002974793,
+              0.03768960002344102,
+              0.03408610000042245,
+              0.03727269999217242
+            ],
+            "questions": 15000,
+            "paired": 2022,
+            "candidates": 0
+          },
+          "candidate": {
+            "packets": 30000,
+            "parse_seconds": 1.570019,
+            "review_seconds": 0.037342349998652935,
+            "trials": [
+              0.03581670002313331,
+              0.03897839999990538,
+              0.03543679998256266,
+              0.03886799997417256
+            ],
+            "questions": 15000,
+            "paired": 2022,
+            "candidates": 0
+          }
+        },
+        "c6dd513f84afeffcb142574dbf5706f5142796a28888fb06fa0b90211f98ce69": {
+          "positive": true,
+          "candidate": {
+            "packets": 28396,
+            "parse_seconds": 1.563905,
+            "review_seconds": 0.1330860500165727,
+            "trials": [
+              0.13178049999987707,
+              0.13439160003326833,
+              0.13674909999826923,
+              0.11309180001262575
+            ],
+            "questions": 15343,
+            "paired": 13031,
+            "candidates": 1
+          },
+          "rc21": {
+            "packets": 28396,
+            "parse_seconds": 1.563905,
+            "review_seconds": 0.13191804999951273,
+            "trials": [
+              0.13844549999339506,
+              0.16448289999971166,
+              0.1253906000056304,
+              0.11664919997565448
+            ],
+            "questions": 15343,
+            "paired": 13031,
+            "candidates": 1
+          }
+        },
+        "d330cde0bc904ccca4e86d8dace27b9dae6210660267a38c6689224a4c204879": {
+          "positive": true,
+          "rc21": {
+            "packets": 66012,
+            "parse_seconds": 3.091965,
+            "review_seconds": 0.2179547999985516,
+            "trials": [
+              0.18941649998305365,
+              0.24649310001404956,
+              0.18247890000930056,
+              0.2967400000197813
+            ],
+            "questions": 34555,
+            "paired": 31457,
+            "candidates": 0
+          },
+          "candidate": {
+            "packets": 66012,
+            "parse_seconds": 3.091965,
+            "review_seconds": 0.22250574998906814,
+            "trials": [
+              0.2430459000170231,
+              0.22230249998392537,
+              0.2227089999942109,
+              0.21872260002419353
+            ],
+            "questions": 34555,
+            "paired": 31457,
+            "candidates": 1
+          }
+        },
+        "420c00db4cac1e5cd29cd4e2e8a8ade7c47e58884343a5eb03e1c4f50585fc18": {
+          "positive": true,
+          "candidate": {
+            "packets": 24987,
+            "parse_seconds": 1.355937,
+            "review_seconds": 0.08196039998438209,
+            "trials": [
+              0.08187779999570921,
+              0.09829829999944195,
+              0.08204299997305498,
+              0.07900039997184649
+            ],
+            "questions": 12883,
+            "paired": 12104,
+            "candidates": 1
+          },
+          "rc21": {
+            "packets": 24987,
+            "parse_seconds": 1.355937,
+            "review_seconds": 0.06944579997798428,
+            "trials": [
+              0.06931979994988069,
+              0.06278380000730976,
+              0.06957180000608787,
+              0.09244689997285604
+            ],
+            "questions": 12883,
+            "paired": 12104,
+            "candidates": 0
+          }
+        },
+        "a53b1fcb44dc73f9281e3a7d9aa07c742972fa04facf603964b5230e50e82043": {
+          "positive": true,
+          "rc21": {
+            "packets": 17097,
+            "parse_seconds": 0.95034,
+            "review_seconds": 0.05273425002815202,
+            "trials": [
+              0.0600918999989517,
+              0.049447599973063916,
+              0.054601000039838254,
+              0.05086750001646578
+            ],
+            "questions": 8663,
+            "paired": 8434,
+            "candidates": 1
+          },
+          "candidate": {
+            "packets": 17097,
+            "parse_seconds": 0.95034,
+            "review_seconds": 0.049632900016149506,
+            "trials": [
+              0.054830299981404096,
+              0.048952699988149107,
+              0.050313100044149905,
+              0.04555209999671206
+            ],
+            "questions": 8663,
+            "paired": 8434,
+            "candidates": 1
+          }
+        },
+        "ee4857e441da5d4dd8331706fc44ef07a6749182dfe3aa558a39de1c5a9a627a": {
+          "positive": false,
+          "candidate": {
+            "packets": 30000,
+            "parse_seconds": 1.878504,
+            "review_seconds": 0.051089949993183836,
+            "trials": [
+              0.05754559999331832,
+              0.049833099998068064,
+              0.05234679998829961,
+              0.03983869997318834
+            ],
+            "questions": 15000,
+            "paired": 1834,
+            "candidates": 0
+          },
+          "rc21": {
+            "packets": 30000,
+            "parse_seconds": 1.878504,
+            "review_seconds": 0.047344749997137114,
+            "trials": [
+              0.04900130000896752,
+              0.04568819998530671,
+              0.043552199960686266,
+              0.09632139996392652
+            ],
+            "questions": 15000,
+            "paired": 1834,
+            "candidates": 0
+          }
+        },
+        "c0ceb5dab1d40620ef9223b8395175848b3694fea559e9d17a7d149aa46b48ef": {
+          "positive": false,
+          "rc21": {
+            "packets": 30000,
+            "parse_seconds": 1.601481,
+            "review_seconds": 0.043747349991463125,
+            "trials": [
+              0.04376809997484088,
+              0.04199589998461306,
+              0.048244900011923164,
+              0.04372660000808537
+            ],
+            "questions": 15000,
+            "paired": 2304,
+            "candidates": 0
+          },
+          "candidate": {
+            "packets": 30000,
+            "parse_seconds": 1.601481,
+            "review_seconds": 0.04126055000233464,
+            "trials": [
+              0.036436600028537214,
+              0.04664429998956621,
+              0.04205819999333471,
+              0.04046290001133457
+            ],
+            "questions": 15000,
+            "paired": 2304,
+            "candidates": 0
+          }
+        },
+        "851b523aa8fd200f6ea390cf19e8a2643ca7a9eba18920844f8b6ac01ac6346a": {
+          "positive": false,
+          "candidate": {
+            "packets": 30000,
+            "parse_seconds": 1.588517,
+            "review_seconds": 0.038897949998499826,
+            "trials": [
+              0.04263709997758269,
+              0.037399500026367605,
+              0.040396399970632046,
+              0.030057900003157556
+            ],
+            "questions": 15000,
+            "paired": 2146,
+            "candidates": 0
+          },
+          "rc21": {
+            "packets": 30000,
+            "parse_seconds": 1.588517,
+            "review_seconds": 0.03687809998518787,
+            "trials": [
+              0.03874059999361634,
+              0.032778099994175136,
+              0.04065249999985099,
+              0.035015599976759404
+            ],
+            "questions": 15000,
+            "paired": 2146,
+            "candidates": 0
+          }
+        },
+        "ac33d62d6d2aea969f36bf7bac290ae17caf396f0e507a88d244c94a87d45c5b": {
+          "positive": false,
+          "rc21": {
+            "packets": 30000,
+            "parse_seconds": 1.972346,
+            "review_seconds": 0.08007759999600239,
+            "trials": [
+              0.06441950000589713,
+              0.08669709996320307,
+              0.08867470000404865,
+              0.07345810002880171
+            ],
+            "questions": 15000,
+            "paired": 2203,
+            "candidates": 0
+          },
+          "candidate": {
+            "packets": 30000,
+            "parse_seconds": 1.972346,
+            "review_seconds": 0.08566604999941774,
+            "trials": [
+              0.09183970000594854,
+              0.08704439998837188,
+              0.0842877000104636,
+              0.0819484000094235
+            ],
+            "questions": 15000,
+            "paired": 2203,
+            "candidates": 0
+          }
+        },
+        "9d5f94ac927a41598ebdcf4fd935235854b74b5f175c09acc707a985707da2e6": {
+          "positive": false,
+          "candidate": {
+            "packets": 30000,
+            "parse_seconds": 1.82658,
+            "review_seconds": 0.03942914999788627,
+            "trials": [
+              0.039046799996867776,
+              0.039811499998904765,
+              0.04203459998825565,
+              0.03654820000519976
+            ],
+            "questions": 15000,
+            "paired": 2120,
+            "candidates": 0
+          },
+          "rc21": {
+            "packets": 30000,
+            "parse_seconds": 1.82658,
+            "review_seconds": 0.036671699985163286,
+            "trials": [
+              0.03665159997763112,
+              0.03356870001880452,
+              0.03669179999269545,
+              0.041694700019434094
+            ],
+            "questions": 15000,
+            "paired": 2120,
+            "candidates": 0
+          }
+        },
+        "bfa82d3775d95a2365b5b65e7c7c347e107a0740591b7c0c0fdbd19e4d168b6b": {
+          "positive": false,
+          "rc21": {
+            "packets": 30000,
+            "parse_seconds": 1.784953,
+            "review_seconds": 0.04502335001598112,
+            "trials": [
+              0.03933210001559928,
+              0.04488860000856221,
+              0.05044389999238774,
+              0.04515810002340004
+            ],
+            "questions": 15000,
+            "paired": 2146,
+            "candidates": 0
+          },
+          "candidate": {
+            "packets": 30000,
+            "parse_seconds": 1.784953,
+            "review_seconds": 0.04356199997710064,
+            "trials": [
+              0.04379450000124052,
+              0.05179050000151619,
+              0.04315350000979379,
+              0.04332949995296076
+            ],
+            "questions": 15000,
+            "paired": 2146,
+            "candidates": 0
+          }
+        },
+        "0fd94814d1d04c4962d803d918b3edf7ef5d5b67b770eb5ad79f993383a7e7d0": {
+          "positive": false,
+          "candidate": {
+            "packets": 30000,
+            "parse_seconds": 1.661519,
+            "review_seconds": 0.03844345000106841,
+            "trials": [
+              0.031197100004646927,
+              0.038179999974090606,
+              0.03870690002804622,
+              0.041260499972850084
+            ],
+            "questions": 15000,
+            "paired": 2068,
+            "candidates": 0
+          },
+          "rc21": {
+            "packets": 30000,
+            "parse_seconds": 1.661519,
+            "review_seconds": 0.034674699971219525,
+            "trials": [
+              0.03944779996527359,
+              0.03561209997860715,
+              0.02976089995354414,
+              0.0337372999638319
+            ],
+            "questions": 15000,
+            "paired": 2068,
+            "candidates": 0
+          }
+        },
+        "3a0c1f7a865468ad62ab1e4d6626163de883a9312cf39c718d339951d130047a": {
+          "positive": false,
+          "rc21": {
+            "packets": 30000,
+            "parse_seconds": 1.637249,
+            "review_seconds": 0.03861210000468418,
+            "trials": [
+              0.03762660000938922,
+              0.03778279997641221,
+              0.04016959998989478,
+              0.03944140003295615
+            ],
+            "questions": 15000,
+            "paired": 1951,
+            "candidates": 0
+          },
+          "candidate": {
+            "packets": 30000,
+            "parse_seconds": 1.637249,
+            "review_seconds": 0.0363074500055518,
+            "trials": [
+              0.032261099957395345,
+              0.03990420000627637,
+              0.037639599991962314,
+              0.03497530001914129
+            ],
+            "questions": 15000,
+            "paired": 1951,
+            "candidates": 0
+          }
+        },
+        "b0b0eabc1df46a99eda30fb7cf7d2ffbcf646d3b9263a6e6c9c0c3f7454f7f5b": {
+          "positive": false,
+          "candidate": {
+            "packets": 30000,
+            "parse_seconds": 1.623594,
+            "review_seconds": 0.041009249980561435,
+            "trials": [
+              0.04201000003376976,
+              0.03436119999969378,
+              0.041180600004736334,
+              0.040837899956386536
+            ],
+            "questions": 15000,
+            "paired": 2677,
+            "candidates": 0
+          },
+          "rc21": {
+            "packets": 30000,
+            "parse_seconds": 1.623594,
+            "review_seconds": 0.04233465000288561,
+            "trials": [
+              0.040670600021258,
+              0.0416877000243403,
+              0.044207600003574044,
+              0.04298159998143092
+            ],
+            "questions": 15000,
+            "paired": 2677,
+            "candidates": 0
+          }
+        },
+        "8d0465960bf5439d3290194aca52b132a9722de31ad20e30bd8a149ddc649d1b": {
+          "positive": false,
+          "rc21": {
+            "packets": 30000,
+            "parse_seconds": 1.600653,
+            "review_seconds": 0.039449899981264025,
+            "trials": [
+              0.03906069998629391,
+              0.03983909997623414,
+              0.036353299976326525,
+              0.04008090001298115
+            ],
+            "questions": 14999,
+            "paired": 2233,
+            "candidates": 0
+          },
+          "candidate": {
+            "packets": 30000,
+            "parse_seconds": 1.600653,
+            "review_seconds": 0.0392897000128869,
+            "trials": [
+              0.03864199999952689,
+              0.0412464999826625,
+              0.03983849997166544,
+              0.03874090005410835
+            ],
+            "questions": 14999,
+            "paired": 2233,
+            "candidates": 0
+          }
+        },
+        "b2d04de93359fbf966e03209f30c40ff16158d6421c9b23114f5dfb65f1e31f6": {
+          "positive": false,
+          "candidate": {
+            "packets": 30000,
+            "parse_seconds": 1.544424,
+            "review_seconds": 0.039398849999997765,
+            "trials": [
+              0.04069799999706447,
+              0.037379899993538857,
+              0.038877899991348386,
+              0.039919800008647144
+            ],
+            "questions": 15000,
+            "paired": 2212,
+            "candidates": 0
+          },
+          "rc21": {
+            "packets": 30000,
+            "parse_seconds": 1.544424,
+            "review_seconds": 0.03893834998598322,
+            "trials": [
+              0.03981250000651926,
+              0.08862779999617487,
+              0.03806419996544719,
+              0.03310209995834157
+            ],
+            "questions": 15000,
+            "paired": 2212,
+            "candidates": 0
+          }
+        },
+        "85da620413ef0a2f45e139eeb88cdec5e6b52920edcebeca4ac58eb1e11c3ce5": {
+          "positive": false,
+          "rc21": {
+            "packets": 30000,
+            "parse_seconds": 1.757591,
+            "review_seconds": 0.038285949995042756,
+            "trials": [
+              0.03458320000208914,
+              0.03728739998769015,
+              0.03928450000239536,
+              0.039566999999806285
+            ],
+            "questions": 14998,
+            "paired": 2055,
+            "candidates": 0
+          },
+          "candidate": {
+            "packets": 30000,
+            "parse_seconds": 1.757591,
+            "review_seconds": 0.03682700000354089,
+            "trials": [
+              0.03648060001432896,
+              0.038924099993892014,
+              0.03306739998515695,
+              0.03717339999275282
+            ],
+            "questions": 14998,
+            "paired": 2055,
+            "candidates": 0
+          }
+        }
+      }
+    },
+    "development": {
+      "summary": {
+        "rc21": {
+          "positive": 12,
+          "negative": 0,
+          "true_positive": 10,
+          "false_positive": 0,
+          "no_queries": 0,
+          "parse_seconds": 16.030033000000003,
+          "review_seconds": 0.944101549917832,
+          "paired": 132533,
+          "questions": 135374,
+          "packets": 322493
+        },
+        "candidate": {
+          "positive": 12,
+          "negative": 0,
+          "true_positive": 12,
+          "false_positive": 0,
+          "no_queries": 0,
+          "parse_seconds": 16.030033000000003,
+          "review_seconds": 0.905775499966694,
+          "paired": 132533,
+          "questions": 135374,
+          "packets": 322493
+        }
+      },
+      "files": {
+        "add639e0229b0b2989df8d96b17fa9d3d59fad05236f154c88bc1bdf80bee89c": {
+          "positive": true,
+          "candidate": {
+            "packets": 43709,
+            "parse_seconds": 1.974686,
+            "review_seconds": 0.16058284998871386,
+            "trials": [
+              0.15992870001355186,
+              0.16032460000133142,
+              0.1608410999760963,
+              0.16502940002828836
+            ],
+            "questions": 21855,
+            "paired": 21854,
+            "candidates": 1
+          },
+          "rc21": {
+            "packets": 43709,
+            "parse_seconds": 1.974686,
+            "review_seconds": 0.15676900002290495,
+            "trials": [
+              0.15859270002692938,
+              0.20967989997006953,
+              0.15494530001888052,
+              0.1469964999705553
+            ],
+            "questions": 21855,
+            "paired": 21854,
+            "candidates": 1
+          }
+        },
+        "48fa6722f809711879e71caac81969a824608ed2e4f32f7c0f383ea6293913b9": {
+          "positive": true,
+          "rc21": {
+            "packets": 39547,
+            "parse_seconds": 1.862298,
+            "review_seconds": 0.13184705001185648,
+            "trials": [
+              0.12114340002881363,
+              0.12710619997233152,
+              0.17669609998119995,
+              0.13658790005138144
+            ],
+            "questions": 19775,
+            "paired": 19772,
+            "candidates": 1
+          },
+          "candidate": {
+            "packets": 39547,
+            "parse_seconds": 1.862298,
+            "review_seconds": 0.1302543500205502,
+            "trials": [
+              0.12346070003695786,
+              0.11974509997526184,
+              0.13704800000414252,
+              0.14194440003484488
+            ],
+            "questions": 19775,
+            "paired": 19772,
+            "candidates": 1
+          }
+        },
+        "e035355338ff4e432ce7c15d39947bd3e254c20f01b90e1272b4f645b0201be2": {
+          "positive": true,
+          "candidate": {
+            "packets": 51371,
+            "parse_seconds": 2.59795,
+            "review_seconds": 0.17911850003292784,
+            "trials": [
+              0.18028570001479238,
+              0.1704858000157401,
+              0.1779513000510633,
+              0.20435299997916445
+            ],
+            "questions": 25687,
+            "paired": 25684,
+            "candidates": 1
+          },
+          "rc21": {
+            "packets": 51371,
+            "parse_seconds": 2.59795,
+            "review_seconds": 0.18869524996262044,
+            "trials": [
+              0.1769759999588132,
+              0.1711382000357844,
+              0.26491640001768246,
+              0.20041449996642768
+            ],
+            "questions": 25687,
+            "paired": 25684,
+            "candidates": 1
+          }
+        },
+        "08a9ca1c40c783b25f91f675fc9f91aa7e8197e17728377a9b681f01940060fe": {
+          "positive": true,
+          "rc21": {
+            "packets": 37950,
+            "parse_seconds": 1.791209,
+            "review_seconds": 0.14921969998977147,
+            "trials": [
+              0.15923349995864555,
+              0.13694220001343638,
+              0.1392059000208974,
+              0.17627659998834133
+            ],
+            "questions": 18976,
+            "paired": 18974,
+            "candidates": 1
+          },
+          "candidate": {
+            "packets": 37950,
+            "parse_seconds": 1.791209,
+            "review_seconds": 0.14076624999870546,
+            "trials": [
+              0.1403950999956578,
+              0.13712309999391437,
+              0.14611219998914748,
+              0.14113740000175312
+            ],
+            "questions": 18976,
+            "paired": 18974,
+            "candidates": 1
+          }
+        },
+        "50c352c30a8cfce4e3047c6b8138fdbe06faaac97689187c08190e316ebe33bd": {
+          "positive": true,
+          "candidate": {
+            "packets": 12557,
+            "parse_seconds": 0.509442,
+            "review_seconds": 0.002341799990972504,
+            "trials": [
+              0.003396300016902387,
+              0.0025615000049583614,
+              0.002087900007609278,
+              0.0021220999769866467
+            ],
+            "questions": 619,
+            "paired": 598,
+            "candidates": 1
+          },
+          "rc21": {
+            "packets": 12557,
+            "parse_seconds": 0.509442,
+            "review_seconds": 0.002178850001655519,
+            "trials": [
+              0.0022471999982371926,
+              0.0021105000050738454,
+              0.0020813000155612826,
+              0.0023583000293001533
+            ],
+            "questions": 619,
+            "paired": 598,
+            "candidates": 1
+          }
+        },
+        "a85b64ab117f3db4a3dcac00e4bd8e894df346b2bbf9d8d6fbb756a14b373a05": {
+          "positive": true,
+          "rc21": {
+            "packets": 23749,
+            "parse_seconds": 1.348736,
+            "review_seconds": 0.05819310000515543,
+            "trials": [
+              0.05671239999355748,
+              0.08164809999288991,
+              0.05778590001864359,
+              0.05860029999166727
+            ],
+            "questions": 10153,
+            "paired": 9974,
+            "candidates": 1
+          },
+          "candidate": {
+            "packets": 23749,
+            "parse_seconds": 1.348736,
+            "review_seconds": 0.05470089998561889,
+            "trials": [
+              0.0566357999923639,
+              0.04696860001422465,
+              0.05276599997887388,
+              0.05834230000618845
+            ],
+            "questions": 10153,
+            "paired": 9974,
+            "candidates": 1
+          }
+        },
+        "a39b0c9aaa3efe717dff67dec07242d17fcc1890ce90163c61a5a1ea0c93a532": {
+          "positive": true,
+          "candidate": {
+            "packets": 17449,
+            "parse_seconds": 1.149851,
+            "review_seconds": 0.05614679999416694,
+            "trials": [
+              0.06634680001297966,
+              0.05664590001106262,
+              0.05564769997727126,
+              0.05331360001582652
+            ],
+            "questions": 7639,
+            "paired": 7040,
+            "candidates": 1
+          },
+          "rc21": {
+            "packets": 17449,
+            "parse_seconds": 1.149851,
+            "review_seconds": 0.06735274998936802,
+            "trials": [
+              0.06826309999451041,
+              0.06639959994936362,
+              0.07465119997505099,
+              0.06644239998422563
+            ],
+            "questions": 7639,
+            "paired": 7040,
+            "candidates": 1
+          }
+        },
+        "f27448f62b089e94419cf7b8aaf6b90d38ef15728b3f945980b9e67e9c9d6434": {
+          "positive": true,
+          "rc21": {
+            "packets": 17527,
+            "parse_seconds": 1.125837,
+            "review_seconds": 0.03326309999101795,
+            "trials": [
+              0.028603300044778734,
+              0.04704929998842999,
+              0.031320300011429936,
+              0.03520589997060597
+            ],
+            "questions": 5873,
+            "paired": 4809,
+            "candidates": 1
+          },
+          "candidate": {
+            "packets": 17527,
+            "parse_seconds": 1.125837,
+            "review_seconds": 0.03129250000347383,
+            "trials": [
+              0.030847400019410998,
+              0.039052999985869974,
+              0.030106800026260316,
+              0.03173759998753667
+            ],
+            "questions": 5873,
+            "paired": 4809,
+            "candidates": 1
+          }
+        },
+        "696ab734f62de481d2e52eff072208b2dc2e8e8d07da602adfc9529b22e2087f": {
+          "positive": true,
+          "candidate": {
+            "packets": 12544,
+            "parse_seconds": 0.452889,
+            "review_seconds": 0.0019162999815307558,
+            "trials": [
+              0.002334299962967634,
+              0.0020300999749451876,
+              0.0017757999594323337,
+              0.001802499988116324
+            ],
+            "questions": 480,
+            "paired": 476,
+            "candidates": 1
+          },
+          "rc21": {
+            "packets": 12544,
+            "parse_seconds": 0.452889,
+            "review_seconds": 0.0012852999789174646,
+            "trials": [
+              0.0013033999712206423,
+              0.0013260000268928707,
+              0.001267199986614287,
+              0.0012365999864414334
+            ],
+            "questions": 480,
+            "paired": 476,
+            "candidates": 0
+          }
+        },
+        "f83c6cb5d98dfb75cee8035a3ab66647281fc5a1fa19270d6514e588b89cdf1c": {
+          "positive": true,
+          "rc21": {
+            "packets": 16814,
+            "parse_seconds": 0.930459,
+            "review_seconds": 0.03511820000130683,
+            "trials": [
+              0.035402300010900944,
+              0.03164410003228113,
+              0.03483409999171272,
+              0.044367800001055
+            ],
+            "questions": 5458,
+            "paired": 4880,
+            "candidates": 1
+          },
+          "candidate": {
+            "packets": 16814,
+            "parse_seconds": 0.930459,
+            "review_seconds": 0.02722804999211803,
+            "trials": [
+              0.0252494000014849,
+              0.02536199998576194,
+              0.03184310003416613,
+              0.02909409999847412
+            ],
+            "questions": 5458,
+            "paired": 4880,
+            "candidates": 1
+          }
+        },
+        "f0efdb2aa9a6c50821c736436414b16c79aad5d06c00b54c679090e5b1338aba": {
+          "positive": true,
+          "candidate": {
+            "packets": 12579,
+            "parse_seconds": 0.523425,
+            "review_seconds": 0.0014759500045329332,
+            "trials": [
+              0.0014762000064365566,
+              0.001313099986873567,
+              0.00147570000262931,
+              0.0018920000293292105
+            ],
+            "questions": 334,
+            "paired": 300,
+            "candidates": 1
+          },
+          "rc21": {
+            "packets": 12579,
+            "parse_seconds": 0.523425,
+            "review_seconds": 0.0009407499746885151,
+            "trials": [
+              0.001006999984383583,
+              0.0008955999510362744,
+              0.0008967999601736665,
+              0.0009846999892033637
+            ],
+            "questions": 334,
+            "paired": 300,
+            "candidates": 0
+          }
+        },
+        "b7759779454b118af17bfdad619ef49e8ed48e2f8a1123a51d5e2c1938f682aa": {
+          "positive": true,
+          "rc21": {
+            "packets": 36697,
+            "parse_seconds": 1.763251,
+            "review_seconds": 0.11923849998856895,
+            "trials": [
+              0.11512109998147935,
+              0.12167219998082146,
+              0.17140769999241456,
+              0.11680479999631643
+            ],
+            "questions": 18525,
+            "paired": 18172,
+            "candidates": 1
+          },
+          "candidate": {
+            "packets": 36697,
+            "parse_seconds": 1.763251,
+            "review_seconds": 0.1199512499733828,
+            "trials": [
+              0.11205590004101396,
+              0.11622589995386079,
+              0.12367659999290481,
+              0.13010389998089522
+            ],
+            "questions": 18525,
+            "paired": 18172,
+            "candidates": 1
+          }
+        }
+      }
+    },
+    "external": {
+      "summary": {
+        "rc21": {
+          "positive": 1,
+          "negative": 1,
+          "true_positive": 0,
+          "false_positive": 0,
+          "no_queries": 0,
+          "parse_seconds": 0.05439,
+          "review_seconds": 0.0003438499988988042,
+          "paired": 4,
+          "questions": 280,
+          "packets": 1502
+        },
+        "candidate": {
+          "positive": 1,
+          "negative": 1,
+          "true_positive": 0,
+          "false_positive": 0,
+          "no_queries": 0,
+          "parse_seconds": 0.05439,
+          "review_seconds": 0.00036914998781867325,
+          "paired": 4,
+          "questions": 280,
+          "packets": 1502
+        }
+      },
+      "files": {
+        "4a3a875d744009b2b4b535f1841cf7e4504b44e423a88554a24d9f62be856095": {
+          "positive": true,
+          "candidate": {
+            "packets": 895,
+            "parse_seconds": 0.015481,
+            "review_seconds": 3.739999374374747e-05,
+            "trials": [
+              4.39999857917428e-05,
+              6.719998782500625e-05,
+              3.0800001695752144e-05,
+              1.8000020645558834e-05
+            ],
+            "questions": 3,
+            "paired": 3,
+            "candidates": 0
+          },
+          "rc21": {
+            "packets": 895,
+            "parse_seconds": 0.015481,
+            "review_seconds": 1.4549994375556707e-05,
+            "trials": [
+              1.5600002370774746e-05,
+              0.00022119999630376697,
+              1.3499986380338669e-05,
+              1.090002479031682e-05
+            ],
+            "questions": 3,
+            "paired": 3,
+            "candidates": 0
+          }
+        },
+        "080e1b62c4bb71da764a38070ff7f7b13f590c56f086a1d9401ec7d6086f671e": {
+          "positive": false,
+          "rc21": {
+            "packets": 607,
+            "parse_seconds": 0.038909,
+            "review_seconds": 0.0003293000045232475,
+            "trials": [
+              0.0004020999767817557,
+              0.0003318000235594809,
+              0.00032679998548701406,
+              0.00031969998963177204
+            ],
+            "questions": 277,
+            "paired": 1,
+            "candidates": 0
+          },
+          "candidate": {
+            "packets": 607,
+            "parse_seconds": 0.038909,
+            "review_seconds": 0.0003317499940749258,
+            "trials": [
+              0.0003586999955587089,
+              0.00032980000833049417,
+              0.0003336999798193574,
+              0.00031889998354017735
+            ],
+            "questions": 277,
+            "paired": 1,
+            "candidates": 0
+          }
+        }
+      }
+    },
+    "fresh": {
+      "summary": {
+        "rc21": {
+          "positive": 0,
+          "negative": 12,
+          "true_positive": 0,
+          "false_positive": 0,
+          "no_queries": 0,
+          "parse_seconds": 19.014349,
+          "review_seconds": 0.46247105006477796,
+          "paired": 27514,
+          "questions": 180000,
+          "packets": 360000
+        },
+        "candidate": {
+          "positive": 0,
+          "negative": 12,
+          "true_positive": 0,
+          "false_positive": 0,
+          "no_queries": 0,
+          "parse_seconds": 19.014349,
+          "review_seconds": 0.46092320000752807,
+          "paired": 27514,
+          "questions": 180000,
+          "packets": 360000
+        }
+      },
+      "files": {
+        "96ab8b1f5e7490c7461dceaa4219c51dc0c3e40d54c259133cf1160bdbaa4739": {
+          "positive": false,
+          "candidate": {
+            "packets": 30000,
+            "parse_seconds": 1.568627,
+            "review_seconds": 0.03746294995653443,
+            "trials": [
+              0.03949420002754778,
+              0.0347743000020273,
+              0.036847999959718436,
+              0.038077899953350425
+            ],
+            "questions": 15000,
+            "paired": 2049,
+            "candidates": 0
+          },
+          "rc21": {
+            "packets": 30000,
+            "parse_seconds": 1.568627,
+            "review_seconds": 0.037439949985127896,
+            "trials": [
+              0.03674859995953739,
+              0.03787459997693077,
+              0.037005299993325025,
+              0.03968619997613132
+            ],
+            "questions": 15000,
+            "paired": 2049,
+            "candidates": 0
+          }
+        },
+        "697819ded4bee36dab47d0aafc3b2bc1928a2aafc85919e91d6d0d10895ca002": {
+          "positive": false,
+          "rc21": {
+            "packets": 30000,
+            "parse_seconds": 1.570725,
+            "review_seconds": 0.035210450034355745,
+            "trials": [
+              0.03723420004826039,
+              0.0331867000204511,
+              0.07122939999680966,
+              0.030963200028054416
+            ],
+            "questions": 15000,
+            "paired": 1934,
+            "candidates": 0
+          },
+          "candidate": {
+            "packets": 30000,
+            "parse_seconds": 1.570725,
+            "review_seconds": 0.033630100020673126,
+            "trials": [
+              0.03609790001064539,
+              0.0313118000049144,
+              0.03488430002471432,
+              0.03237590001663193
+            ],
+            "questions": 15000,
+            "paired": 1934,
+            "candidates": 0
+          }
+        },
+        "c181aecc2c46f125247ec7d85d19468bca74a61e71ee16a5b5392ac56864e67e": {
+          "positive": false,
+          "candidate": {
+            "packets": 30000,
+            "parse_seconds": 1.569264,
+            "review_seconds": 0.03778564996900968,
+            "trials": [
+              0.03773839998757467,
+              0.04037200001766905,
+              0.03491720004240051,
+              0.0378328999504447
+            ],
+            "questions": 15000,
+            "paired": 2328,
+            "candidates": 0
+          },
+          "rc21": {
+            "packets": 30000,
+            "parse_seconds": 1.569264,
+            "review_seconds": 0.038308249990222976,
+            "trials": [
+              0.03933399997185916,
+              0.037226000044029206,
+              0.03776320000179112,
+              0.03885329997865483
+            ],
+            "questions": 15000,
+            "paired": 2328,
+            "candidates": 0
+          }
+        },
+        "2a8cd151ca4682630a334c3aa476b5db189d6f766e7f36c746065e0833be1479": {
+          "positive": false,
+          "rc21": {
+            "packets": 30000,
+            "parse_seconds": 1.664031,
+            "review_seconds": 0.04000515001825988,
+            "trials": [
+              0.03907270001946017,
+              0.04451749997679144,
+              0.03384180000284687,
+              0.040937600017059594
+            ],
+            "questions": 15000,
+            "paired": 2420,
+            "candidates": 0
+          },
+          "candidate": {
+            "packets": 30000,
+            "parse_seconds": 1.664031,
+            "review_seconds": 0.038470700033940375,
+            "trials": [
+              0.03808220004430041,
+              0.04133730003377423,
+              0.03787910001119599,
+              0.03885920002358034
+            ],
+            "questions": 15000,
+            "paired": 2420,
+            "candidates": 0
+          }
+        },
+        "9b4e42f429d8964fb3c1385182b9b1265ba5067bcf7fb53f2da5027f9e5f8874": {
+          "positive": false,
+          "candidate": {
+            "packets": 30000,
+            "parse_seconds": 1.589317,
+            "review_seconds": 0.04229110002052039,
+            "trials": [
+              0.041950699989683926,
+              0.04263150005135685,
+              0.042893400008324534,
+              0.040405600040685385
+            ],
+            "questions": 15000,
+            "paired": 2730,
+            "candidates": 0
+          },
+          "rc21": {
+            "packets": 30000,
+            "parse_seconds": 1.589317,
+            "review_seconds": 0.04135770001448691,
+            "trials": [
+              0.04108490003272891,
+              0.07054520002566278,
+              0.04163049999624491,
+              0.0356686000013724
+            ],
+            "questions": 15000,
+            "paired": 2730,
+            "candidates": 0
+          }
+        },
+        "db614a1811c56a94a2f347489a013dd601f6f949240282a64bab8946ccc27fe3": {
+          "positive": false,
+          "rc21": {
+            "packets": 30000,
+            "parse_seconds": 1.594788,
+            "review_seconds": 0.03805170001578517,
+            "trials": [
+              0.039354999957140535,
+              0.03117149998433888,
+              0.03896880004322156,
+              0.03713459998834878
+            ],
+            "questions": 15000,
+            "paired": 2483,
+            "candidates": 0
+          },
+          "candidate": {
+            "packets": 30000,
+            "parse_seconds": 1.594788,
+            "review_seconds": 0.03644935000920668,
+            "trials": [
+              0.038527099997736514,
+              0.03480770002352074,
+              0.035405200032982975,
+              0.03749349998543039
+            ],
+            "questions": 15000,
+            "paired": 2483,
+            "candidates": 0
+          }
+        },
+        "35057d72d19b1c468e151c25be2ad3238380708f62c4ddb31a86d78f1a6ba09c": {
+          "positive": false,
+          "candidate": {
+            "packets": 30000,
+            "parse_seconds": 1.595464,
+            "review_seconds": 0.03993714999523945,
+            "trials": [
+              0.03855549998115748,
+              0.0390686999890022,
+              0.04324049997376278,
+              0.040805600001476705
+            ],
+            "questions": 15000,
+            "paired": 2479,
+            "candidates": 0
+          },
+          "rc21": {
+            "packets": 30000,
+            "parse_seconds": 1.595464,
+            "review_seconds": 0.038521950016729534,
+            "trials": [
+              0.03479880001395941,
+              0.03767540003173053,
+              0.07529589999467134,
+              0.039368500001728535
+            ],
+            "questions": 15000,
+            "paired": 2479,
+            "candidates": 0
+          }
+        },
+        "b2e30f43ceb1cf4a677aee103273bf333ba1415af288e9725644874423530def": {
+          "positive": false,
+          "rc21": {
+            "packets": 30000,
+            "parse_seconds": 1.614758,
+            "review_seconds": 0.040802600007737055,
+            "trials": [
+              0.04130700003588572,
+              0.04270010004984215,
+              0.04029819997958839,
+              0.03697090002242476
+            ],
+            "questions": 15000,
+            "paired": 2394,
+            "candidates": 0
+          },
+          "candidate": {
+            "packets": 30000,
+            "parse_seconds": 1.614758,
+            "review_seconds": 0.03778885002247989,
+            "trials": [
+              0.03541300003416836,
+              0.03771310002775863,
+              0.03856479999376461,
+              0.037864600017201155
+            ],
+            "questions": 15000,
+            "paired": 2394,
+            "candidates": 0
+          }
+        },
+        "8e5c077d01d8d136a95bc7534a18610e510635d3be54537d71c974ef30cf46ef": {
+          "positive": false,
+          "candidate": {
+            "packets": 30000,
+            "parse_seconds": 1.578742,
+            "review_seconds": 0.04007029999047518,
+            "trials": [
+              0.04177559999516234,
+              0.03714230004698038,
+              0.038525499985553324,
+              0.04161509999539703
+            ],
+            "questions": 15000,
+            "paired": 2339,
+            "candidates": 0
+          },
+          "rc21": {
+            "packets": 30000,
+            "parse_seconds": 1.578742,
+            "review_seconds": 0.040018250001594424,
+            "trials": [
+              0.037898799986578524,
+              0.041674799984321,
+              0.03836170001886785,
+              0.04176839999854565
+            ],
+            "questions": 15000,
+            "paired": 2339,
+            "candidates": 0
+          }
+        },
+        "b9e12b9bf5b4ac85b56b5e10987028e4801103351af73f51e5edd16789a3cfe3": {
+          "positive": false,
+          "rc21": {
+            "packets": 30000,
+            "parse_seconds": 1.550479,
+            "review_seconds": 0.03887999997823499,
+            "trials": [
+              0.037393499980680645,
+              0.07108300004620105,
+              0.04036649997578934,
+              0.03409639996243641
+            ],
+            "questions": 15000,
+            "paired": 2257,
+            "candidates": 0
+          },
+          "candidate": {
+            "packets": 30000,
+            "parse_seconds": 1.550479,
+            "review_seconds": 0.037951250007608905,
+            "trials": [
+              0.03744439996080473,
+              0.038198199996259063,
+              0.03931129997363314,
+              0.03770430001895875
+            ],
+            "questions": 15000,
+            "paired": 2257,
+            "candidates": 0
+          }
+        },
+        "c294f94d3397e3098c74cd10db86a4fe4654680ed361193b683ccb06ebfaf49b": {
+          "positive": false,
+          "candidate": {
+            "packets": 30000,
+            "parse_seconds": 1.558789,
+            "review_seconds": 0.03981699998257682,
+            "trials": [
+              0.04031110001960769,
+              0.03981509996810928,
+              0.035203800012823194,
+              0.039818899997044355
+            ],
+            "questions": 15000,
+            "paired": 2080,
+            "candidates": 0
+          },
+          "rc21": {
+            "packets": 30000,
+            "parse_seconds": 1.558789,
+            "review_seconds": 0.037645200005499646,
+            "trials": [
+              0.03687439998611808,
+              0.0398134000133723,
+              0.03394499997375533,
+              0.038416000024881214
+            ],
+            "questions": 15000,
+            "paired": 2080,
+            "candidates": 0
+          }
+        },
+        "fb19ed0a76638cebc1339a3fb70cc1150ea692222648d613d4217f439ed6d563": {
+          "positive": false,
+          "rc21": {
+            "packets": 30000,
+            "parse_seconds": 1.559365,
+            "review_seconds": 0.036229849996743724,
+            "trials": [
+              0.03657739999471232,
+              0.035482299979776144,
+              0.03768559999298304,
+              0.035882299998775125
+            ],
+            "questions": 15000,
+            "paired": 2021,
+            "candidates": 0
+          },
+          "candidate": {
+            "packets": 30000,
+            "parse_seconds": 1.559365,
+            "review_seconds": 0.03926879999926314,
+            "trials": [
+              0.038787500001490116,
+              0.03446629998506978,
+              0.041578999953344464,
+              0.03975009999703616
+            ],
+            "questions": 15000,
+            "paired": 2021,
+            "candidates": 0
+          }
+        }
+      }
+    }
+  },
+  "timing_first_dns_pass": {
+    "regression": {
+      "rc21": {
+        "positive": 18,
+        "negative": 22,
+        "true_positive": 18,
+        "false_positive": 0,
+        "no_queries": 0,
+        "parse_seconds": 114.36518299999999,
+        "review_seconds": 6.086140000000001,
+        "paired": 601147,
+        "questions": 997975,
+        "packets": 1953317
+      },
+      "candidate": {
+        "positive": 18,
+        "negative": 22,
+        "true_positive": 18,
+        "false_positive": 0,
+        "no_queries": 0,
+        "parse_seconds": 126.27688200000001,
+        "review_seconds": 7.216277999999999,
+        "paired": 601147,
+        "questions": 997975,
+        "packets": 1953317
+      }
+    },
+    "held": {
+      "rc21": {
+        "positive": 9,
+        "negative": 16,
+        "true_positive": 7,
+        "false_positive": 0,
+        "no_queries": 0,
+        "parse_seconds": 38.58143200000001,
+        "review_seconds": 1.267636,
+        "paired": 164745,
+        "questions": 377771,
+        "packets": 748905
+      },
+      "candidate": {
+        "positive": 9,
+        "negative": 16,
+        "true_positive": 8,
+        "false_positive": 0,
+        "no_queries": 0,
+        "parse_seconds": 40.435816,
+        "review_seconds": 1.436498,
+        "paired": 164745,
+        "questions": 377771,
+        "packets": 748905
+      }
+    },
+    "development": {
+      "rc21": {
+        "positive": 12,
+        "negative": 0,
+        "true_positive": 10,
+        "false_positive": 0,
+        "no_queries": 0,
+        "parse_seconds": 21.608951000000005,
+        "review_seconds": 1.130329,
+        "paired": 132533,
+        "questions": 135374,
+        "packets": 322493
+      },
+      "candidate": {
+        "positive": 12,
+        "negative": 0,
+        "true_positive": 12,
+        "false_positive": 0,
+        "no_queries": 0,
+        "parse_seconds": 24.849429,
+        "review_seconds": 1.3079550000000002,
+        "paired": 132533,
+        "questions": 135374,
+        "packets": 322493
+      }
+    },
+    "external": {
+      "rc21": {
+        "positive": 1,
+        "negative": 1,
+        "true_positive": 0,
+        "false_positive": 0,
+        "no_queries": 0,
+        "parse_seconds": 0.052518999999999996,
+        "review_seconds": 0.000421,
+        "paired": 4,
+        "questions": 280,
+        "packets": 1502
+      },
+      "candidate": {
+        "positive": 1,
+        "negative": 1,
+        "true_positive": 0,
+        "false_positive": 0,
+        "no_queries": 0,
+        "parse_seconds": 0.053121,
+        "review_seconds": 0.00046,
+        "paired": 4,
+        "questions": 280,
+        "packets": 1502
+      }
+    },
+    "fresh": {
+      "rc21": {
+        "positive": 0,
+        "negative": 12,
+        "true_positive": 0,
+        "false_positive": 0,
+        "no_queries": 0,
+        "parse_seconds": 17.192174,
+        "review_seconds": 0.374751,
+        "paired": 27514,
+        "questions": 180000,
+        "packets": 360000
+      },
+      "candidate": {
+        "positive": 0,
+        "negative": 12,
+        "true_positive": 0,
+        "false_positive": 0,
+        "no_queries": 0,
+        "parse_seconds": 17.667479999999998,
+        "review_seconds": 0.392238,
+        "paired": 27514,
+        "questions": 180000,
+        "packets": 360000
+      }
+    }
+  },
+  "hdfs": {
+    "26": {
+      "events": 20487,
+      "rc21": {
+        "hits": 7391,
+        "predicted": 7488,
+        "expected": 10229,
+        "precision": 0.9870459401709402,
+        "recall": 0.7225535242936748,
+        "f1": 0.8343398995315234,
+        "seconds": 0.10477615002309904,
+        "same_block": 7391,
+        "different_block": 97,
+        "unresolved": 0
+      },
+      "candidate": {
+        "hits": 7391,
+        "predicted": 7488,
+        "expected": 10229,
+        "precision": 0.9870459401709402,
+        "recall": 0.7225535242936748,
+        "f1": 0.8343398995315234,
+        "seconds": 0.10392275001504458,
+        "same_block": 7391,
+        "different_block": 97,
+        "unresolved": 0
+      },
+      "delta": {
+        "added_hits": 0,
+        "added_unmatched": 0,
+        "lost_hits": 0,
+        "removed_unmatched": 0
+      }
+    },
+    "27": {
+      "excluded": "No unique node/block references"
+    },
+    "28": {
+      "excluded": "No unique node/block references"
+    },
+    "29": {
+      "excluded": "No unique node/block references"
+    },
+    "30": {
+      "events": 3877,
+      "rc21": {
+        "hits": 1846,
+        "predicted": 2691,
+        "expected": 1930,
+        "precision": 0.6859903381642513,
+        "recall": 0.9564766839378238,
+        "f1": 0.7989612637957152,
+        "seconds": 0.0366358999744989,
+        "same_block": 1846,
+        "different_block": 845,
+        "unresolved": 0
+      },
+      "candidate": {
+        "hits": 1846,
+        "predicted": 2691,
+        "expected": 1930,
+        "precision": 0.6859903381642513,
+        "recall": 0.9564766839378238,
+        "f1": 0.7989612637957152,
+        "seconds": 0.03951195001718588,
+        "same_block": 1846,
+        "different_block": 845,
+        "unresolved": 0
+      },
+      "delta": {
+        "added_hits": 0,
+        "added_unmatched": 0,
+        "lost_hits": 0,
+        "removed_unmatched": 0
+      }
+    },
+    "31": {
+      "events": 6,
+      "rc21": {
+        "hits": 2,
+        "predicted": 2,
+        "expected": 3,
+        "precision": 1.0,
+        "recall": 0.6666666666666666,
+        "f1": 0.8,
+        "seconds": 6.439999560825527e-05,
+        "same_block": 2,
+        "different_block": 0,
+        "unresolved": 0
+      },
+      "candidate": {
+        "hits": 2,
+        "predicted": 2,
+        "expected": 3,
+        "precision": 1.0,
+        "recall": 0.6666666666666666,
+        "f1": 0.8,
+        "seconds": 6.414999370463192e-05,
+        "same_block": 2,
+        "different_block": 0,
+        "unresolved": 0
+      },
+      "delta": {
+        "added_hits": 0,
+        "added_unmatched": 0,
+        "lost_hits": 0,
+        "removed_unmatched": 0
+      }
+    },
+    "32": {
+      "events": 73,
+      "rc21": {
+        "hits": 20,
+        "predicted": 24,
+        "expected": 20,
+        "precision": 0.8333333333333334,
+        "recall": 1.0,
+        "f1": 0.9090909090909091,
+        "seconds": 0.00045510000200010836,
+        "same_block": 20,
+        "different_block": 4,
+        "unresolved": 0
+      },
+      "candidate": {
+        "hits": 20,
+        "predicted": 24,
+        "expected": 20,
+        "precision": 0.8333333333333334,
+        "recall": 1.0,
+        "f1": 0.9090909090909091,
+        "seconds": 0.00045110000064596534,
+        "same_block": 20,
+        "different_block": 4,
+        "unresolved": 0
+      },
+      "delta": {
+        "added_hits": 0,
+        "added_unmatched": 0,
+        "lost_hits": 0,
+        "removed_unmatched": 0
+      }
+    },
+    "33": {
+      "events": 79,
+      "rc21": {
+        "hits": 22,
+        "predicted": 24,
+        "expected": 23,
+        "precision": 0.9166666666666666,
+        "recall": 0.9565217391304348,
+        "f1": 0.9361702127659575,
+        "seconds": 0.0004585999995470047,
+        "same_block": 22,
+        "different_block": 2,
+        "unresolved": 0
+      },
+      "candidate": {
+        "hits": 22,
+        "predicted": 24,
+        "expected": 23,
+        "precision": 0.9166666666666666,
+        "recall": 0.9565217391304348,
+        "f1": 0.9361702127659575,
+        "seconds": 0.0004955499898642302,
+        "same_block": 22,
+        "different_block": 2,
+        "unresolved": 0
+      },
+      "delta": {
+        "added_hits": 0,
+        "added_unmatched": 0,
+        "lost_hits": 0,
+        "removed_unmatched": 0
+      }
+    }
+  }
+}
