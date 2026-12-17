@@ -41,6 +41,28 @@ def _sustained(run, paired):
             and sum(q[4] and q[3] and q[7] >= 48 for q in run) >= .95*n)
 
 
+def _rapid(run, paired):
+    """A high rate alone cannot distinguish a burst from ordinary lookups."""
+    n = len(run)
+    duration = run[-1][0] - run[0][0]
+    if n < 512 or paired < .95*n or not 5 <= duration < 120 or n < 10*duration:
+        return False
+    kind = run[0][6]
+    if kind not in ("CNAME", "MX", "TXT", "10", "25", "33") and not (
+            isinstance(kind, str) and len(kind) == 5 and kind.isdecimal() and 65280 <= int(kind) < 65535):
+        return False
+    names, widths = set(), Counter()
+    previous = run[0][0]
+    for t, _, name, _, reply, _, qtype, width in run:
+        if kind != qtype or t-previous > 5:
+            return False
+        previous = t
+        names.add(name)
+        if reply and 8 <= width <= 16 and len(set(name.rsplit(".", 2)[0].replace(".", ""))) >= 5:
+            widths[width] += 1
+    return len(names) >= .98*n and max(widths.values(), default=0) >= .90*n
+
+
 def _compact(rows):
     """Review a single short-label stream with brief recording interruptions."""
     n = len(rows)
@@ -125,7 +147,7 @@ def review(records):
             varied = (sum(q[3] for q in run) >= .6*n or
                       (n >= 1000 and run[-1][0]-run[0][0] >= 120
                        and sum(q[5] and bool(q[4]) for q in run) >= .95*n))
-            if (varied and len({q[2] for q in run}) >= .6*n) or _sustained(run, paired):
+            if (varied and len({q[2] for q in run}) >= .6*n) or _sustained(run, paired) or _rapid(run, paired):
                 candidates.append(dict(first=run[0][1], last=run[-1][1], queries=n, replies=paired,
                                        seconds=round(run[-1][0]-run[0][0], 3)))
         # Leave accepted RC21 series intact. Retry only one homogeneous
